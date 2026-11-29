@@ -803,8 +803,8 @@ Closed on 2026-10-30:
   icons (a bar at the bottom on a phone), posters as Seerr's title cards, a series' page over its fanart, Inter
   served by Catasonarr, and a simpler round symbol.
 - **2026-11-29, Prowlarr's app test** (decision 124): `/api/v3/indexer/schema` also lists Newznab, and a Newznab
-  indexer sent to `/api/v3/indexer/test` passes untested, so Prowlarr's *Test* of the Catasonarr app works; a Newznab
-  indexer is still never kept.
+  indexer sent to `/api/v3/indexer/test` passes untested, and every answer carries Sonarr's `X-Application-Version`,
+  so Prowlarr's *Test* of the Catasonarr app works; a Newznab indexer is still never kept.
 - **2026-11-26, the API key in Settings** (decision 123): Settings → General shows Catasonarr's API key hidden, with
   *Show* and *Copy*, read only through the Dex session.
 - **2026-11-25, Catasonarr searches, downloads and imports** (decision 122, phases 2 and 3): all of Sonarr's parser
@@ -1849,7 +1849,9 @@ Catasonarr (2026-11-21):
      `animeStandardFormatSearch`, `additionalParameters`, `multiLanguages`, `failDownloads`; protocol `usenet`), and a
      Newznab indexer sent to `/test` **passes untested** (for now: no usenet indexers are in Prowlarr). Adding or
      changing a Newznab indexer is still refused (`400`, "Catasonarr only takes Torznab indexers"), as Catasonarr is
-     torrents only (decision 122); Newznab is not a download client either.
+     torrents only (decision 122); Newznab is not a download client either. The same test then reads Sonarr's
+     header **`X-Application-Version`** from the answer ("Failed to fetch Sonarr version" without it), so every
+     answer of Catasonarr carries it, with the Sonarr version it reports (`catasonarr.compat.version`, 4.0.20.0).
 
 125. **Catasonarr looks like Seerr.** The page takes **Seerr's look**, so the two read as one family: **dark greys**
      (page `#111827`, side bar, cards and fields in the greys above it) with one **indigo** accent (buttons, the
