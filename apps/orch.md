@@ -799,6 +799,11 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-11-29, Prowlarr's app test** (decision 124): `/api/v3/indexer/schema` also lists Newznab, and a Newznab
+  indexer sent to `/api/v3/indexer/test` passes untested, so Prowlarr's *Test* of the Catasonarr app works; a Newznab
+  indexer is still never kept.
+- **2026-11-26, the API key in Settings** (decision 123): Settings → General shows Catasonarr's API key hidden, with
+  *Show* and *Copy*, read only through the Dex session.
 - **2026-11-25, Catasonarr searches, downloads and imports** (decision 122, phases 2 and 3): all of Sonarr's parser
   with its 1409 test cases, Torznab indexers (Prowlarr), Sonarr's decision rules, qBittorrent and Transmission in
   the category `catasonarr`, import with Sonarr's file names, ffprobe, the recycle bin and Plex; Activity, the
@@ -1824,3 +1829,20 @@ Catasonarr (2026-11-21):
      and Settings in sections: General, Indexers (and RSS), Download clients (and finished/failed downloads),
      Profiles (release, delay, remote path mappings), Media management (naming, recycle bin, extras) and Plex; every
      control with its tooltip (decision 121).
+
+123. **Catasonarr's API key in Settings.** Settings → General has an **API key** section, as Sonarr's: the key of the
+     API v3 (the one of the Sonarr it replaces, Secret `catasonarr-api-key`) shown as dots, with **Show** (and *Hide*)
+     and **Copy** (to the clipboard, without showing it). The page reads it only when asked, from Catasonarr's own
+     `GET /api/v1/apikey`, which answers **only through the Dex session**: under `/api/v1`, the API key itself never
+     reaches it (the key's chain covers `/api/v3` only), so a client holding the key cannot read it back. The answer
+     is never cached (`Cache-Control: no-store`), and every read is an event `apikey.revealed` with who read it,
+     never the key.
+
+124. **Prowlarr's app test.** Prowlarr's *Test* of a Sonarr app reads `GET /api/v3/indexer/schema` and looks up **both**
+     a `Newznab` and a `Torznab` entry, then sends a Newznab (usenet) test indexer to `POST /api/v3/indexer/test`;
+     with Torznab only, the test failed with "Sequence contains no matching element". So the schema lists **Newznab
+     too**, with Sonarr's fields (`baseUrl`, `apiPath`, `apiKey`, `categories`, `animeCategories`,
+     `animeStandardFormatSearch`, `additionalParameters`, `multiLanguages`, `failDownloads`; protocol `usenet`), and a
+     Newznab indexer sent to `/test` **passes untested** (for now: no usenet indexers are in Prowlarr). Adding or
+     changing a Newznab indexer is still refused (`400`, "Catasonarr only takes Torznab indexers"), as Catasonarr is
+     torrents only (decision 122); Newznab is not a download client either.

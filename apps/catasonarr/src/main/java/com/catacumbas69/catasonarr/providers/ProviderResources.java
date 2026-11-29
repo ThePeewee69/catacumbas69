@@ -25,13 +25,17 @@ public final class ProviderResources {
      * @return its resource
      */
     public static Map<String, Object> indexer(Indexer i) {
-        Map<String, Object> r = base(i.id(), i.name(), ProviderSchema.TORZNAB, i.settings(), i.tags());
+        return indexer(i, ProviderSchema.TORZNAB, "torrent");
+    }
+
+    private static Map<String, Object> indexer(Indexer i, ProviderSchema.Implementation impl, String protocol) {
+        Map<String, Object> r = base(i.id(), i.name(), impl, i.settings(), i.tags());
         r.put("enableRss", i.enableRss());
         r.put("enableAutomaticSearch", i.enableAutomaticSearch());
         r.put("enableInteractiveSearch", i.enableInteractiveSearch());
         r.put("supportsRss", true);
         r.put("supportsSearch", true);
-        r.put("protocol", "torrent");
+        r.put("protocol", protocol);
         r.put("priority", i.priority());
         r.put("seasonSearchMaximumSingleEpisodeAge", i.seasonSearchMaximumSingleEpisodeAge());
         r.put("downloadClientId", i.downloadClientId());
@@ -39,13 +43,27 @@ public final class ProviderResources {
     }
 
     /**
-     * The schema of a new indexer, as {@code /api/v3/indexer/schema}: Torznab only.
+     * The schemas of a new indexer, as {@code /api/v3/indexer/schema}: Newznab and Torznab, as Sonarr's. Prowlarr's
+     * app test needs both; Catasonarr keeps only Torznab (orch.md decision 124).
      *
      * @return the schemas
      */
     public static List<Map<String, Object>> indexerSchema() {
-        return List.of(indexer(new Indexer(0, "", "Torznab", ProviderSchema.TORZNAB.defaults(), true, true, true, 25,
-                0, 0, Set.of())));
+        return List.of(
+                indexer(new Indexer(0, "", "Newznab", ProviderSchema.NEWZNAB.defaults(), true, true, true, 25, 0, 0,
+                        Set.of()), ProviderSchema.NEWZNAB, "usenet"),
+                indexer(new Indexer(0, "", "Torznab", ProviderSchema.TORZNAB.defaults(), true, true, true, 25, 0, 0,
+                        Set.of())));
+    }
+
+    /**
+     * Whether Sonarr's API sends a Newznab (usenet) indexer.
+     *
+     * @param body what was sent
+     * @return for {@code Newznab}
+     */
+    public static boolean newznab(Map<String, Object> body) {
+        return "Newznab".equalsIgnoreCase(text(body.get("implementation"), ""));
     }
 
     /**

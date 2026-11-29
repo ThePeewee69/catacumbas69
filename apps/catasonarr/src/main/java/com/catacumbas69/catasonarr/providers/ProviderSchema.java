@@ -83,6 +83,23 @@ public final class ProviderSchema {
                     field("rejectBlocklistedTorrentHashesWhileGrabbing", "Reject Blocklisted Torrent Hashes While "
                             + "Grabbing", "checkbox", true, "normal", false)));
 
+    /**
+     * Sonarr's Newznab (usenet), only so Prowlarr's app test finds it in {@code /api/v3/indexer/schema} (orch.md
+     * decision 124): Catasonarr is torrents only and never keeps one. Not in {@link #byName(String)}.
+     */
+    public static final Implementation NEWZNAB = new Implementation("Newznab", "Newznab", "NewznabSettings",
+            "https://wiki.servarr.com/sonarr/supported#newznab", List.of(
+                    field("baseUrl", "URL", "textbox", false, "normal", ""),
+                    field("apiPath", "API Path", "textbox", true, "normal", "/api"),
+                    field("apiKey", "API Key", "textbox", false, "apiKey", ""),
+                    field("categories", "Categories", "select", false, "normal", List.of(5030, 5040)),
+                    field("animeCategories", "Anime Categories", "select", false, "normal", List.of()),
+                    field("animeStandardFormatSearch", "Anime Standard Format Search", "checkbox", false, "normal",
+                            false),
+                    field("additionalParameters", "Additional Parameters", "textbox", true, "normal", ""),
+                    field("multiLanguages", "Multi Languages", "select", true, "normal", List.of()),
+                    field("failDownloads", "Fail Downloads", "select", true, "normal", List.of())));
+
     /** qBittorrent, as Sonarr's; the category is Catasonarr's own. */
     public static final Implementation QBITTORRENT = new Implementation("QBittorrent", "qBittorrent",
             "QBittorrentSettings", "https://wiki.servarr.com/sonarr/supported#qbittorrent", List.of(

@@ -129,11 +129,15 @@ public class IndexerService {
     }
 
     /**
-     * Tests what Sonarr's API sends, without keeping it.
+     * Tests what Sonarr's API sends, without keeping it. A Newznab (usenet) one passes untested: it is what Prowlarr's
+     * app test sends, and Catasonarr never keeps one (orch.md decision 124).
      *
      * @param body Sonarr's resource
      */
     public void test(Map<String, Object> body) {
+        if (ProviderResources.newznab(body)) {
+            return;
+        }
         Object id = body.get("id");
         Indexer old = id instanceof Number n && n.intValue() > 0 ? find(n.intValue()).orElse(null) : null;
         test(ProviderResources.indexer(old == null ? 0 : old.id(), body, old));

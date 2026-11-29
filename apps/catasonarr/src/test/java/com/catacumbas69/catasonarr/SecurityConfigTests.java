@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -113,6 +114,17 @@ class SecurityConfigTests {
         mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
         mvc.perform(get("/actuator/prometheus")).andExpect(status().isOk());
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
+    }
+
+    @Test
+    void apiKey_onlyWithTheDexSession_neverWithTheKeyItself() throws Exception {
+        mvc.perform(get("/api/v1/apikey")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/apikey").header("X-Api-Key", KEY)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/apikey").param("apikey", KEY)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/apikey").with(peewee69()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.apiKey").value(KEY));
     }
 
     @Test

@@ -10,7 +10,8 @@ GPL-3.0. The rest of the repository keeps its own licence.
 
 Engineering rules: [`../orch.md`](../orch.md). Decisions: orch.md 109 (the app), 112 (phase 1), 114 (browse for
 folders), 115 (import library, look and logo), 117 to 119 (paths in any case, live pages, connections), 120 (the
-import from the backup's zip), 121 (tooltips) and 122 (phases 2 and 3: search, download, import).
+import from the backup's zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import) and 123 (the API key
+in Settings).
 
 ## Status
 
@@ -32,7 +33,9 @@ replaced files 7 days in `/data/.recycle` and tells Plex.
 removes the torrents of the category `catasonarr`; Sonarr keeps its own. Catasonarr reaches Prowlarr and
 qBittorrent on K3s by name over http (`http://prowlarr.catacumbas69.com`, `http://qbittorrent.catacumbas69.com`).
 In Prowlarr add Catasonarr as a *Sonarr* app (its address and the API key); Prowlarr reaching Catasonarr's https
-Route may need its certificate validation off, or our CA.
+Route needs *Certificate Validation: Disabled for Local Addresses* (Settings → General), or our CA. The K3s nodes
+must resolve `*.catacumbas69.com` (the DNS of the DHCP, not the NAS), and the names must point to a name with a
+domain (`meloes.catacumbas69.com`), as `systemd-resolved` does not follow a CNAME to a single-label name.
 
 ## API v3
 
@@ -46,7 +49,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/filesystem?path=`, `GET /api/v3/filesystem/type?path=` | The folder browser behind **Browse…** (decision 114): the pod's whole file system, as Sonarr's; system folders (`#recycle`, `@eaDir`, …) and dot names hidden |
 | `/api/v3/qualityprofile`, `/api/v3/qualitydefinition`, `/api/v3/customformat` | Quality (also their `schema`) |
 | `/api/v3/tag`, `/api/v3/language`, `/api/v3/languageprofile` | Tags; languages (Sonarr's list; language profiles as Sonarr 4: one, deprecated) |
-| `/api/v3/indexer` (+ `schema`, `test`, `testall`, `?forceSave=true`) | Torznab indexers; Prowlarr adds and updates them. The API key shows as `********` |
+| `/api/v3/indexer` (+ `schema`, `test`, `testall`, `?forceSave=true`) | Torznab indexers; Prowlarr adds and updates them. The API key shows as `********`. The schema also lists Newznab and `test` passes a Newznab one untested, for Prowlarr's app test; a Newznab indexer is never kept (decision 124) |
 | `/api/v3/downloadclient` (+ `schema`, `test`, `testall`) | qBittorrent and Transmission, each with the category `catasonarr`; passwords show as `********` |
 | `/api/v3/releaseprofile`, `/api/v3/delayprofile` (+ `PUT reorder/{id}?after=`), `/api/v3/remotepathmapping` | Release and delay profiles, remote path mappings |
 | `GET /api/v3/release?episodeId=` or `?seriesId=&seasonNumber=`, `POST /api/v3/release` | The interactive search: every release with its decision and rejections; grab one (kept 30 min) |
@@ -56,6 +59,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/episodefile?seriesId=`, `GET/DELETE /api/v3/episodefile/{id}`, `DELETE /episodefile/bulk` | The episodes' files with quality, custom formats and MediaInfo; delete sends to the recycle bin |
 | `/api/v3/config/naming`, `/config/mediamanagement`, `/config/indexer`, `/config/downloadclient` | Sonarr's settings pages, each a view of Catasonarr's settings |
 | `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch`, `CutoffUnmetEpisodeSearch`, `RssSync`, `RefreshMonitoredDownloads` |
+| `GET /api/v1/apikey` | Catasonarr's own, for Settings → General's *Show* and *Copy* (decision 123): the API key, through the Dex session only (the key itself never reaches `/api/v1`); never cached, each read an event |
 | `GET/PUT /api/v3/catasonarr/settings`, `POST /api/v3/catasonarr/plex/test` | Catasonarr's own: every setting (Plex included, its token never) and the Plex test |
 | `POST /api/v3/catasonarr/import/sonarr` | Catasonarr's own: the import from a Sonarr backup (below) |
 | `GET /api/v1/connections`, `GET /api/v1/connections/pulsar/health`, `GET /api/v1/connections/mongodb/health` | Catasonarr's own, for Settings → Connections (decision 119): Pulsar's addresses and MongoDB's connection without its password, and a health check of each; Dex session only |

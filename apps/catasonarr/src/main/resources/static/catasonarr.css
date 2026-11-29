@@ -508,6 +508,14 @@ textarea {
   font: inherit;
 }
 
+code.api-key {
+  padding: 0.35rem 0.6rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--panel-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
 /* ══ Import library (orch.md decision 115) ══ */
 table.import {
   overflow: hidden;

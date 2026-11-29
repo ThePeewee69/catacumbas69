@@ -1097,6 +1097,64 @@ function connectionCard(title, rows, health) {
   return card;
 }
 
+/** What the API key shows while hidden: as many dots as a Sonarr key has characters. */
+const HIDDEN_KEY = '•'.repeat(32);
+
+/**
+ * The API key of the API v3 (orch.md decision 123), hidden until Show; Copy puts it on the clipboard without
+ * showing it. It is read from Catasonarr only when asked, behind the Dex session.
+ *
+ * @returns {HTMLElement} the section
+ */
+function apiKeySection() {
+  const value = el('code', { className: 'api-key', textContent: HIDDEN_KEY });
+  let shown = false;
+  const read = async () => {
+    const answer = await api('GET', '/api/v1/apikey');
+    if (!answer.apiKey) {
+      throw new Error('There is no API key (profile no-auth)');
+    }
+    return answer.apiKey;
+  };
+  const show = el('button', {
+    type: 'button',
+    textContent: 'Show',
+    tip: 'Show the API key on the screen; Hide covers it again',
+    onclick: async () => {
+      if (shown) {
+        value.textContent = HIDDEN_KEY;
+        show.textContent = 'Show';
+        shown = false;
+        return;
+      }
+      try {
+        value.textContent = await read();
+        show.textContent = 'Hide';
+        shown = true;
+      } catch (e) {
+        toast(e.message, true);
+      }
+    },
+  });
+  const copy = button('Copy', 'Copy the API key to the clipboard, without showing it', async () => {
+    try {
+      await navigator.clipboard.writeText(await read());
+      toast('API key copied');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+  return el('section', {}, [
+    el('h2', { textContent: 'API key' }),
+    el('p', {
+      className: 'muted',
+      textContent:
+        'The key of the API v3, the same as the Sonarr Catasonarr replaces: Prowlarr, Bazarr, Seerr and Homarr send it. It is in the Secret catasonarr-api-key (catasonarr-secret.sh api-key).',
+    }),
+    el('div', { className: 'toolbar' }, [value, show, copy]),
+  ]);
+}
+
 /**
  * Pulsar's addresses and MongoDB's connection (without its password), each with a health check.
  *
@@ -1146,7 +1204,7 @@ function connectionsSection(c) {
 }
 
 /**
- * The settings: General (connections, root folders, quality profiles and tags), Indexers, Download clients,
+ * The settings: General (connections, API key, root folders, quality profiles and tags), Indexers, Download clients,
  * Profiles, Media management and Plex.
  *
  * @param {string} [section] which one: general, indexers, clients, profiles, media or plex
@@ -1216,6 +1274,7 @@ async function settingsPage(section = 'general') {
   page.replaceChildren(
     tabs,
     connectionsSection(connections),
+    apiKeySection(),
     ...(notLoaded ? [el('p', { className: 'empty', textContent: `The rest is not loaded: ${notLoaded}` })] : []),
     el('section', {}, [
       el('h2', { textContent: 'Root folders' }),
@@ -1889,7 +1948,7 @@ async function interactiveSearch(query, label) {
 
 /** The settings' sections. */
 const SETTINGS_TABS = [
-  ['general', 'General', '#/settings', 'Connections, root folders, quality profiles and tags'],
+  ['general', 'General', '#/settings', 'Connections, the API key, root folders, quality profiles and tags'],
   ['indexers', 'Indexers', '#/settings/indexers', 'Torznab indexers (Prowlarr adds them) and the RSS sync'],
   [
     'clients',
