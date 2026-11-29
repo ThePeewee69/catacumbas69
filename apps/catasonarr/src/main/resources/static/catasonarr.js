@@ -177,17 +177,24 @@ async function seriesPage() {
         .map((s) => {
           const stats = s.statistics || {};
           const percent = stats.episodeCount ? (stats.episodeFileCount * 100) / stats.episodeCount : 0;
+          const ended = s.status === 'ended';
           return el('a', { className: 'card', href: `#/series/${s.id}`, tip: `${s.title}: its seasons and episodes` }, [
             poster(s.remotePoster, s.title),
-            el('div', { className: 'card-body' }, [
+            el('span', { className: `card-status ${ended ? 'ended' : ''}`, textContent: ended ? 'Ended' : 'On air' }),
+            percent >= 100
+              ? el('span', { className: 'card-state', textContent: '✓', 'aria-hidden': 'true' })
+              : percent > 0
+                ? el('span', { className: 'card-state partial', textContent: '–', 'aria-hidden': 'true' })
+                : null,
+            el('div', { className: 'card-overlay' }, [
+              el('div', { className: 'muted', textContent: [s.year, s.network].filter(Boolean).join(' · ') }),
               el('div', { className: 'card-title', textContent: s.title }),
-              el('div', { className: 'muted', textContent: `${s.year || ''} · ${s.network || ''}` }),
               el('div', {
                 className: 'muted',
-                textContent: `${stats.episodeFileCount}/${stats.episodeCount} episodes`,
+                textContent: `${stats.episodeFileCount || 0}/${stats.episodeCount || 0} episodes`,
               }),
-              el('div', { className: 'progress' }, [el('span', { style: `width: ${percent}%` })]),
             ]),
+            el('div', { className: 'progress card-progress' }, [el('span', { style: `width: ${percent}%` })]),
           ]);
         }),
     );
@@ -216,7 +223,7 @@ async function seriesPage() {
     series.length
       ? grid
       : el('div', { className: 'empty' }, [
-          el('img', { src: 'catasonarr-logo.svg', alt: '' }),
+          el('img', { src: 'catasonarr-icon.svg', alt: '' }),
           el('p', {}, [
             'No series yet: ',
             el('a', { href: '#/add', textContent: 'add one', tip: 'Search TVmaze for a series and add it' }),
@@ -704,17 +711,24 @@ async function detailPage(id) {
     type: 'checkbox',
     tip: "With Delete, also delete the series' folder on the NAS (cannot be undone)",
   });
+  const fanart = (s.images || []).find((i) => i.coverType === 'fanart' && i.remoteUrl);
+  const backdrop = fanart ? el('div', { className: 'hero-backdrop' }) : null;
+  if (backdrop) {
+    backdrop.style.backgroundImage = `url(${JSON.stringify(fanart.remoteUrl)})`;
+  }
+  const facts = [s.network, s.status === 'ended' ? 'Ended' : 'On air', s.runtime ? `${s.runtime} min` : '']
+    .concat(s.genres || [])
+    .filter(Boolean)
+    .map((f) => el('span', { className: 'badge', textContent: f }));
   const head = el('div', { className: 'detail' }, [
     poster(s.remotePoster, s.title),
     el('div', {}, [
-      el('h2', { className: 'detail-title', textContent: `${s.title} ${s.year ? `(${s.year})` : ''}` }),
-      el('div', {
-        className: 'muted',
-        textContent: [s.network, s.status, s.runtime ? `${s.runtime} min` : '', s.genres.join(', ')]
-          .filter(Boolean)
-          .join(' · '),
-      }),
-      el('p', { textContent: s.overview || '' }),
+      el('h2', { className: 'detail-title' }, [
+        s.title,
+        s.year ? el('span', { className: 'detail-year', textContent: ` (${s.year})` }) : null,
+      ]),
+      el('div', { className: 'facts' }, facts),
+      el('p', { className: 'overview', textContent: s.overview || '' }),
       el('div', { textContent: `Path: ${s.path}` }),
       el('div', { textContent: `Quality profile: ${profile ? profile.name : s.qualityProfileId}` }),
       el('div', { className: 'toolbar' }, [
@@ -745,7 +759,7 @@ async function detailPage(id) {
   const seasons = [...s.seasons]
     .sort((a, b) => b.seasonNumber - a.seasonNumber)
     .map((season) => seasonBlock(s, season, episodes, fileById));
-  page.replaceChildren(head, ...seasons);
+  page.replaceChildren(el('div', { className: 'hero' }, [backdrop, head]), ...seasons);
   onChange = (change) => {
     if (change.entity === 'series' && change.seriesId === id && change.action === 'deleted') {
       window.location.hash = '#/';
@@ -2990,7 +3004,7 @@ async function route() {
   const sub = hash.match(/^#\/(activity|settings)(?:\/([a-z]+))?$/);
   const name = detail ? 'series' : sub ? sub[1] : { '#/add': 'add', '#/import': 'import' }[hash] || 'series';
   document
-    .querySelectorAll('.topbar-nav a')
+    .querySelectorAll('.sidebar-nav a')
     .forEach((a) => a.classList.toggle('active', a.dataset.page === name && !detail));
   page.replaceChildren(el('p', { className: 'muted', textContent: 'Loading…' }));
   try {
@@ -3142,6 +3156,7 @@ async function showUser() {
   }
   const user = document.querySelector('[data-testid="user"]');
   user.querySelector('[data-testid="user-name"]').textContent = session.user;
+  user.querySelector('[data-testid="user-initial"]').textContent = (session.user || '?').charAt(0);
   user.querySelector('[data-testid="sign-out"]').addEventListener('click', signOut);
   user.hidden = false;
 }

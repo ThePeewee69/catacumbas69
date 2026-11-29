@@ -799,6 +799,9 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-11-29, Catasonarr's new look** (decision 125): dark greys and an indigo accent as Seerr's, a side bar with
+  icons (a bar at the bottom on a phone), posters as Seerr's title cards, a series' page over its fanart, Inter
+  served by Catasonarr, and a simpler round symbol.
 - **2026-11-29, Prowlarr's app test** (decision 124): `/api/v3/indexer/schema` also lists Newznab, and a Newznab
   indexer sent to `/api/v3/indexer/test` passes untested, so Prowlarr's *Test* of the Catasonarr app works; a Newznab
   indexer is still never kept.
@@ -1704,7 +1707,8 @@ Catasonarr (2026-11-21):
      above and episodes stacked behind; the word **catasonarr**, "cata" light and "sonarr" in the colours, has a
      sonar for its "o".
      `catasonarr-icon.svg` (top bar, tab; `favicon.png` and `apple-touch-icon.png` from it) and `catasonarr-logo.svg`
-     (an empty library), letters as outlines of Poppins (OFL), so they look the same everywhere.
+     (an empty library), letters as outlines of Poppins (OFL), so they look the same everywhere. *The look and the
+     symbol were replaced by decision 125.*
 
 116. **Seerr on meloes, talking to Catasonarr.** Seerr (the merge of Overseerr and Jellyseerr, official image
      `ghcr.io/seerr-team/seerr`, pinned) takes the requests, with its **own login through Plex accounts** (no Dex in
@@ -1846,3 +1850,20 @@ Catasonarr (2026-11-21):
      Newznab indexer sent to `/test` **passes untested** (for now: no usenet indexers are in Prowlarr). Adding or
      changing a Newznab indexer is still refused (`400`, "Catasonarr only takes Torznab indexers"), as Catasonarr is
      torrents only (decision 122); Newznab is not a download client either.
+
+125. **Catasonarr looks like Seerr.** The page takes **Seerr's look**, so the two read as one family: **dark greys**
+     (page `#111827`, side bar, cards and fields in the greys above it) with one **indigo** accent (buttons, the
+     selected page, focus), the active page in an indigo-to-violet gradient. **Side bar** on the left with the
+     symbol, the word in white (`cata` light, `sonarr` bold) and the pages with their
+     icons; on a phone (up to 768 px) it becomes a **bar of icons at the bottom**, and the symbol goes to the top
+     bar, which keeps the user (an initial in a circle) and *Sign out*. **Series** are posters as Seerr's title
+     cards: *On air* or *Ended* at the top left, a green tick when every episode is on the NAS (amber when some
+     are), a thin progress line at the bottom, and on hover (or always, at the bottom, on a touch screen) the
+     year, network, title and episodes. **A series' page** sits over its **fanart** (TMDB), fading into the page,
+     with the poster, a big title, its facts as pills and the overview. **Inter** (OFL, `fonts/OFL.txt`) is served
+     by Catasonarr itself (`fonts/*.woff2`, Latin and Latin Extended), so no request leaves the page. The
+     **symbol** is simpler and round: an indigo-to-violet-to-pink circle with a shine at the top left, and the
+     three ideas of decision 115 in one drawing: a screen with a play button, in black, in front of a TV with its
+     antenna, in dark grey, stacked as episodes. `catasonarr-icon.svg` (side bar, tab, the empty library), with
+     `favicon.png` and `apple-touch-icon.png` (on the page's grey) drawn from it; `catasonarr-logo.svg` (Poppins) is
+     gone.

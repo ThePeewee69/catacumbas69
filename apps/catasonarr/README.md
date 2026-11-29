@@ -9,9 +9,9 @@ topic, `catacumbas69/catasonarr/events`, which Cataudit stores (and any other ap
 GPL-3.0. The rest of the repository keeps its own licence.
 
 Engineering rules: [`../orch.md`](../orch.md). Decisions: orch.md 109 (the app), 112 (phase 1), 114 (browse for
-folders), 115 (import library, look and logo), 117 to 119 (paths in any case, live pages, connections), 120 (the
-import from the backup's zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import) and 123 (the API key
-in Settings).
+folders), 115 (import library), 117 to 119 (paths in any case, live pages, connections), 120 (the import from the backup's
+zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import), 123 (the API key in Settings), 124
+(Prowlarr's app test) and 125 (the look, as Seerr's: dark, side bar, posters, fanart, Inter and the round symbol).
 
 ## Status
 

@@ -7,51 +7,95 @@
     <link rel="icon" type="image/svg+xml" href="catasonarr-icon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-    <meta name="theme-color" content="#d2d0da" />
+    <meta name="theme-color" content="#111827" />
+    <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="catasonarr.css" />
     <script src="catasonarr.js" defer></script>
   </head>
   <body>
-    <!-- ══ Top bar: the pages, and the user signed in through Dex with Sign out (orch.md decision 109) ══ -->
-    <header class="topbar">
-      <h1 class="topbar-title">
-        <a class="brand" href="#/" aria-label="Catasonarr" data-tip="The series in the library">
-          <img src="catasonarr-icon.svg" alt="" width="40" height="40" />
-          <span class="brand-word"><span class="brand-cata">cata</span><span class="brand-sonarr">sonarr</span></span>
+    <!-- ══ Side bar, as Seerr's (orch.md decision 125): the symbol, the word and the pages; on a phone, a bar at the
+         bottom with the pages' icons ══ -->
+    <aside class="sidebar">
+      <a class="brand" href="#/" aria-label="Catasonarr" data-tip="The series in the library">
+        <img src="catasonarr-icon.svg" alt="" width="40" height="40" />
+        <span class="brand-word"><span class="brand-cata">cata</span><span class="brand-sonarr">sonarr</span></span>
+      </a>
+      <nav class="sidebar-nav" aria-label="Pages">
+        <a href="#/" data-page="series" data-tip="Every series in the library, with its episodes on the NAS">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="7" width="18" height="13" rx="2.5" />
+            <path d="M8 3l4 4 4-4" />
+          </svg>
+          <span>Series</span>
         </a>
-      </h1>
-      <nav class="topbar-nav" aria-label="Pages">
-        <a href="#/" data-page="series" data-tip="Every series in the library, with its episodes on the NAS">Series</a>
-        <a href="#/add" data-page="add" data-tip="Search TVmaze for a new series and add it">Add series</a>
-        <a href="#/import" data-page="import" data-tip="Add the series already on the NAS">Import library</a>
-        <a href="#/activity" data-page="activity" data-tip="The queue, the history and the blocklist">Activity</a>
+        <a href="#/add" data-page="add" data-tip="Search TVmaze for a new series and add it">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v8M8 12h8" />
+          </svg>
+          <span>Add series</span>
+        </a>
+        <a href="#/import" data-page="import" data-tip="Add the series already on the NAS">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"
+            />
+            <path d="M12 10.5v6M9 13.5l3 3 3-3" />
+          </svg>
+          <span>Import library</span>
+        </a>
+        <a href="#/activity" data-page="activity" data-tip="The queue, the history and the blocklist">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3.5 2" />
+          </svg>
+          <span>Activity</span>
+        </a>
         <a
           href="#/settings"
           data-page="settings"
           data-tip="Connections, indexers, download clients, profiles, naming and Plex"
-          >Settings</a
         >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+            <circle cx="15" cy="6" r="2" />
+            <circle cx="9" cy="12" r="2" />
+            <circle cx="17" cy="18" r="2" />
+          </svg>
+          <span>Settings</span>
+        </a>
       </nav>
-      <div class="topbar-user" hidden data-testid="user">
-        <span data-testid="user-name"></span>
-        <button type="button" data-testid="sign-out" data-tip="Sign out of Catasonarr and of Dex">Sign out</button>
-      </div>
-    </header>
+    </aside>
 
-    <!-- ══ The page shown, drawn by catasonarr.js from the address (#/, #/add, #/import, #/series/<id>, #/activity…,
-         #/settings…) ══ -->
-    <main class="content" id="page" aria-live="polite"></main>
+    <div class="main">
+      <!-- ══ Top bar: the symbol on a phone, and the user signed in through Dex with Sign out (orch.md decision 109) ══ -->
+      <header class="topbar">
+        <a class="brand brand-small" href="#/" aria-label="Catasonarr" data-tip="The series in the library">
+          <img src="catasonarr-icon.svg" alt="" width="32" height="32" />
+          <span class="brand-word"><span class="brand-cata">cata</span><span class="brand-sonarr">sonarr</span></span>
+        </a>
+        <div class="topbar-user" hidden data-testid="user">
+          <span class="avatar" aria-hidden="true" data-testid="user-initial"></span>
+          <span data-testid="user-name"></span>
+          <button type="button" data-testid="sign-out" data-tip="Sign out of Catasonarr and of Dex">Sign out</button>
+        </div>
+      </header>
+
+      <!-- ══ The page shown, drawn by catasonarr.js from the address (#/, #/add, #/import, #/series/<id>, #/activity…,
+           #/settings…) ══ -->
+      <main class="content" id="page" aria-live="polite"></main>
+
+      <!-- ══ Where the data comes from (orch.md decision 112): TVmaze's CC BY-SA and TMDB's terms ask for this ══ -->
+      <footer class="footer">
+        Series and episodes from <a href="https://www.tvmaze.com" rel="noopener">TVmaze</a> (CC BY-SA). Images and
+        summaries from <a href="https://www.themoviedb.org" rel="noopener">TMDB</a>: this product uses the TMDB API but
+        is not endorsed or certified by TMDB.
+      </footer>
+    </div>
 
     <div class="toast" id="toast" role="status" hidden></div>
 
     <!-- ══ The tooltip of every button, link-button, tick box and menu, from its data-tip (orch.md decision 121) ══ -->
     <div class="tooltip" id="tooltip" role="tooltip" popover="manual"></div>
-
-    <!-- ══ Where the data comes from (orch.md decision 112): TVmaze's CC BY-SA and TMDB's terms ask for this ══ -->
-    <footer class="footer">
-      Series and episodes from <a href="https://www.tvmaze.com" rel="noopener">TVmaze</a> (CC BY-SA). Images and
-      summaries from <a href="https://www.themoviedb.org" rel="noopener">TMDB</a>: this product uses the TMDB API but is
-      not endorsed or certified by TMDB.
-    </footer>
   </body>
 </html>
