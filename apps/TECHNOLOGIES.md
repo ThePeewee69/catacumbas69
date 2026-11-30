@@ -29,7 +29,8 @@ brackets is the one seen running on the date given.
 | Sonarr's parser and file naming | Sonarr 4.0.20 (GPL-3.0), translated | `apps/catasonarr/.../parser/`, `EpisodeFileNames`; Sonarr's test cases in `src/test/resources/sonarr/parser-cases.json` | Release and file names, qualities, languages; episode file names (decision 122) |
 | Torznab | Newznab-style XML API | Catasonarr's `TorznabClient` | Indexers (Prowlarr on K3s), searches and RSS (decision 122) |
 | qBittorrent Web API v2, Transmission RPC | the clients' own | Catasonarr's `QBittorrentClient`, `TransmissionClient` | Download clients, in the category `catasonarr` (decision 122) |
-| Plex Media Server API | `/library/sections` (token in the Secret `catasonarr-plex`) | Catasonarr's `PlexNotifier` | A series' folder scanned after each import (decision 122) |
+| Plex Media Server API | `/library/sections` (the token from signing in, in MongoDB) | Catasonarr's `PlexNotifier` | A series' folder scanned after each import (decision 122) |
+| plex.tv PIN sign-in | `/api/v2/pins` (strong PIN), `app.plex.tv/auth` | `catasonarr.plex.tv-url`; Catasonarr's `PlexAuthService` | *Authenticate with Plex.tv* in Settings → Plex, as Sonarr's (decision 126) |
 | Spring Boot structured logging | ECS | `LOGGING_STRUCTURED_FORMAT_CONSOLE` in each app's ConfigMap | JSON logs on stdout (OBS-3) |
 
 ## Frontend (Catapulsar)

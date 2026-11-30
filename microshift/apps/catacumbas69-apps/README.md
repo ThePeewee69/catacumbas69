@@ -288,16 +288,13 @@ before its first Sync:
    *Test* and *Save*; Prowlarr pushes its indexers to Catasonarr as to Sonarr. If the test fails on the certificate,
    our CA is not trusted by Prowlarr: turn its certificate validation off for local addresses (**Settings → General
    → Certificate Validation**) or give it our CA.
-9. **Plex** (optional, decision 122): Plex's token (Plex Web → any item → ⋯ → **Get Info → View XML**, the
-   `X-Plex-Token=` at the end of the address). On the Mac:
-   ```
-   bash microshift/apps/catacumbas69-apps/catasonarr/catasonarr-secret.sh plex
-   ```
-   It asks for it twice, without showing it, writes `catacumbas69-apps/catasonarr-plex` and restarts Catasonarr.
-   Then in Catasonarr's **Settings → Plex**: tick *Tell Plex*, Plex's address, *Test*, *Save*.
+9. **Plex** (optional, decisions 122 and 126): in Catasonarr's **Settings → Plex**, **Authenticate with Plex.tv**
+   opens plex.tv's sign-in in a new window; once signed in, Catasonarr keeps the token (never shown) and the window
+   closes. Then tick *Tell Plex*, Plex's address with a name in `catacumbas69.com` (e.g.
+   `http://plex.catacumbas69.com:32400`: a one-word name does not resolve inside the pod), the path mapping when Plex
+   sees the library elsewhere (both with the final `/`), *Save*, *Test*.
 
-Without the API key or the Dex Secret the pod stays in `CreateContainerConfigError`; the TMDB and Plex Secrets are
-optional.
+Without the API key or the Dex Secret the pod stays in `CreateContainerConfigError`; the TMDB Secret is optional.
 
 ## Every release (after changing code)
 

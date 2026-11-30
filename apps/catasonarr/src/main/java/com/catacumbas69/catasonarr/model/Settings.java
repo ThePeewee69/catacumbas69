@@ -27,8 +27,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param extraFileExtensions their extensions, e.g. {@code srt,ass,nfo}
  * @param episodeTitleRequired when an episode needs its title before it is renamed: {@code always},
  *                             {@code bulkSeasonReleases} or {@code never}
- * @param plexEnabled tell Plex after an import, a rename or a deletion (its token is in the Secret
- *                    {@code catasonarr-plex}, never here)
+ * @param plexEnabled tell Plex after an import, a rename or a deletion (its token is in {@link PlexAuth}, never
+ *                    here)
  * @param plexUrl Plex's address, e.g. {@code http://plex:32400}
  * @param plexMapFrom a folder as Catasonarr sees it, e.g. {@code /data/}
  * @param plexMapTo the same folder as Plex sees it

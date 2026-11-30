@@ -799,6 +799,8 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-11-30, Plex sign-in from the page** (decision 126): *Authenticate with Plex.tv* in Settings → Plex, as
+  Sonarr's; the token is kept in MongoDB, never shown; the Secret `catasonarr-plex` is gone.
 - **2026-11-29, Catasonarr's new look** (decision 125): dark greys and an indigo accent as Seerr's, a side bar with
   icons (a bar at the bottom on a phone), posters as Seerr's title cards, a series' page over its fanart, Inter
   served by Catasonarr, and a simpler round symbol.
@@ -1823,6 +1825,7 @@ Catasonarr (2026-11-21):
      (g) **Plex**: after an import Plex is asked to **scan the series' folder** (its TV libraries holding it, or all
      of them). The address, the switch and a path mapping are in Settings → Plex; the **token** is in the Secret
      `catasonarr-plex` (`catasonarr-secret.sh plex`, asked with `read -s`), never in MongoDB or on the page.
+     *The token's place was replaced by decision 126: signed in from the page, kept in MongoDB.*
      (h) **Secrets**: the clients' passwords and the indexers' API keys are kept in MongoDB, as Sonarr keeps them in
      its database, and the API shows them as `********` (sent back unchanged, they are kept); never in events.
      (i) **Import from Sonarr**: the script also brings Sonarr's general settings (not the recycle bin), its
@@ -1875,3 +1878,17 @@ Catasonarr (2026-11-21):
      antenna, in dark grey, stacked as episodes. `catasonarr-icon.svg` (side bar, tab, the empty library), with
      `favicon.png` and `apple-touch-icon.png` (on the page's grey) drawn from it; `catasonarr-logo.svg` (Poppins) is
      gone.
+
+126. **Signing in to Plex from the page.** Settings → Plex has **Authenticate with Plex.tv**, as Sonarr's Plex
+     connection: Catasonarr asks plex.tv for a **strong PIN** (`POST /api/v2/pins?strong=true`, with its own client
+     identifier, made once, and the product `Catasonarr`); the page opens **plex.tv's sign-in** for it in a new
+     window (opened during the click, so no pop-up blocker stops it) and asks Catasonarr every 2 s, for up to
+     5 minutes, whether it ended; Catasonarr asks plex.tv (`GET /api/v2/pins/{id}`) and, once the PIN carries a token,
+     **keeps it in MongoDB** (`catasonarr_plex`, apart from the settings, so no settings answer can carry it), the
+     window closes and the page says so. As the clients' passwords and the indexers' keys (decision 122 (h)), the
+     token is **never shown, logged or put in events**; signing in is an event `plex.authenticated` with who, without
+     it. Its endpoints are Catasonarr's own, `POST /api/v1/plex/auth` and `GET /api/v1/plex/auth/{id}`, **only
+     through the Dex session** (under `/api/v1`, the API key never reaches them). This replaces decision 122 (g)'s
+     Secret: `catasonarr-plex`, `CATASONARR_PLEX_TOKEN` and `catasonarr-secret.sh plex` are gone. Plex's address is
+     best a name in `catacumbas69.com` (`http://plex.catacumbas69.com:32400`): a one-word name does not resolve
+     inside the pod.

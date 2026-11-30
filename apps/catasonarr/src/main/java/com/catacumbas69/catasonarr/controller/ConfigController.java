@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Sonarr's {@code /api/v3/config/naming}, {@code /mediamanagement}, {@code /indexer} and {@code /downloadclient}
  * (orch.md decision 122), each a view of Catasonarr's settings with Sonarr's fields and id 1; and Catasonarr's own
  * {@code /api/v3/catasonarr/settings} (everything, Plex included) and the Plex test. Plex's token is never here: it
- * is in a Secret.
+ * is kept apart ({@code PlexAuth}, decision 126), and only whether it is set is said.
  */
 @Tag(name = "Settings (Sonarr API v3)")
 @RestController
