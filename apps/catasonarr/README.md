@@ -11,8 +11,9 @@ GPL-3.0. The rest of the repository keeps its own licence.
 Engineering rules: [`../orch.md`](../orch.md). Decisions: orch.md 109 (the app), 112 (phase 1), 114 (browse for
 folders), 115 (import library), 117 to 119 (paths in any case, live pages, connections), 120 (the import from the
 backup's zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import), 123 (the API key in Settings), 124
-(Prowlarr's app test), 125 (the look, as Seerr's: dark, side bar, posters, fanart, Inter and the round symbol) and
-126 (signing in to Plex from Settings → Plex).
+(Prowlarr's app test), 125 (the look, as Seerr's: dark, side bar, posters, fanart, Inter and the round symbol), 126
+(signing in to Plex from Settings → Plex) and 127 (a card when Catasonarr is not answering, the version, the filter
+that stays).
 
 ## Status
 
@@ -62,6 +63,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch`, `CutoffUnmetEpisodeSearch`, `RssSync`, `RefreshMonitoredDownloads` |
 | `GET /api/v1/apikey` | Catasonarr's own, for Settings → General's *Show* and *Copy* (decision 123): the API key, through the Dex session only (the key itself never reaches `/api/v1`); never cached, each read an event |
 | `GET/PUT /api/v3/catasonarr/settings`, `POST /api/v3/catasonarr/plex/test` | Catasonarr's own: every setting (Plex included, its token never) and the Plex test |
+| `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127); not Sonarr's |
 | `POST /api/v1/plex/auth`, `GET /api/v1/plex/auth/{id}` | Catasonarr's own, for Settings → Plex's *Authenticate with Plex.tv* (decision 126): a PIN from plex.tv and its sign-in page, then whether the sign-in ended; through the Dex session only; the token is kept in MongoDB and never in an answer |
 | `POST /api/v3/catasonarr/import/sonarr` | Catasonarr's own: the import from a Sonarr backup (below) |
 | `GET /api/v1/connections`, `GET /api/v1/connections/pulsar/health`, `GET /api/v1/connections/mongodb/health` | Catasonarr's own, for Settings → Connections (decision 119): Pulsar's addresses and MongoDB's connection without its password, and a health check of each; Dex session only |

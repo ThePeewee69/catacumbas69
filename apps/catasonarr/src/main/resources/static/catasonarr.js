@@ -70,12 +70,32 @@ async function api(method, path, body) {
     throw new Error('Signed out');
   }
   const text = await response.text();
-  const json = text ? JSON.parse(text) : null;
+  if (response.status >= 502 && response.status <= 504) {
+    throw notAnswering();
+  }
+  let json;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    throw notAnswering(); // a page instead of data: the router's, while Catasonarr restarts
+  }
   if (!response.ok) {
     const message = Array.isArray(json) ? json.map((f) => f.errorMessage).join('; ') : json && json.message;
     throw new Error(message || `${response.status} ${response.statusText}`);
   }
   return json;
+}
+
+/**
+ * The error of a call Catasonarr did not answer: it is restarting (the router answers with its own page) or out of
+ * reach.
+ *
+ * @returns {Error} the error, with unavailable set
+ */
+function notAnswering() {
+  const e = new Error('Catasonarr did not answer: it may be restarting');
+  e.unavailable = true;
+  return e;
 }
 
 /**
@@ -210,7 +230,7 @@ async function seriesPage() {
     }
   };
   page.replaceChildren(
-    el('div', { className: 'toolbar' }, [
+    el('div', { className: 'toolbar sticky' }, [
       filter,
       el('span', { className: 'muted', textContent: `${series.length} series` }),
       el('button', {
@@ -270,7 +290,7 @@ async function addPage() {
     }
   });
   page.replaceChildren(
-    el('div', { className: 'toolbar' }, [
+    el('div', { className: 'toolbar sticky' }, [
       input,
       el('button', {
         type: 'button',
@@ -658,7 +678,7 @@ async function importPage() {
           'The folders of a root folder that are no series yet, matched in TVmaze by name and year. Check the matches, then import.',
       }),
     ]),
-    el('div', { className: 'toolbar panel' }, [
+    el('div', { className: 'toolbar panel sticky' }, [
       rootPick,
       el('label', { className: 'inline' }, ['Monitor ', allMonitor]),
       el('label', { className: 'inline' }, ['Profile ', allProfile]),
@@ -1176,6 +1196,19 @@ function apiKeySection() {
 }
 
 /**
+ * Catasonarr's version and build, for a phone, where the side bar (which shows them) is a bar of icons
+ * (orch.md decision 127).
+ *
+ * @returns {HTMLElement} the section
+ */
+function aboutSection() {
+  return el('section', { className: 'phone-only' }, [
+    el('h2', { textContent: 'About' }),
+    el('p', { className: 'muted', textContent: versionText() }),
+  ]);
+}
+
+/**
  * Pulsar's addresses and MongoDB's connection (without its password), each with a health check.
  *
  * @param {object} c the connections, from /api/v1/connections
@@ -1295,6 +1328,7 @@ async function settingsPage(section = 'general') {
     tabs,
     connectionsSection(connections),
     apiKeySection(),
+    aboutSection(),
     ...(notLoaded ? [el('p', { className: 'empty', textContent: `The rest is not loaded: ${notLoaded}` })] : []),
     el('section', {}, [
       el('h2', { textContent: 'Root folders' }),
@@ -3069,6 +3103,7 @@ window.addEventListener('scroll', hideTip, true);
 /** Draws the page the address asks for. */
 async function route() {
   generation += 1;
+  const mine = generation;
   onChange = null;
   hideTip();
   const hash = window.location.hash || '#/';
@@ -3094,8 +3129,49 @@ async function route() {
       await seriesPage();
     }
   } catch (e) {
-    page.replaceChildren(el('p', { className: 'empty', textContent: `Not loaded: ${e.message}` }));
+    page.replaceChildren(problemCard(e, mine));
   }
+}
+
+/**
+ * What a page that did not load shows: when Catasonarr is not answering (restarting after a deploy, or out of
+ * reach), a card that tries again every 5 s; otherwise the error, with Try again.
+ *
+ * @param {Error} e what went wrong
+ * @param {number} mine the page change it belongs to, so a later page stops its retries
+ * @returns {HTMLElement} the card
+ */
+function problemCard(e, mine) {
+  const down = e.unavailable || e instanceof TypeError;
+  const status = el('p', { className: 'muted small' });
+  const card = el('div', { className: 'problem' }, [
+    el('div', { className: 'problem-icon', textContent: '!', 'aria-hidden': 'true' }),
+    el('h2', { textContent: down ? 'Catasonarr is not answering' : 'This page did not load' }),
+    el('p', {
+      textContent: down
+        ? 'It may be restarting after a deploy, or meloes is out of reach. The page comes back by itself.'
+        : e.message,
+    }),
+    status,
+    button('Try again', 'Load this page again now', () => route(), 'primary'),
+  ]);
+  if (down) {
+    let left = 5;
+    status.textContent = `Trying again in ${left} s…`;
+    const timer = setInterval(() => {
+      if (generation !== mine) {
+        clearInterval(timer);
+        return;
+      }
+      left -= 1;
+      status.textContent = left > 0 ? `Trying again in ${left} s…` : 'Trying again…';
+      if (left <= 0) {
+        clearInterval(timer);
+        route();
+      }
+    }, 1000);
+  }
+  return card;
 }
 
 // ── Live updates (orch.md decision 118) ─────────────────────────────────────────
@@ -3215,6 +3291,35 @@ function signOut() {
   form.submit();
 }
 
+/** Catasonarr's version and build time, from /api/v1/version; null until read. */
+let versionInfo = null;
+
+/**
+ * Catasonarr's version as the page shows it.
+ *
+ * @returns {string} e.g. v0.1.0 · built 30/11/2026, 23:10
+ */
+function versionText() {
+  if (!versionInfo) {
+    return 'Version unknown';
+  }
+  const built = versionInfo.buildTime ? ` · built ${dateTime(versionInfo.buildTime)}` : '';
+  return `v${versionInfo.version}${built}`;
+}
+
+/** Shows Catasonarr's version at the bottom of the side bar (orch.md decision 127). */
+async function showVersion() {
+  try {
+    versionInfo = await api('GET', '/api/v1/version');
+  } catch {
+    return; // the side bar simply shows no version
+  }
+  const box = document.querySelector('[data-testid="version"]');
+  box.textContent = `v${versionInfo.version}`;
+  box.dataset.tip = versionInfo.buildTime ? `Catasonarr, built ${dateTime(versionInfo.buildTime)}` : 'Catasonarr';
+  box.hidden = false;
+}
+
 /** Shows the signed-in user and Sign out, when Catasonarr runs with login. */
 async function showUser() {
   const response = await fetch('/api/v1/session');
@@ -3235,6 +3340,7 @@ async function showUser() {
 
 window.addEventListener('hashchange', route);
 showUser();
+showVersion();
 route();
 listen();
 setInterval(tellChanges, 2000);

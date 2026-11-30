@@ -799,6 +799,9 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-11-30, small things on Catasonarr's page** (decision 127): a card that tries again by itself when
+  Catasonarr is not answering, its version at the bottom of the side bar, and the filter or search that stays at the
+  top while the page scrolls.
 - **2026-11-30, Plex sign-in from the page** (decision 126): *Authenticate with Plex.tv* in Settings → Plex, as
   Sonarr's; the token is kept in MongoDB, never shown; the Secret `catasonarr-plex` is gone.
 - **2026-11-29, Catasonarr's new look** (decision 125): dark greys and an indigo accent as Seerr's, a side bar with
@@ -1892,3 +1895,13 @@ Catasonarr (2026-11-21):
      Secret: `catasonarr-plex`, `CATASONARR_PLEX_TOKEN` and `catasonarr-secret.sh plex` are gone. Plex's address is
      best a name in `catacumbas69.com` (`http://plex.catacumbas69.com:32400`): a one-word name does not resolve
      inside the pod.
+
+127. **Small things on Catasonarr's page.** (a) **Not answering**: when a call gets the router's page instead of data
+     (Catasonarr restarting after a deploy: 502 to 504, or HTML) or no answer at all, the page shows a **card**
+     ("Catasonarr is not answering: it may be restarting after a deploy, or meloes is out of reach") that **tries
+     again every 5 s** by itself, with *Try again*; any other error shows its message in the same card, with *Try
+     again* only; never a raw "JSON Parse error". (b) **Version**: Catasonarr's own (`0.1.0-SNAPSHOT`, its build time
+     in the tooltip) at the **bottom of the side bar**, as Seerr's, and in Settings → General → About on a phone,
+     from `GET /api/v1/version` (the jar's `build-info`; `dev` from the IDE). Not Sonarr's version, which
+     `/api/v3/system/status` reports to Sonarr's clients. (c) **The filter stays**: the filter of Series, the search
+     of Add series and the bar of Import library stay under the top bar while the page scrolls.
