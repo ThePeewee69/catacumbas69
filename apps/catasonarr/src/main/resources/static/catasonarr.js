@@ -1150,13 +1150,19 @@ function apiKeySection() {
       }
     },
   });
-  const copy = button('Copy', 'Copy the API key to the clipboard, without showing it', async () => {
-    try {
-      await navigator.clipboard.writeText(await read());
-      toast('API key copied');
-    } catch (e) {
-      toast(e.message, true);
-    }
+  const copy = button('Copy', 'Copy the API key to the clipboard, without showing it', () => {
+    // Safari lets a page write to the clipboard only during the click itself, not after an await: the item is
+    // written at once, and its text follows when Catasonarr answers (orch.md decision 123)
+    const written =
+      typeof ClipboardItem === 'function' && navigator.clipboard.write
+        ? navigator.clipboard.write([
+            new ClipboardItem({ 'text/plain': read().then((key) => new Blob([key], { type: 'text/plain' })) }),
+          ])
+        : read().then((key) => navigator.clipboard.writeText(key));
+    written.then(
+      () => toast('API key copied'),
+      (e) => toast(e.message, true),
+    );
   });
   return el('section', {}, [
     el('h2', { textContent: 'API key' }),

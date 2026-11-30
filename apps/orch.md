@@ -1841,7 +1841,9 @@ Catasonarr (2026-11-21):
      `GET /api/v1/apikey`, which answers **only through the Dex session**: under `/api/v1`, the API key itself never
      reaches it (the key's chain covers `/api/v3` only), so a client holding the key cannot read it back. The answer
      is never cached (`Cache-Control: no-store`), and every read is an event `apikey.revealed` with who read it,
-     never the key.
+     never the key. **Copy** writes to the clipboard during the click itself, with a `ClipboardItem` whose text
+     follows when Catasonarr answers: Safari refuses a write made after waiting for the answer ("not allowed by the
+     user agent").
 
 124. **Prowlarr's app test.** Prowlarr's *Test* of a Sonarr app reads `GET /api/v3/indexer/schema` and looks up **both**
      a `Newznab` and a `Torznab` entry, then sends a Newznab (usenet) test indexer to `POST /api/v3/indexer/test`;
