@@ -17,7 +17,7 @@ that stays), 128 (a fast Series page: pictures kept, statistics in one pass, the
 error cards, with the trace id and Grafana), 130 (the calendar and its iCal feed), 131 (searches that end, indexers
 that failed left out for a while), 132 (Jackett read by Catasonarr itself), 133 (a search followed while it
 runs, the calendar's day card), 134 (each indexer's health: its tests kept) and 136 (only the indexers that passed
-their test are asked).
+their test are asked) and 137 (downloads where they are; the release table sorts and filters).
 
 ## Status
 
@@ -95,6 +95,10 @@ light up and a card beside it fans them out with the day's episodes; a click on 
 card open with all of them, without leaving the month (decision 133). *iCal feed* gives the address to subscribe to
 in a calendar app (Apple Calendar, Thunderbird, Outlook), with its own token: *Renew* turns the old address off.
 The feed answers only on the home network.
+
+**Downloads** (decision 137): on a series' page an episode in the download queue shows where its download stands
+(e.g. *Downloading 45%*, *Import pending*) instead of *Missing*, updated every 10 s; on the calendar it is blue. The
+interactive search's table sorts by any column and shows only the approved releases unless *Only approved* is off.
 
 **Live pages** (decision 118): Series, the calendar, a series' detail, Import library and Settings update themselves when
 something changes, here, through a client (Seerr) or by Catasonarr itself, and a notice says what changed (those of

@@ -799,6 +799,9 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, downloads where they are, and a release table that sorts** (decision 137): an episode in the
+  download queue shows where its download stands (series page, calendar in blue); the release table sorts by any
+  column and shows only the approved releases by default.
 - **2026-12-01, only the indexers that passed their test** (decision 136): searches and the RSS sync ask only them;
   a failed one is tested again when its time comes; the search dialog lists only those asked.
 - **2026-12-01, why no download client** (decision 135): a grab with no client says why (none on, the indexer's
@@ -2059,3 +2062,16 @@ Catasonarr (2026-11-21):
      is **tested again when its time comes** (Prowlarr's "disabled till", or an hour), every minute's check, so it
      comes back by itself when it works again. The search dialog lists only the indexers asked; those not asked are
      counted ("N not asked, see Settings → Indexers"), where each one's last test says why.
+
+137. **Downloads where they are, and a release table that sorts.** (a) **The series page** reads the download
+     queue (`/api/v3/queue/details?seriesId=`) with its episodes: an episode in it shows, instead of *Missing*, where
+     its download stands: *Downloading 45%* with a bar, *Queued* or *Paused in the client*, *Downloaded, to
+     import*, *Import pending*, *Importing*, *Download failed*, *Download client unavailable*, or *Held back
+     (delay profile)*; an episode with a file being replaced shows both. Every 10 s the badges are updated in place,
+     and the page is drawn again when a download starts or ends. (b) **The calendar** reads the queue too: an
+     episode in it is **Downloading**, in blue, with the same words in the hover card, the day card, the week and
+     the agenda; it is drawn again when a grab or a download changes. (c) **The interactive search's table** sorts by
+     any column (a click on its heading, again to reverse: age, release, indexer, size, seeders, quality by the
+     profile's order, languages, score) and shows **only the approved releases** by default (the episode searched,
+     a quality the profile wants, and every other rule; "Only approved" off shows them all with why they were
+     rejected), with "N of M shown · K approved"; both choices are kept in the browser.

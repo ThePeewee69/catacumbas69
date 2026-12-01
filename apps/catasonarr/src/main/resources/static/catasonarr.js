@@ -895,12 +895,16 @@ async function importPage() {
  * @param {number} id the series
  */
 async function detailPage(id) {
-  const [s, episodes, profiles, files] = await Promise.all([
+  const [s, episodes, profiles, files, queue] = await Promise.all([
     api('GET', `/api/v3/series/${id}`),
     api('GET', `/api/v3/episode?seriesId=${id}`),
     api('GET', '/api/v3/qualityprofile'),
     api('GET', `/api/v3/episodefile?seriesId=${id}`),
+    queueByEpisode(`?seriesId=${id}`),
   ]);
+  // The episodes in the download queue show where they are, not Missing (orch.md decision 137)
+  episodeQueue = queue;
+  queueBadges.clear();
   const fileById = new Map(files.map((f) => [f.id, f]));
   const profile = profiles.find((p) => p.id === s.qualityProfileId);
   const monitored = el('input', {
@@ -979,6 +983,113 @@ async function detailPage(id) {
       redraw(() => detailPage(id));
     }
   };
+  followQueue(`?seriesId=${id}`, () => detailPage(id));
+}
+
+/** The download queue of the page shown, by episode id (orch.md decision 137). */
+let episodeQueue = new Map();
+
+/** The queue badge of each episode drawn, updated in place as the download goes on. */
+const queueBadges = new Map();
+
+/**
+ * The download queue by episode, or nothing when it cannot be read.
+ *
+ * @param {string} [query] e.g. ?seriesId=12
+ * @returns {Promise<Map<number, object>>} each episode's queue item
+ */
+async function queueByEpisode(query = '') {
+  try {
+    const items = await api('GET', `/api/v3/queue/details${query}`);
+    return new Map(items.filter((q) => q.episodeId).map((q) => [q.episodeId, q]));
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * Where a download stands, as a person reads it.
+ *
+ * @param {object} q the queue item
+ * @returns {{kind: string, label: string, pct: number}} downloading, queued, import, failed or pending
+ */
+function queueState(q) {
+  const pct = q.size ? Math.max(0, Math.min(100, Math.round((100 * (q.size - q.sizeleft)) / q.size))) : 0;
+  const state = q.trackedDownloadState;
+  if (state === 'importPending' || state === 'importBlocked') {
+    return { kind: 'import', label: 'Import pending', pct: 100 };
+  }
+  if (state === 'importing') {
+    return { kind: 'import', label: 'Importing', pct: 100 };
+  }
+  if (state === 'failedPending' || state === 'failed') {
+    return { kind: 'failed', label: 'Download failed', pct };
+  }
+  const statuses = {
+    downloading: ['downloading', `Downloading ${pct}%`],
+    queued: ['queued', 'Queued in the client'],
+    paused: ['queued', 'Paused in the client'],
+    completed: ['import', 'Downloaded, to import'],
+    warning: ['failed', 'Download has a warning'],
+    downloadClientUnavailable: ['failed', 'Download client unavailable'],
+  };
+  const [kind, label] = statuses[q.status] || ['pending', 'Held back (delay profile)'];
+  return { kind, label, pct };
+}
+
+/**
+ * A download's badge: where it stands and, while it downloads, a bar of its progress.
+ *
+ * @param {object} q the queue item
+ * @returns {HTMLElement} the badge
+ */
+function queueBadge(q) {
+  const st = queueState(q);
+  return el('span', { className: `queue-badge queue-${st.kind}`, tip: q.title || st.label }, [
+    st.label,
+    st.kind === 'downloading'
+      ? el('span', { className: 'queue-bar' }, [el('i', { style: `width: ${st.pct}%` })])
+      : null,
+  ]);
+}
+
+/**
+ * Follows the queue while a page shows downloads: every 10 s the badges are updated in place, and the page is drawn
+ * again when a download starts or ends.
+ *
+ * @param {string} query the queue's filter, e.g. ?seriesId=12
+ * @param {() => Promise<void>} drawAgain the page's drawing
+ */
+function followQueue(query, drawAgain) {
+  if (!episodeQueue.size) {
+    return;
+  }
+  const mine = generation;
+  const tick = async () => {
+    if (mine !== generation) {
+      return;
+    }
+    const now = await queueByEpisode(query);
+    if (mine !== generation) {
+      return;
+    }
+    const same = now.size === episodeQueue.size && [...now.keys()].every((k) => episodeQueue.has(k));
+    if (!same) {
+      redraw(drawAgain);
+      return;
+    }
+    now.forEach((q, episodeId) => {
+      const badge = queueBadges.get(episodeId);
+      if (badge) {
+        const fresh = queueBadge(q);
+        badge.replaceWith(fresh);
+        queueBadges.set(episodeId, fresh);
+      }
+    });
+    episodeQueue = now;
+    setTimeout(tick, 10000);
+  };
+  setTimeout(tick, 10000);
 }
 
 /**
@@ -1070,7 +1181,8 @@ function seasonBlock(s, season, episodes, fileById) {
 }
 
 /**
- * An episode's file: its quality and size, and a button to delete it; or that it is missing.
+ * An episode's file: its quality and size, and a button to delete it; or that it is missing; and, while it is in the
+ * download queue, where its download stands (orch.md decision 137).
  *
  * @param {object} s the series
  * @param {object} e the episode
@@ -1078,7 +1190,15 @@ function seasonBlock(s, season, episodes, fileById) {
  * @returns {HTMLElement} the cell
  */
 function episodeFileCell(s, e, f) {
+  const q = episodeQueue.get(e.id);
+  const badge = q ? queueBadge(q) : null;
+  if (badge) {
+    queueBadges.set(e.id, badge);
+  }
   if (!f) {
+    if (badge) {
+      return el('td', {}, [badge]);
+    }
     const aired = e.airDateUtc && new Date(e.airDateUtc) < new Date();
     return el('td', { className: 'muted', textContent: aired && e.monitored ? 'Missing' : '—' });
   }
@@ -1096,6 +1216,7 @@ function episodeFileCell(s, e, f) {
       () => deleteAfterAsking(`/api/v3/episodefile/${f.id}`, `the file of ${episodeCode(e)}, ${f.relativePath}`),
       'danger',
     ),
+    badge,
   ]);
 }
 
@@ -2246,7 +2367,7 @@ async function interactiveSearch(query, label) {
       toast(e.message, true);
     }
   };
-  const rows = releases.map((r) => {
+  const rowOf = (r) => {
     const row = el('tr', { className: r.approved ? '' : 'rejected' });
     row.append(
       el('td', { textContent: r.age < 1 ? `${Math.round(r.ageHours)} h` : `${r.age} d` }),
@@ -2273,22 +2394,131 @@ async function interactiveSearch(query, label) {
       ]),
     );
     return row;
+  };
+  // Each column sorts, and the choice is kept; only the approved ones, by default (orch.md decision 137)
+  const choices = releaseChoices();
+  const tbody = el('tbody');
+  const shown = el('span', { className: 'muted small' });
+  const approvedOnly = el('input', { type: 'checkbox', checked: choices.approvedOnly, id: 'releases-approved' });
+  const headings = RELEASE_COLUMNS.map(([key, label, tip]) => {
+    const th = el('th', key ? { tip: `Sort by ${tip}`, className: 'sortable' } : {}, [label]);
+    if (key) {
+      th.addEventListener('click', () => {
+        choices.desc = choices.sort === key ? !choices.desc : key !== 'title' && key !== 'indexer';
+        choices.sort = key;
+        keepReleaseChoices(choices);
+        draw();
+      });
+    }
+    return th;
   });
+  const draw = () => {
+    const approved = releases.filter((r) => r.approved).length;
+    const list = choices.approvedOnly ? releases.filter((r) => r.approved) : [...releases];
+    const by = RELEASE_SORT[choices.sort];
+    if (by) {
+      list.sort((a, b) => {
+        const x = by(a);
+        const y = by(b);
+        const c = typeof x === 'string' ? x.localeCompare(y) : x - y;
+        return choices.desc ? -c : c;
+      });
+    }
+    headings.forEach((th, i) => {
+      const key = RELEASE_COLUMNS[i][0];
+      th.dataset.sort = key && key === choices.sort ? (choices.desc ? 'desc' : 'asc') : '';
+    });
+    shown.textContent = `${list.length} of ${releases.length} shown · ${approved} approved`;
+    tbody.replaceChildren(
+      ...(list.length
+        ? list.map(rowOf)
+        : [
+            el('tr', {}, [
+              el('td', {
+                colSpan: 9,
+                className: 'empty',
+                textContent: 'None is approved: untick “Only approved” to see them all, with why they were rejected.',
+              }),
+            ]),
+          ]),
+    );
+  };
+  approvedOnly.addEventListener('change', () => {
+    choices.approvedOnly = approvedOnly.checked;
+    keepReleaseChoices(choices);
+    draw();
+  });
+  draw();
   body.replaceChildren(
     answers,
-    el('table', { className: 'activity releases' }, [
-      el('thead', {}, [
-        el(
-          'tr',
-          {},
-          ['Age', 'Release', 'Indexer', 'Size', 'Peers', 'Quality', 'Languages', 'Score', ''].map((t) =>
-            el('th', { textContent: t }),
-          ),
-        ),
-      ]),
-      el('tbody', {}, rows),
+    el('div', { className: 'release-filter' }, [
+      el(
+        'label',
+        {
+          htmlFor: 'releases-approved',
+          tip: 'Only the releases of the episode searched that the profile and the rules accept',
+        },
+        [approvedOnly, 'Only approved'],
+      ),
+      shown,
     ]),
+    el('table', { className: 'activity releases' }, [el('thead', {}, [el('tr', {}, headings)]), tbody]),
   );
+}
+
+/** The release table's columns: the sort key, the heading and what it sorts by. */
+const RELEASE_COLUMNS = [
+  ['age', 'Age', 'age'],
+  ['title', 'Release', 'name'],
+  ['indexer', 'Indexer', 'indexer'],
+  ['size', 'Size', 'size'],
+  ['peers', 'Peers', 'seeders'],
+  ['quality', 'Quality', 'quality'],
+  ['languages', 'Languages', 'languages'],
+  ['score', 'Score', 'custom format score'],
+  [null, '', ''],
+];
+
+/** What each column sorts by. */
+const RELEASE_SORT = {
+  age: (r) => (r.ageHours != null ? r.ageHours : r.age * 24),
+  title: (r) => r.title,
+  indexer: (r) => r.indexer,
+  size: (r) => r.size,
+  peers: (r) => (r.seeders == null ? -1 : r.seeders),
+  quality: (r) => r.qualityWeight || 0,
+  languages: (r) => (r.languages || []).map((l) => l.name).join(', '),
+  score: (r) => r.customFormatScore,
+};
+
+/** Where the browser keeps the release table's sort and filter. */
+const RELEASES_KEPT = 'catasonarr.releases.v1';
+
+/**
+ * The release table's sort and filter, as last chosen: Sonarr's order and only the approved ones at first.
+ *
+ * @returns {{sort: string|null, desc: boolean, approvedOnly: boolean}} the choices
+ */
+function releaseChoices() {
+  const start = { sort: null, desc: false, approvedOnly: true };
+  try {
+    return { ...start, ...JSON.parse(localStorage.getItem(RELEASES_KEPT)) };
+  } catch {
+    return start;
+  }
+}
+
+/**
+ * Keeps the release table's choices; nothing happens when the browser refuses.
+ *
+ * @param {object} choices the choices
+ */
+function keepReleaseChoices(choices) {
+  try {
+    localStorage.setItem(RELEASES_KEPT, JSON.stringify(choices));
+  } catch {
+    // private browsing: the choices last until the page is closed
+  }
 }
 
 // ── Settings: indexers, clients, profiles, media management, Plex (orch.md decision 122) ──
@@ -3758,11 +3988,15 @@ function calendarTitle(view, day, span) {
  *
  * @param {object} e the episode, with its series
  * @param {Date} now the time now
- * @returns {string} downloaded, missing, airing, upcoming or unmonitored
+ * @returns {string} downloaded, downloading (in the queue, orch.md decision 137), missing, airing, upcoming or
+ *   unmonitored
  */
 function episodeState(e, now) {
   if (e.hasFile) {
     return 'downloaded';
+  }
+  if (episodeQueue.has(e.id)) {
+    return 'downloading';
   }
   if (!e.monitored || (e.series && !e.series.monitored)) {
     return 'unmonitored';
@@ -3775,9 +4009,23 @@ function episodeState(e, now) {
   return end && end > now ? 'airing' : 'missing';
 }
 
+/**
+ * What an episode's state says: for one in the download queue, where its download stands (e.g. Downloading 45%).
+ *
+ * @param {object} e the episode
+ * @param {string} state its state
+ * @returns {string} the text
+ */
+function stateText(e, state) {
+  return state === 'downloading' && episodeQueue.has(e.id)
+    ? queueState(episodeQueue.get(e.id)).label
+    : EPISODE_STATES[state];
+}
+
 /** What each state says, for the legend and the hover card. */
 const EPISODE_STATES = {
   downloaded: 'Downloaded',
+  downloading: 'Downloading',
   missing: 'Missing',
   airing: 'On air',
   upcoming: 'Upcoming',
@@ -3892,7 +4140,7 @@ function showPeek(cell, day, episodes, now) {
           el('span', { textContent: [episodeCode(e), e.title].filter(Boolean).join(' · ') }),
           el('span', {
             className: 'muted small',
-            textContent: [airTime(e), e.series && e.series.network, EPISODE_STATES[state]].filter(Boolean).join(' · '),
+            textContent: [airTime(e), e.series && e.series.network, stateText(e, state)].filter(Boolean).join(' · '),
           }),
         ]);
       }),
@@ -4023,7 +4271,7 @@ function episodeCard(e, now, className) {
         ? el('span', { className: 'cal-line muted small', textContent: e.series.network })
         : null,
     ]),
-    el('span', { className: `cal-state state-${state}`, textContent: EPISODE_STATES[state] }),
+    el('span', { className: `cal-state state-${state}`, textContent: stateText(e, state) }),
   ]);
 }
 
@@ -4193,7 +4441,9 @@ async function calendarPage() {
     unmonitored: String(choices.unmonitored),
     includeSeries: 'true',
   });
-  const episodes = await api('GET', `/api/v3/calendar?${query}`);
+  const [episodes, queue] = await Promise.all([api('GET', `/api/v3/calendar?${query}`), queueByEpisode()]);
+  // An episode in the download queue has its own colour (orch.md decision 137)
+  episodeQueue = queue;
   const days = byDay(episodes);
   const go = (day) => {
     calendarDay = day;
@@ -4231,10 +4481,11 @@ async function calendarPage() {
         : agendaView(days, now);
   calendarPeek = el('div', { className: 'cal-peek', 'aria-hidden': 'true' });
   onChange = (change) => {
-    if (['series', 'episode', 'episodefile', 'import'].includes(change.entity)) {
+    if (['series', 'episode', 'episodefile', 'import', 'release', 'download'].includes(change.entity)) {
       redraw(calendarPage);
     }
   };
+  followQueue('', calendarPage);
   page.replaceChildren(
     el('div', { className: 'toolbar sticky cal-toolbar' }, [
       el('div', { className: 'cal-nav' }, [
