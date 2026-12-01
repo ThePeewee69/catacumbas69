@@ -66,7 +66,7 @@ public class AuditStore {
         Query filter = filter(query);
         long total = mongoTemplate.count(filter, AuditEvent.class);
         Query page = filter(query)
-                .with(Sort.by(Sort.Order.desc("time"), Sort.Order.desc("_id")))
+                .with(order(query))
                 .skip((long) query.page() * query.size())
                 .limit(query.size());
         return new AuditPage(mongoTemplate.find(page, AuditEvent.class), query.page(), query.size(), total);
@@ -99,6 +99,7 @@ public class AuditStore {
         equal(parts, "entity", query.entity());
         equal(parts, "action", query.action());
         equal(parts, "actor", query.actor());
+        equal(parts, "trackingId", query.trackingId());
         if (hasText(query.subject())) {
             parts.add(Criteria.where("subject").regex("^" + Pattern.quote(query.subject().strip())));
         }
@@ -116,6 +117,31 @@ public class AuditStore {
             criteria.andOperator(parts);
         }
         return new Query(criteria);
+    }
+
+    /**
+     * The order of a search (orch.md decision 138): the column asked, then the newest first.
+     *
+     * @param query the search
+     * @return the sort
+     */
+    static Sort order(AuditQuery query) {
+        Sort.Direction direction = query.ascending() ? Sort.Direction.ASC : Sort.Direction.DESC;
+        String column = query.sort() == null ? "time" : query.sort();
+        List<Sort.Order> orders = new ArrayList<>();
+        switch (column) {
+            case "app", "subject", "actor", "trackingId" -> orders.add(new Sort.Order(direction, column));
+            case "event" -> {
+                orders.add(new Sort.Order(direction, "entity"));
+                orders.add(new Sort.Order(direction, "action"));
+            }
+            default -> orders.add(new Sort.Order(direction, "time"));
+        }
+        if (!"time".equals(column) && orders.stream().noneMatch(o -> "time".equals(o.getProperty()))) {
+            orders.add(Sort.Order.desc("time"));
+        }
+        orders.add(new Sort.Order(direction, "_id"));
+        return Sort.by(orders);
     }
 
     private static void equal(List<Criteria> parts, String field, String value) {

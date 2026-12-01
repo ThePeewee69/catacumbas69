@@ -50,12 +50,13 @@ public class HistoryController {
     }
 
     /**
-     * A page of the history, newest first.
+     * A page of the history, newest first unless sorted by another column (orch.md decision 139).
      *
      * @param page from 1
      * @param pageSize per page
-     * @param sortKey only {@code date}
-     * @param sortDirection {@code descending}
+     * @param sortKey {@code date}, {@code eventType}, {@code sourceTitle}, {@code series} (or
+     *                {@code series.sortTitle}), {@code episode} or {@code quality}; the whole history is sorted
+     * @param sortDirection {@code ascending} or {@code descending}
      * @param eventType Sonarr's number (1 grabbed, 3 imported, 4 failed, 5 deleted…) or name
      * @param episodeId only this episode
      * @param downloadId only this download
@@ -80,7 +81,8 @@ public class HistoryController {
             @RequestParam(defaultValue = "false") boolean includeEpisode) {
         String type = ActivityResources.eventType(eventType);
         List<Integer> series = seriesIds == null || seriesIds.isEmpty() ? null : seriesIds;
-        List<History> records = history.page(page, Math.max(1, pageSize), type, episodeId, downloadId, series);
+        List<History> records = history.page(page, Math.max(1, pageSize), type, episodeId, downloadId, series,
+                sortKey, "ascending".equalsIgnoreCase(sortDirection));
         long total = history.count(type, episodeId, downloadId, series);
         return new PagingResource<>(page, pageSize, sortKey, sortDirection, (int) total,
                 resources.history(records, includeSeries, includeEpisode));

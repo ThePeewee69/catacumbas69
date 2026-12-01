@@ -2,6 +2,7 @@ package com.catacumbas69.catasonarr.controller;
 
 import com.catacumbas69.catasonarr.decision.DownloadDecision;
 import com.catacumbas69.catasonarr.decision.DownloadDecisionMaker;
+import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.decision.Rejection;
 import com.catacumbas69.catasonarr.decision.RemoteEpisode;
 import com.catacumbas69.catasonarr.download.DownloadService;
@@ -9,9 +10,12 @@ import com.catacumbas69.catasonarr.download.QueueService;
 import com.catacumbas69.catasonarr.indexers.ReleaseSearchService;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.ReleaseInfo;
+import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
 import com.catacumbas69.catasonarr.quality.Qualities;
 import com.catacumbas69.catasonarr.service.BadRequestException;
+import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.NotFoundException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,7 +43,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Sonarr's {@code /api/v3/release} (orch.md decision 122): the interactive search of an episode or a season, every
  * release with Sonarr's decision and why it was rejected, and grabbing one of them (even a rejected one, as in
- * Sonarr). The results are kept 30 minutes for the grab, as Sonarr's cache.
+ * Sonarr). The results are kept 30 minutes for the grab, as Sonarr's cache. Each search is a flow (rule EVT-9,
+ * decision 138), told by {@code search.started} and {@code search.finished}; a grab from its results goes on in it.
  */
 @Tag(name = "Releases (Sonarr API v3)")
 @RestController
@@ -47,12 +52,18 @@ public class ReleaseController {
 
     private static final Duration KEEP = Duration.ofMinutes(30);
 
-    private record Cached(RemoteEpisode remote, Instant at) {
+    private record Cached(RemoteEpisode remote, Instant at, String trackingId) {
+    }
+
+    /** A search's answer and its flow. */
+    private record Found(ReleaseSearchService.Search search, String trackingId) {
     }
 
     private final ReleaseSearchService search;
     private final DownloadDecisionMaker decisions;
     private final DownloadService downloads;
+    private final Library library;
+    private final CatasonarrEvents events;
     private final Clock clock;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
     private final Map<String, Live> running = new ConcurrentHashMap<>();
@@ -64,13 +75,17 @@ public class ReleaseController {
      * @param search the searches
      * @param decisions the order Sonarr gives the releases
      * @param downloads grabs a release
+     * @param library the series and episodes, for the flow's subject
+     * @param events events
      * @param clock the time
      */
     public ReleaseController(ReleaseSearchService search, DownloadDecisionMaker decisions, DownloadService downloads,
-                             Clock clock) {
+                             Library library, CatasonarrEvents events, Clock clock) {
         this.search = search;
         this.decisions = decisions;
         this.downloads = downloads;
+        this.library = library;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -80,14 +95,19 @@ public class ReleaseController {
      * @param episodeId the episode
      * @param seriesId the series, with {@code seasonNumber}
      * @param seasonNumber the season
+     * @param principal who
+     * @param request the request
      * @return the releases, best first
      */
     @Operation(summary = "Interactive search of an episode or a season")
     @GetMapping("/api/v3/release")
     public List<Map<String, Object>> search(@RequestParam(required = false) Integer episodeId,
                                             @RequestParam(required = false) Integer seriesId,
-                                            @RequestParam(required = false) Integer seasonNumber) {
-        return resources(run(episodeId, seriesId, seasonNumber).decisions());
+                                            @RequestParam(required = false) Integer seasonNumber,
+                                            Principal principal, HttpServletRequest request) {
+        Found found = run(episodeId, seriesId, seasonNumber, ReleaseSearchService.Progress.NONE,
+                RequestActor.of(principal, request));
+        return resources(found.search().decisions(), found.trackingId());
     }
 
     /**
@@ -97,17 +117,21 @@ public class ReleaseController {
      * @param episodeId the episode
      * @param seriesId the series, with {@code seasonNumber}
      * @param seasonNumber the season
+     * @param principal who
+     * @param request the request
      * @return {@code releases} and {@code indexers}
      */
     @Operation(summary = "Interactive search with each indexer's answer (Catasonarr's own)")
     @GetMapping("/api/v1/release")
     public Map<String, Object> searchWithIndexers(@RequestParam(required = false) Integer episodeId,
                                                   @RequestParam(required = false) Integer seriesId,
-                                                  @RequestParam(required = false) Integer seasonNumber) {
-        ReleaseSearchService.Search found = run(episodeId, seriesId, seasonNumber);
+                                                  @RequestParam(required = false) Integer seasonNumber,
+                                                  Principal principal, HttpServletRequest request) {
+        Found found = run(episodeId, seriesId, seasonNumber, ReleaseSearchService.Progress.NONE,
+                RequestActor.of(principal, request));
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("releases", resources(found.decisions()));
-        out.put("indexers", found.indexers());
+        out.put("releases", resources(found.search().decisions(), found.trackingId()));
+        out.put("indexers", found.search().indexers());
         return out;
     }
 
@@ -118,14 +142,18 @@ public class ReleaseController {
      * @param episodeId the episode
      * @param seriesId the series, with {@code seasonNumber}
      * @param seasonNumber the season
+     * @param principal who
+     * @param request the request
      * @return {@code id} of the search
      */
     @Operation(summary = "Start an interactive search followed while it runs (Catasonarr's own)")
     @PostMapping("/api/v1/release/search")
     public Map<String, Object> start(@RequestParam(required = false) Integer episodeId,
                                      @RequestParam(required = false) Integer seriesId,
-                                     @RequestParam(required = false) Integer seasonNumber) {
+                                     @RequestParam(required = false) Integer seasonNumber,
+                                     Principal principal, HttpServletRequest request) {
         check(episodeId, seriesId, seasonNumber);
+        String actor = RequestActor.of(principal, request);
         Instant now = clock.instant();
         running.values().removeIf(l -> l.started.plus(KEEP).isBefore(now));
         String id = UUID.randomUUID().toString();
@@ -133,9 +161,9 @@ public class ReleaseController {
         running.put(id, l);
         runner.submit(() -> {
             try {
-                ReleaseSearchService.Search found = run(episodeId, seriesId, seasonNumber, l);
-                found.indexers().forEach(l::answered);
-                l.releases = resources(found.decisions());
+                Found found = run(episodeId, seriesId, seasonNumber, l, actor);
+                found.search().indexers().forEach(l::answered);
+                l.releases = resources(found.search().decisions(), found.trackingId());
             } catch (RuntimeException e) {
                 l.error = String.valueOf(e.getMessage());
             } finally {
@@ -221,27 +249,59 @@ public class ReleaseController {
         }
     }
 
-    private ReleaseSearchService.Search run(Integer episodeId, Integer seriesId, Integer seasonNumber) {
-        return run(episodeId, seriesId, seasonNumber, ReleaseSearchService.Progress.NONE);
-    }
-
-    private ReleaseSearchService.Search run(Integer episodeId, Integer seriesId, Integer seasonNumber,
-                                            ReleaseSearchService.Progress progress) {
+    /** Searches in a new flow, told by {@code search.started} and {@code search.finished} (decision 138). */
+    private Found run(Integer episodeId, Integer seriesId, Integer seasonNumber,
+                      ReleaseSearchService.Progress progress, String actor) {
         check(episodeId, seriesId, seasonNumber);
-        if (episodeId != null) {
-            return search.episode(episodeId, true, true, progress);
-        }
-        return search.season(seriesId, seasonNumber, false, true, true, progress);
+        String flow = Flow.newId();
+        String subject = subject(episodeId, seriesId, seasonNumber);
+        Map<String, Object> asked = new LinkedHashMap<>();
+        asked.put("interactive", true);
+        asked.put("episodeId", episodeId);
+        asked.put("seriesId", seriesId);
+        asked.put("seasonNumber", seasonNumber);
+        return Flow.with(flow, () -> {
+            events.action("search", "started", subject, actor, asked);
+            Map<String, Object> details = new LinkedHashMap<>(asked);
+            try {
+                ReleaseSearchService.Search found = episodeId != null
+                        ? search.episode(episodeId, true, true, progress)
+                        : search.season(seriesId, seasonNumber, false, true, true, progress);
+                details.put("outcome", "completed");
+                details.put("releases", found.decisions().size());
+                details.put("approved", found.decisions().stream().filter(DownloadDecision::approved).count());
+                return new Found(found, flow);
+            } catch (RuntimeException e) {
+                details.put("outcome", "failed");
+                details.put("message", String.valueOf(e.getMessage()));
+                throw e;
+            } finally {
+                events.action("search", "finished", subject, actor, details);
+            }
+        });
     }
 
-    private List<Map<String, Object>> resources(List<DownloadDecision> found) {
+    /** {@code Animal Control S05E09}, or {@code Animal Control S05} for a season. */
+    private String subject(Integer episodeId, Integer seriesId, Integer seasonNumber) {
+        if (episodeId != null) {
+            List<Episode> episodes = library.episodes(List.of(episodeId));
+            String title = episodes.isEmpty() ? null : library.series(episodes.get(0).seriesId())
+                    .map(Series::title).orElse(null);
+            return title == null ? "Episode " + episodeId : Flow.subject(title, episodes);
+        }
+        String title = library.series(seriesId).map(Series::title)
+                .orElse("Series " + seriesId);
+        return String.format("%s S%02d", title, seasonNumber);
+    }
+
+    private List<Map<String, Object>> resources(List<DownloadDecision> found, String trackingId) {
         Instant now = clock.instant();
         cache.values().removeIf(c -> c.at().plus(KEEP).isBefore(now));
         List<Map<String, Object>> out = new ArrayList<>();
         int weight = found.size();
         for (DownloadDecision d : decisions.prioritize(found)) {
             RemoteEpisode r = d.remoteEpisode();
-            cache.put(key(r.release.guid(), r.release.indexerId()), new Cached(r, now));
+            cache.put(key(r.release.guid(), r.release.indexerId()), new Cached(r, now, trackingId));
             out.add(resource(d, weight--, now));
         }
         return out;
@@ -271,8 +331,10 @@ public class ReleaseController {
                     + " manually provided");
         }
         remote.releaseSource = "InteractiveSearch";
+        String actor = RequestActor.of(principal, request);
         try {
-            downloads.grab(remote, RequestActor.of(principal, request));
+            // The grab goes on in the search's flow (decision 138)
+            Flow.run(cached.trackingId(), () -> downloads.grab(remote, actor));
         } catch (DownloadService.NoClientException e) {
             throw new BadRequestException("downloadClientId", e.getMessage());
         }

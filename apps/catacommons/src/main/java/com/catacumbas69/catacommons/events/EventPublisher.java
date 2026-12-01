@@ -60,9 +60,23 @@ public class EventPublisher {
      * @return the event, as published
      */
     public CloudEvent publish(String entity, String action, String subject, EventData data) {
+        return publish(entity, action, subject, data, null);
+    }
+
+    /**
+     * Builds an event of a flow and publishes it in the background (orch.md EVT-9). Never throws.
+     *
+     * @param entity what the event is about, e.g. {@code download}
+     * @param action what happened, e.g. {@code completed}
+     * @param subject the thing itself; also the message key
+     * @param data who did it and what changed
+     * @param trackingId the flow's UUID, the same on every event of the flow; {@code null} for none
+     * @return the event, as published
+     */
+    public CloudEvent publish(String entity, String action, String subject, EventData data, String trackingId) {
         CloudEvent event = new CloudEvent(CloudEvent.SPEC_VERSION, UUID.randomUUID().toString(), source(),
                 type(app, entity, action), subject, DateTimeFormatter.ISO_INSTANT.format(Instant.now(clock)),
-                CloudEvent.CONTENT_TYPE, data);
+                CloudEvent.CONTENT_TYPE, data, trackingId == null || trackingId.isBlank() ? null : trackingId);
         if (sender != null) {
             sender.send(subject, event);
         }

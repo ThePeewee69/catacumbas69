@@ -886,6 +886,25 @@ tbody tr:hover {
   border-bottom-color: #6366f1;
 }
 
+/* The indexers' groups: OK, Quarantine and Untested, with their counts (orch.md decision 140) */
+.indexer-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.indexer-groups .tab {
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  background: none;
+  border-top: 0;
+  border-right: 0;
+  border-left: 0;
+}
+
 table.activity {
   overflow: hidden;
   font-size: 14px;
@@ -1030,6 +1049,49 @@ table.activity.releases th {
   z-index: 1;
   background: var(--panel);
   box-shadow: 0 1px 0 var(--border);
+}
+
+/* Activity: the tabs and the buttons stay under the top bar while a list scrolls, and its headings right under them
+   (orch.md decision 139); --activity-head-h is their height, measured by the page */
+.activity-head {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 6;
+  margin: 0 -1.75rem 1.25rem;
+  padding: 0 1.75rem 0.75rem;
+  background: var(--bar);
+  backdrop-filter: blur(12px);
+}
+
+.activity-head .tabs {
+  position: static;
+  margin-bottom: 0.75rem;
+  background: none;
+  backdrop-filter: none;
+}
+
+.activity-head .toolbar {
+  margin-bottom: 0;
+}
+
+table.activity.sticky-head {
+  overflow: visible;
+}
+
+table.activity.sticky-head th {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--activity-head-h, 0px));
+  z-index: 4;
+  background: var(--panel);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+table.activity.sticky-head th:first-child {
+  border-top-left-radius: var(--radius);
+}
+
+table.activity.sticky-head th:last-child {
+  border-top-right-radius: var(--radius);
 }
 
 code.api-key {

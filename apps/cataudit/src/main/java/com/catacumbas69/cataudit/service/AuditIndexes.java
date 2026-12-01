@@ -44,6 +44,7 @@ public class AuditIndexes {
             indexes.createIndex(byTime("app"));
             indexes.createIndex(byTime("subject"));
             indexes.createIndex(byTime("actor"));
+            indexes.createIndex(byTime("trackingId"));
             indexes.createIndex(new Index().on("entity", Sort.Direction.ASC).on("action", Sort.Direction.ASC)
                     .on("time", Sort.Direction.DESC).named("entity_action_time"));
             created = true;

@@ -44,6 +44,12 @@ public class CommandService implements AutoCloseable {
     private static final Set<String> DISK = Set.of("refreshseries", "rescanseries");
     private static final Set<String> SEARCHES = Set.of("seriessearch", "seasonsearch", "episodesearch",
             "missingepisodesearch", "cutoffunmetepisodesearch", "rsssync", "refreshmonitoreddownloads");
+    /**
+     * The searches that start a flow (decision 138). The RSS sync does not: what it grabs is for many series, so each
+     * grab starts its own.
+     */
+    private static final Set<String> FLOWS = Set.of("seriessearch", "seasonsearch", "episodesearch",
+            "missingepisodesearch", "cutoffunmetepisodesearch");
 
     private final MongoTemplate mongo;
     private final Sequences sequences;
@@ -107,8 +113,11 @@ public class CommandService implements AutoCloseable {
         if (!DISK.contains(key) && !SEARCHES.contains(key)) {
             throw new BadRequestException("name", "Unknown command: " + name);
         }
-        Command command = record(name, body, actor);
-        (DISK.contains(key) ? worker : searcher).submit(() -> run(command.id(), () -> execute(key, body, actor)));
+        // A search request starts a flow (rule EVT-9, decision 138): its events and those of what it grabs share an id
+        String flow = FLOWS.contains(key) ? Flow.newId() : null;
+        Command command = Flow.with(flow, () -> record(name, body, actor));
+        (DISK.contains(key) ? worker : searcher).submit(() -> run(command.id(), () -> execute(command, key, body,
+                actor, flow)));
         return command;
     }
 
@@ -129,10 +138,11 @@ public class CommandService implements AutoCloseable {
         String name = options.searchForMissingEpisodes() && options.searchForCutoffUnmetEpisodes() ? "SeriesSearch"
                 : options.searchForMissingEpisodes() ? "MissingEpisodeSearch" : "CutoffUnmetEpisodeSearch";
         Map<String, Object> body = Map.of("name", name, "seriesId", added.id());
-        Command search = record(name, body, actor);
+        String flow = Flow.newId();
+        Command search = Flow.with(flow, () -> record(name, body, actor));
         String key = name.toLowerCase(Locale.ROOT);
         // Kept now, so it shows as queued; run on the search worker once the rescan before it has ended
-        worker.submit(() -> searcher.submit(() -> run(search.id(), () -> execute(key, body, actor))));
+        worker.submit(() -> searcher.submit(() -> run(search.id(), () -> execute(search, key, body, actor, flow))));
         return rescan;
     }
 
@@ -191,6 +201,32 @@ public class CommandService implements AutoCloseable {
             set(commandId, Update.update("status", "failed").set("result", "unsuccessful")
                     .set("message", e.getMessage()).set("ended", clock.instant()));
         }
+    }
+
+    /**
+     * Runs a command; a search runs in its flow and ends it with {@code search.finished} (decision 138), also when it
+     * fails, so the audit shows how far it went.
+     */
+    private String execute(Command command, String key, Map<String, Object> body, String actor, String flow) {
+        if (flow == null) {
+            return execute(key, body, actor);
+        }
+        return Flow.with(flow, () -> {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("commandId", command.id());
+            try {
+                String message = execute(key, body, actor);
+                details.put("outcome", "completed");
+                details.put("message", message);
+                return message;
+            } catch (RuntimeException e) {
+                details.put("outcome", "failed");
+                details.put("message", String.valueOf(e.getMessage()));
+                throw e;
+            } finally {
+                events.action("search", "finished", command.name(), actor, details);
+            }
+        });
     }
 
     private String execute(String key, Map<String, Object> body, String actor) {

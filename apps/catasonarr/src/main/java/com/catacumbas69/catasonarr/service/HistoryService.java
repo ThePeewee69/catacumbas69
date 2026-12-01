@@ -1,15 +1,24 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catasonarr.decision.Library;
+import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.History;
 import com.catacumbas69.catasonarr.model.Language;
+import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -26,6 +35,9 @@ public class HistoryService {
 
     /** Sequence name. */
     public static final String SEQUENCE = "history";
+
+    /** Its MongoDB collection. */
+    private static final String COLLECTION = "catasonarr_history";
 
     /** Grabbed by Catasonarr. */
     public static final String GRABBED = "grabbed";
@@ -44,6 +56,7 @@ public class HistoryService {
 
     private final MongoTemplate mongo;
     private final Sequences sequences;
+    private final Library library;
     private final Clock clock;
 
     /**
@@ -51,11 +64,13 @@ public class HistoryService {
      *
      * @param mongo MongoDB
      * @param sequences ids
+     * @param library the series and episodes, to sort the history by them
      * @param clock the time
      */
-    public HistoryService(MongoTemplate mongo, Sequences sequences, Clock clock) {
+    public HistoryService(MongoTemplate mongo, Sequences sequences, Library library, Clock clock) {
         this.mongo = mongo;
         this.sequences = sequences;
+        this.library = library;
         this.clock = clock;
     }
 
@@ -99,9 +114,70 @@ public class HistoryService {
      */
     public List<History> page(int page, int pageSize, String eventType, Integer episodeId, String downloadId,
                               Collection<Integer> seriesIds) {
-        Query q = filter(eventType, episodeId, downloadId, seriesIds).with(Sort.by(Sort.Direction.DESC, "date"))
-                .skip((long) Math.max(0, page - 1) * pageSize).limit(pageSize);
-        return mongo.find(q, History.class);
+        return page(page, pageSize, eventType, episodeId, downloadId, seriesIds, "date", false);
+    }
+
+    /**
+     * One page of the history, sorted by one of its columns over the whole history (orch.md decision 139).
+     *
+     * @param page from 1
+     * @param pageSize records per page
+     * @param eventType only this event, or {@code null}
+     * @param episodeId only this episode, or {@code null}
+     * @param downloadId only this download, or {@code null}
+     * @param seriesIds only these series, or {@code null}
+     * @param sortKey the column ({@link HistoryOrder#key})
+     * @param ascending A to Z, oldest or lowest first
+     * @return the records
+     */
+    @SuppressWarnings("checkstyle:parameternumber")
+    public List<History> page(int page, int pageSize, String eventType, Integer episodeId, String downloadId,
+                              Collection<Integer> seriesIds, String sortKey, boolean ascending) {
+        String key = HistoryOrder.key(sortKey);
+        long skip = (long) Math.max(0, page - 1) * pageSize;
+        if (HistoryOrder.STORED.contains(key)) {
+            Sort.Direction direction = ascending ? Sort.Direction.ASC : Sort.Direction.DESC;
+            Sort sort = Sort.by(direction, key);
+            if (!"date".equals(key)) {
+                sort = sort.and(Sort.by(Sort.Direction.DESC, "date"));
+            }
+            Query q = filter(eventType, episodeId, downloadId, seriesIds)
+                    .with(sort.and(Sort.by(Sort.Direction.DESC, "id"))).skip(skip).limit(pageSize);
+            return mongo.find(q, History.class);
+        }
+        // The series, the episode and the quality are sorted here: only what they are sorted by is read
+        Query keysQuery = filter(eventType, episodeId, downloadId, seriesIds);
+        keysQuery.fields().include("seriesId", "episodeId", "date", "quality.quality.id", "quality.revision");
+        List<HistoryOrder.Keys> keys = mongo.find(keysQuery, Document.class, COLLECTION).stream()
+                .map(HistoryService::keys).toList();
+        Map<Integer, String> titles = library.allSeries().stream().collect(Collectors.toMap(
+                Series::id,
+                x -> (x.sortTitle() == null ? x.title() : x.sortTitle()).toLowerCase(Locale.ROOT),
+                (a, b) -> a));
+        Map<Integer, Episode> episodes = "episode".equals(key)
+                ? library.episodes(keys.stream().map(HistoryOrder.Keys::episodeId).distinct().toList()).stream()
+                        .collect(Collectors.toMap(Episode::id, Function.identity(), (a, b) -> a))
+                : Map.of();
+        List<Integer> ids = keys.stream().sorted(HistoryOrder.comparator(key, titles, episodes, ascending))
+                .skip(skip).limit(pageSize).map(HistoryOrder.Keys::id).toList();
+        Map<Integer, History> found = mongo.find(Query.query(Criteria.where("id").in(ids)), History.class).stream()
+                .collect(Collectors.toMap(History::id, Function.identity()));
+        return ids.stream().map(found::get).filter(Objects::nonNull).toList();
+    }
+
+    private static HistoryOrder.Keys keys(Document d) {
+        Document quality = d.get("quality", Document.class);
+        Document q = quality == null ? null : quality.get("quality", Document.class);
+        Document revision = quality == null ? null : quality.get("revision", Document.class);
+        Date date = d.getDate("date");
+        return new HistoryOrder.Keys(number(d.get("_id")), number(d.get("seriesId")), number(d.get("episodeId")),
+                date == null ? null : date.toInstant(), q == null ? 0 : number(q.get("id")),
+                revision == null ? 0 : number(revision.get("version")), revision == null ? 0
+                : number(revision.get("real")));
+    }
+
+    private static int number(Object o) {
+        return o instanceof Number n ? n.intValue() : 0;
     }
 
     /**

@@ -40,7 +40,7 @@ class AuditControllerTest {
     private static final AuditEvent EVENT = new AuditEvent("e1", "/catacumbas69/catapulsar",
             "com.catacumbas69.catapulsar.topic.created.v1", "catapulsar", "topic", "created", "persistent://a/b/c",
             Instant.parse("2026-10-31T19:00:00Z"), "10.0.0.1", null,
-            List.of(new AuditValue("source.topic", "persistent://a/b/c")), List.of(), Instant.EPOCH);
+            List.of(new AuditValue("source.topic", "persistent://a/b/c")), List.of(), Instant.EPOCH, null);
 
     @Autowired
     private MockMvc mvc;
@@ -53,7 +53,8 @@ class AuditControllerTest {
         when(store.find(any())).thenReturn(new AuditPage(List.of(EVENT), 2, 500, 1001));
 
         mvc.perform(get("/api/v1/audit").param("app", "catapulsar").param("entity", "topic")
-                        .param("from", "2026-10-01T00:00:00Z").param("page", "2").param("size", "10000"))
+                        .param("from", "2026-10-01T00:00:00Z").param("page", "2").param("size", "10000")
+                        .param("trackingId", "flow-1").param("sort", "subject").param("direction", "asc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].type").value("com.catacumbas69.catapulsar.topic.created.v1"))
                 .andExpect(jsonPath("$.items[0].action").value("created"))
@@ -66,6 +67,9 @@ class AuditControllerTest {
         org.assertj.core.api.Assertions.assertThat(query.getValue().app()).isEqualTo("catapulsar");
         org.assertj.core.api.Assertions.assertThat(query.getValue().from())
                 .isEqualTo(Instant.parse("2026-10-01T00:00:00Z"));
+        org.assertj.core.api.Assertions.assertThat(query.getValue().trackingId()).isEqualTo("flow-1");
+        org.assertj.core.api.Assertions.assertThat(query.getValue().sort()).isEqualTo("subject");
+        org.assertj.core.api.Assertions.assertThat(query.getValue().ascending()).isTrue();
     }
 
     @Test

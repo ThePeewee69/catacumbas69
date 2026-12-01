@@ -21,7 +21,7 @@ brackets is the one seen running on the date given.
 | springdoc-openapi | 2.8.9 | `springdoc.version` in each app's `pom.xml` | OpenAPI 3 and Swagger UI (API-6) |
 | Lombok | managed by Spring Boot | `apps/cataponte/pom.xml` | Boilerplate in a few of Cataponte's classes |
 | catacommons | the repository's version | `apps/catacommons/pom.xml` | Shared library: CloudEvents, publisher, provisioning, settings, consumer control |
-| CloudEvents | 1.0 (JSON, our own envelope) | `catacommons` | Every event (§4.4, ADR 0008) |
+| CloudEvents | 1.0 (JSON, our own envelope) | `catacommons` | Every event (§4.4, ADR 0008); extension attribute `trackingid` for the events of one flow (EVT-9) |
 | TVmaze API | public REST, no key | `catasonarr.metadata.tvmaze-url` in `apps/catasonarr/src/main/resources/application.properties` | Catasonarr's series, episodes and other titles (decision 112); CC BY-SA, credited in its page |
 | TMDB API | v3, API Read Access Token | `catasonarr.metadata.tmdb-url` (same file); Secret `catasonarr-tmdb` | Catasonarr's pictures and pt-PT summaries, optional (decision 112) |
 | JDK `HttpClient` (Spring `RestClient`) | Java 21 | `CoreConfig` in `apps/catasonarr` | Catasonarr's calls to TVmaze and TMDB, following TVmaze's redirects |

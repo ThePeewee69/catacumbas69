@@ -2180,6 +2180,43 @@ td .payload {
   padding: 14px 16px;
 }
 
+/* The filters and the table's headings stay at the top while the list scrolls (orch.md decision 138):
+   #content scrolls, so the filters stick to its top and the headings right under them. The table's wrapper
+   clips instead of scrolling, so it does not become the headings' scroll container. */
+.audit-panel .audit-filters {
+  position: sticky;
+  top: -20px;
+  z-index: 6;
+  box-shadow: 0 8px 16px rgb(0 0 0 / 35%);
+}
+
+.audit-panel .table-wrap {
+  overflow-x: clip;
+}
+
+.audit-table th {
+  position: sticky;
+  top: calc(var(--audit-filters-h, 0px) - 20px);
+  z-index: 5;
+}
+
+.audit-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.audit-table th.sortable:hover {
+  color: var(--text);
+}
+
+.audit-table th[data-sort='asc']::after {
+  content: ' ▲';
+}
+
+.audit-table th[data-sort='desc']::after {
+  content: ' ▼';
+}
+
 .audit-filters .field {
   min-width: 130px;
   margin: 0;

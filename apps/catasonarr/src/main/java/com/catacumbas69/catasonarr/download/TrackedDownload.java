@@ -74,6 +74,10 @@ public final class TrackedDownload {
     public volatile List<StatusMessage> messages = new ArrayList<>();
     /** When an import was last tried. */
     public volatile Instant lastImport;
+    /** The flow its events belong to (rule EVT-9, decision 138): its grab's, or its own when added by hand. */
+    public volatile String trackingId;
+    /** Whether {@code download.completed} was told, so it is told once. */
+    public volatile boolean completedTold;
 
     /**
      * Follows a download.

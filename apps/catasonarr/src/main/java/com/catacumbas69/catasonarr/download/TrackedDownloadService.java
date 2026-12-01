@@ -9,6 +9,7 @@ import com.catacumbas69.catasonarr.decision.RemoteEpisode;
 import com.catacumbas69.catasonarr.indexers.AutomaticSearch;
 import com.catacumbas69.catasonarr.media.EpisodeImporter;
 import com.catacumbas69.catasonarr.model.DownloadClient;
+import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.History;
 import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.model.Settings;
@@ -17,6 +18,7 @@ import com.catacumbas69.catasonarr.parser.Parser;
 import com.catacumbas69.catasonarr.parser.ParserText;
 import com.catacumbas69.catasonarr.service.BlocklistService;
 import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.service.SettingsService;
@@ -48,6 +50,12 @@ import org.springframework.stereotype.Service;
  * {@code catasonarr} category are read and matched to their grab (or, when added by hand, to a series by name).
  * A finished torrent is imported (moved and renamed) and then removed from its client; a failed one is
  * blocklisted, removed and searched for again. This is the queue the API and the decision engine see.
+ *
+ * <p>Each download goes on in its grab's flow (rule EVT-9, decision 138), so the audit follows it with one
+ * {@code trackingid}: {@code download.completed}, {@code download.importStarted}, {@code episodefile.imported},
+ * {@code download.removed}, {@code plex.scanRequested}, {@code download.imported} (or {@code download.failed}) and,
+ * last, {@code episode.downloadFinished} for each of its episodes. Their subject is the series and its episodes,
+ * e.g. {@code Animal Control S05E09}; the release's title is in the details.
  */
 @Service
 public class TrackedDownloadService implements QueueView {
@@ -152,7 +160,7 @@ public class TrackedDownloadService implements QueueView {
                         return created;
                     });
                     t.item = item;
-                    process(t, client);
+                    Flow.run(t.trackingId, () -> process(t, client));
                 }
             }
             tracked.keySet().retainAll(seen);
@@ -215,15 +223,23 @@ public class TrackedDownloadService implements QueueView {
                        String actor) {
         TrackedDownload t = find(downloadId).orElseThrow(() -> new NotFoundException("Download " + downloadId));
         DownloadClient client = clients.find(t.item.clientId()).orElse(null);
-        if (removeFromClient && client != null) {
-            clients.implementation(client).remove(client, t.item.downloadId(), true);
-        }
-        if (addToBlocklist) {
-            failed(t, client, "Manually marked as failed", skipRedownload, false, actor);
-        }
-        tracked.remove(key(t.item.clientId(), t.item.downloadId()));
-        events.action("queue", "removed", t.item.title(), actor, Map.of("downloadId", t.item.downloadId(),
-                "removeFromClient", removeFromClient, "blocklist", addToBlocklist, "skipRedownload", skipRedownload));
+        Flow.run(t.trackingId, () -> {
+            if (removeFromClient && client != null) {
+                clients.implementation(client).remove(client, t.item.downloadId(), true);
+            }
+            if (addToBlocklist) {
+                failed(t, client, "Manually marked as failed", skipRedownload, false, actor);
+            }
+            tracked.remove(key(t.item.clientId(), t.item.downloadId()));
+            Map<String, Object> details = details(t, client);
+            details.put("removeFromClient", removeFromClient);
+            details.put("blocklist", addToBlocklist);
+            details.put("skipRedownload", skipRedownload);
+            events.action("queue", "removed", subject(t), actor, details);
+            if (!addToBlocklist) {
+                finished(t, Set.of(), "removed", actor);
+            }
+        });
     }
 
     /**
@@ -248,7 +264,7 @@ public class TrackedDownloadService implements QueueView {
         TrackedDownload t = new TrackedDownload(new ClientItem(0, null, downloadId.toUpperCase(java.util.Locale.ROOT),
                 grab.sourceTitle(), null, size, 0, null, "failed", null, null, 0));
         map(t);
-        failed(t, null, "Manually marked as failed", false, false, actor);
+        Flow.run(t.trackingId, () -> failed(t, null, "Manually marked as failed", false, false, actor));
     }
 
     private void map(TrackedDownload t) {
@@ -262,6 +278,7 @@ public class TrackedDownloadService implements QueueView {
             t.quality = grab.quality();
             t.languages = grab.languages() == null ? List.of() : grab.languages();
             t.indexer = grab.data() == null ? null : grab.data().get("indexer");
+            t.trackingId = grab.data() == null ? null : grab.data().get("trackingId");
             t.added = grab.date();
         } else {
             ParsedEpisodeInfo parsed = Parser.parseTitle(t.item.title());
@@ -274,12 +291,19 @@ public class TrackedDownloadService implements QueueView {
             }
             t.added = clock.instant();
         }
+        if (t.trackingId == null) {
+            // Added by hand, or grabbed before flows (decision 138): its events still share an id of their own
+            t.trackingId = Flow.newId();
+        }
         if (t.series == null) {
             t.warn("Unknown series: the download could not be matched to a series in the library");
             return;
         }
         t.customFormats = formats.forTitle(t.item.title(), t.quality, t.languages, t.item.totalSize(), t.series);
         t.customFormatScore = ProfileQualities.score(library.profile(t.series), t.customFormats);
+        // Already imported (Catasonarr restarted while it seeds): its completion was told then
+        t.completedTold = "completed".equals(t.item.status()) && !t.episodes.isEmpty()
+                && importedBefore(t).containsAll(t.episodeIds());
     }
 
     private void process(TrackedDownload t, DownloadClient client) {
@@ -295,6 +319,12 @@ public class TrackedDownloadService implements QueueView {
             failed(t, client, t.item.message() == null ? "The download client reported a failure"
                     : t.item.message(), false, true, CatasonarrEvents.SELF);
             return;
+        }
+        if ("completed".equals(t.item.status()) && !t.completedTold) {
+            t.completedTold = true;
+            Map<String, Object> details = details(t, client);
+            details.put("size", t.item.totalSize());
+            events.action("download", "completed", subject(t), CatasonarrEvents.SELF, details);
         }
         if (!"completed".equals(t.item.status()) || !s.enableCompletedDownloadHandling()) {
             if (t.series != null && !TrackedDownload.IMPORT_BLOCKED.equals(t.state)) {
@@ -337,6 +367,9 @@ public class TrackedDownloadService implements QueueView {
             return;
         }
         t.state = TrackedDownload.IMPORTING;
+        Map<String, Object> starting = details(t, client);
+        starting.put("path", output);
+        events.action("download", "importStarted", subject(t), CatasonarrEvents.SELF, starting);
         List<EpisodeImporter.Outcome> outcomes;
         try {
             outcomes = importer.importDownload(t.series, path, new EpisodeImporter.Download(t.item.downloadId(),
@@ -357,13 +390,11 @@ public class TrackedDownloadService implements QueueView {
             t.state = TrackedDownload.IMPORTED;
             t.status(TrackedDownload.OK, new ArrayList<>());
             removeImported(t, client);
-            Map<String, Object> details = new LinkedHashMap<>();
-            details.put("seriesId", t.series.id());
-            details.put("episodeIds", new ArrayList<>(imported));
-            details.put("downloadId", t.item.downloadId());
-            details.put("downloadClient", client.name());
+            Map<String, Object> details = details(t, client);
+            details.put("importedEpisodeIds", new ArrayList<>(imported));
             details.put("removed", client.removeCompletedDownloads());
-            events.action("download", "imported", t.item.title(), CatasonarrEvents.SELF, details);
+            events.action("download", "imported", subject(t), CatasonarrEvents.SELF, details);
+            finished(t, imported, "imported", CatasonarrEvents.SELF);
             return;
         }
         t.state = TrackedDownload.IMPORT_BLOCKED;
@@ -402,9 +433,47 @@ public class TrackedDownloadService implements QueueView {
         }
         try {
             clients.implementation(client).remove(client, t.item.downloadId(), true);
+            events.action("download", "removed", subject(t), CatasonarrEvents.SELF, details(t, client));
         } catch (RuntimeException e) {
             LOG.warn("Imported {}, but unable to remove it from {}: {}", t.item.title(), client.name(),
                     e.getMessage());
+        }
+    }
+
+    /** The subject of the download's events: the series and its episodes, or the release when not matched. */
+    private static String subject(TrackedDownload t) {
+        return t.series == null ? t.item.title() : Flow.subject(t.series.title(), t.episodes);
+    }
+
+    /** What every event of the download keeps. */
+    private static Map<String, Object> details(TrackedDownload t, DownloadClient client) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("release", t.item.title());
+        details.put("seriesId", t.series == null ? null : t.series.id());
+        details.put("episodeIds", t.episodeIds());
+        details.put("downloadId", t.item.downloadId());
+        details.put("downloadClient", client == null ? null : client.name());
+        return details;
+    }
+
+    /**
+     * The end of the flow for each of the download's episodes (decision 138): {@code episode.downloadFinished}, with
+     * {@code imported} for those imported, and the download's outcome ({@code failed}, {@code removed}) or
+     * {@code notImported} for the others.
+     */
+    private void finished(TrackedDownload t, Set<Integer> imported, String outcome, String actor) {
+        if (t.series == null) {
+            return;
+        }
+        for (Episode e : t.episodes) {
+            boolean done = imported.contains(e.id());
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("seriesId", t.series.id());
+            details.put("episodeId", e.id());
+            details.put("release", t.item.title());
+            details.put("downloadId", t.item.downloadId());
+            details.put("outcome", done ? "imported" : "imported".equals(outcome) ? "notImported" : outcome);
+            events.action("episode", "downloadFinished", Flow.subject(t.series.title(), List.of(e)), actor, details);
         }
     }
 
@@ -442,8 +511,10 @@ public class TrackedDownloadService implements QueueView {
         }
         t.state = TrackedDownload.FAILED;
         t.status(TrackedDownload.ERROR, List.of(new TrackedDownload.StatusMessage(t.item.title(), List.of(message))));
-        events.action("download", "failed", t.item.title(), actor, Map.of("downloadId", t.item.downloadId(),
-                "message", message));
+        Map<String, Object> failure = details(t, client);
+        failure.put("message", message);
+        events.action("download", "failed", subject(t), actor, failure);
+        finished(t, Set.of(), "failed", actor);
         LOG.info("Download {} failed: {}", t.item.title(), message);
         Settings s = settings.get();
         boolean interactive = "InteractiveSearch".equals(grab.get("releaseSource"));
@@ -456,15 +527,29 @@ public class TrackedDownloadService implements QueueView {
         ParsedEpisodeInfo parsed = Parser.parseTitle(t.item.title());
         boolean season = parsed != null && parsed.fullSeason;
         int seasonNumber = t.episodes.get(0).seasonNumber();
-        Thread.ofVirtual().name("redownload").start(() -> {
+        String subject = subject(t);
+        String failedFlow = t.trackingId;
+        // The new search is a new request, so a new flow; it names the failed one (decision 138)
+        Thread.ofVirtual().name("redownload").start(() -> Flow.run(Flow.newId(), () -> {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("seriesId", seriesId);
+            details.put("episodeIds", ids);
+            details.put("reason", "redownloadFailed");
+            details.put("failedTrackingId", failedFlow);
+            events.action("search", "started", subject, CatasonarrEvents.SELF, details);
             try {
                 AutomaticSearch.Result r = season ? search.seasonSearch(seriesId, seasonNumber, CatasonarrEvents.SELF)
                         : search.episodeSearch(ids, CatasonarrEvents.SELF);
+                details.put("outcome", "completed");
+                details.put("message", r == null ? "" : r.message());
                 LOG.info("Searched again after the failure of {}: {}", t.item.title(), r == null ? "" : r.message());
             } catch (RuntimeException e) {
+                details.put("outcome", "failed");
+                details.put("message", String.valueOf(e.getMessage()));
                 LOG.warn("Unable to search again after {}: {}", t.item.title(), e.getMessage());
             }
-        });
+            events.action("search", "finished", subject, CatasonarrEvents.SELF, details);
+        }));
     }
 
     private static String key(int clientId, String hash) {

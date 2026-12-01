@@ -19,7 +19,7 @@ class AuditEventsTest {
         CloudEvent event = new CloudEvent("1.0", "e1", "/catacumbas69/catapulsar",
                 "com.catacumbas69.catapulsar.subscription.backlog-cleared.v1", "persistent://a/b/c",
                 "2026-10-31T19:00:00Z", "application/json",
-                new EventData("10.0.0.1", null, null, Map.of("subscription", "s1")));
+                new EventData("10.0.0.1", null, null, Map.of("subscription", "s1")), "flow-1");
 
         AuditEvent stored = AuditEvents.from(event, NOW).orElseThrow();
 
@@ -32,12 +32,13 @@ class AuditEventsTest {
         assertThat(stored.actor()).isEqualTo("10.0.0.1");
         assertThat(stored.details()).containsExactly(new AuditValue("subscription", "s1"));
         assertThat(stored.receivedAt()).isEqualTo(NOW);
+        assertThat(stored.trackingId()).isEqualTo("flow-1");
     }
 
     @Test
     void from_keepsUnknownTypes_andUsesReceivedTimeWhenTimeIsInvalid() {
         CloudEvent event = new CloudEvent("1.0", "e2", "/catacumbas69/other", "something.else", "x", "yesterday",
-                "application/json", null);
+                "application/json", null, null);
 
         AuditEvent stored = AuditEvents.from(event, NOW).orElseThrow();
 
@@ -50,7 +51,7 @@ class AuditEventsTest {
 
     @Test
     void from_rejectsEventsWithoutId() {
-        CloudEvent event = new CloudEvent("1.0", " ", "/catacumbas69/x", "t", "s", null, null, null);
+        CloudEvent event = new CloudEvent("1.0", " ", "/catacumbas69/x", "t", "s", null, null, null, null);
 
         assertThat(AuditEvents.from(event, NOW)).isEmpty();
         assertThat(AuditEvents.from(null, NOW)).isEmpty();

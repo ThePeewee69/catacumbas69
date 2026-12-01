@@ -469,6 +469,15 @@ start-up, from `catapulsar_settings` (document id = key).
 | `catapulsar.refresh-interval-seconds` | Catapulsar |
 | `catametricas.collect-interval-seconds` | Catametricas |
 
+- **EVT-9 [MUST]** Events that belong to one **flow** (a request and everything it leads to, in one app or across
+  apps) carry the same `trackingid`, a random UUID, as a CloudEvents extension attribute
+  (`CloudEvent.trackingid`, published with `EventPublisher.publish(..., trackingId)`; optional, `null` outside a
+  flow, so the topics' schema stays compatible). The flow starts where the request is received; whatever carries
+  the work on (a stored record, a background thread, a message to another app) carries the id with it. A flow
+  **ends with an event that says so** (for each thing it was about, e.g. each episode). Cataudit stores it as
+  `trackingId` and filters by it (`GET /api/v1/audit?trackingId=`), and Catapulsar's audit shows it as a column a
+  click filters by, oldest first (decision 138).
+
 ## 5. REST contracts and errors
 
 - **API-1 [MUST]** All endpoints live under `/api/v1/…`. Breaking changes → `/api/v2`, never silent.
@@ -799,6 +808,13 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, the indexers in quarantine** (decision 140): Settings → Indexers in tabs OK, Quarantine and Untested,
+  with counts, *Test* on each indexer in quarantine and *Test quarantined*.
+- **2026-12-01, the activity sorts** (decision 139): every column of the queue, the history (over every page) and the
+  blocklist sorts; the tabs, the buttons and the headings stay in place while a list scrolls.
+- **2026-12-01, one id for each flow** (decision 138, rule EVT-9): events of one flow share a `trackingid`;
+  Catasonarr tells each step of a search, its grab and its download, and ends each episode's; Catapulsar's audit
+  filters by it and sorts by any column, with its filters and headings fixed while the list scrolls.
 - **2026-12-01, downloads where they are, and a release table that sorts** (decision 137): an episode in the
   download queue shows where its download stands (series page, calendar in blue); the release table sorts by any
   column and shows only the approved releases by default.
@@ -2075,3 +2091,50 @@ Catasonarr (2026-11-21):
      profile's order, languages, score) and shows **only the approved releases** by default (the episode searched,
      a quality the profile wants, and every other rule; "Only approved" off shows them all with why they were
      rejected), with "N of M shown · K approved"; both choices are kept in the browser.
+
+138. **One id for each flow** (rule EVT-9). (a) **catacommons**: `CloudEvent` has an optional last field
+     `trackingid` (a CloudEvents extension attribute, `null` by default, left out of the JSON when `null`), set by
+     `EventPublisher.publish(entity, action, subject, data, trackingId)`; a blank id is none. (b) **Cataudit**
+     stores it as `trackingId` (index `trackingId_time`), filters by it exactly and sorts on the server by any
+     column (`sort` = `time`, `app`, `event`, `subject`, `actor` or `trackingId`; `direction` = `asc` or `desc`;
+     newest first by default, then by time). (c) **Catapulsar's audit** has a *Tracking id* filter and column (its
+     first 8 characters; a click shows the whole flow, oldest first; the full id is in the row's details), every
+     heading sorts (again to reverse), and the filters and headings stay fixed while the list scrolls. (d)
+     **Catasonarr**: a search request starts a flow (`Flow`, kept per thread; every event published inside it
+     carries its id): the commands `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch` and
+     `CutoffUnmetEpisodeSearch` (`command.received` … `search.finished`), and each interactive search
+     (`search.started` … `search.finished`; a grab from its results goes on in it). The RSS sync is not one
+     flow: each release it grabs (or a release held back and grabbed later) starts its own at the grab. The grab
+     keeps the id in its history (`trackingId` in the grab's data), so the download's events carry it after a
+     restart too; a download added by hand, or grabbed before this, gets one of its own. A season pack is **one
+     flow** that ends once for each of its episodes. The flow, in order: `release.grabbed`,
+     `download.completed` (once, when the client says so), `download.importStarted` (each attempt),
+     `episodefile.imported` (each file), `download.removed` (when the client removes imported downloads),
+     `plex.scanRequested` (when Plex is set up; `outcome` `requested` or `failed`, in the background, so it may come
+     a moment later), `download.imported`, and last **`episode.downloadFinished`** for each episode (`outcome`
+     `imported`, or `notImported` when the release did not have it). A failed download ends with
+     `download.failed` and `episode.downloadFinished` (`failed`); a download removed from the queue by hand, with
+     `queue.removed` and `episode.downloadFinished` (`removed`). The search again after a failure is a new request,
+     so a new flow, whose `search.started` names the failed one (`failedTrackingId`). A search that grabs nothing
+     ends with its `search.finished` (no episode events). (e) **The subject** of a download flow's events is the
+     series and its episodes (`Animal Control S05E09`, `… S05E09-E10` for several of one season, `… S04-S05` for
+     several seasons); the release's title, the `downloadId` and the file's path are in the details.
+
+139. **The activity sorts.** (a) Every column of the **queue** and the **blocklist** sorts in the browser (they come
+     whole): a click on its heading, again to reverse; dates, quality and progress start with the highest, the rest
+     A to Z (series by their sort title; episode by series, season and number; quality by Sonarr's weight, then the
+     revision; time left soonest first). (b) **The history** is paged, so Catasonarr sorts it over every page
+     (`GET /api/v3/history?sortKey=&sortDirection=`): MongoDB sorts `date`, `eventType` and `sourceTitle`; the
+     series, the episode and the quality are sorted by Catasonarr from what each record keeps (only those fields
+     are read), ties newest first; a new order goes back to page 1, whose buttons are now *Previous* and *Next*.
+     *Details* and the buttons do not sort. (c) Each list's order is kept in the browser
+     (`catasonarr.activity.v1`). (d) The tabs, the buttons and the headings stay under the top bar while a list
+     scrolls (their height measured by the page, `--activity-head-h`). The queue waits for one reading at a time.
+
+140. **The indexers in quarantine.** Settings → Indexers lists them in three tabs with their counts: **OK** (the last
+     test passed and no failure leaves it out: the searches and the RSS sync ask them, decision 136),
+     **Quarantine** (the last test failed, or a failure in a search leaves it out for a while) and **Untested** (new,
+     tested within a minute). Each indexer goes by itself to the tab its health says each time the list is drawn
+     (after a test, a change, or when the page is opened). In Quarantine each indexer has *Test* and the list has *Test
+     quarantined* (each test kept by Catasonarr, `POST /api/v3/indexer/test`); one that passes goes back to OK. The
+     page always opens on OK; a test or a change keeps the tab shown.

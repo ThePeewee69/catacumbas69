@@ -9,7 +9,7 @@ Engineering rules: [`../orch.md`](../orch.md) §4.4 Events. Decisions: [`../docs
 
 | Bean | Does |
 |---|---|
-| `EventPublisher` | `publish(entity, verb, subject, EventData)`: builds a CloudEvent 1.0 (`com.catacumbas69.<app>.<entity>.<verb>.v1`, source `/catacumbas69/<app>`) and sends it to `catacumbas69/<app>/events`, key = subject |
+| `EventPublisher` | `publish(entity, verb, subject, EventData)`: builds a CloudEvent 1.0 (`com.catacumbas69.<app>.<entity>.<verb>.v1`, source `/catacumbas69/<app>`) and sends it to `catacumbas69/<app>/events`, key = subject. `publish(..., trackingId)` does the same for an event of a flow (orch.md EVT-9, decision 138) |
 | `RetryingSenderFactory` | Senders for the app's other topics, with the same retries (Catapulsar uses it for the settings topic) |
 | `PulsarProvisioner` | Once the app is ready, creates the tenant `catacumbas69` (if missing), the namespace `catacumbas69/<app>` with its policies, and every `TopicSpec` bean (the events topic is always one), with its schema |
 | `AuditBridgeRegistrar` | Once the app is ready, registers its system bridge `audit-<app>` (`<app>/events` → `cataudit/audit`) in Cataponte through a `SystemBridgeRegistry`. The default registry calls `PUT /api/v1/bridges/system/{name}` at a `CataponteLocation`. Catapulsar provides its own location (the editable URL), Cataponte its own in-process registry (ADR 0009) |
@@ -33,7 +33,10 @@ succeeds. "Already exists" counts as success, and policies are set again on ever
 ## Model
 
 - `CloudEvent`: `specversion`, `id` (UUID), `source`, `type`, `subject`, `time` (RFC 3339 UTC),
-  `datacontenttype`, `data`. Registered in Pulsar as a JSON schema derived from the record.
+  `datacontenttype`, `data` and the optional extension attribute `trackingid` (the flow the event belongs to, a
+  UUID shared by every event of the flow; orch.md EVT-9). Registered in Pulsar as a JSON schema derived from the
+  record; `trackingid` is nullable with a `null` default and left out of the JSON when `null`, so the schema stays
+  compatible both ways.
 - `EventData`: `actor`, `before`, `after`, `details`, all text maps. Use `EventData.action(actor, details)`
   or `EventData.change(actor, before, after, details)`, which flatten nested maps (`source.topic`) and join
   lists with commas.

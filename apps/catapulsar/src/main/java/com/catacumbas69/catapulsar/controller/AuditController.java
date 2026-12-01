@@ -23,8 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuditController {
 
     /** Query parameters passed on to Cataudit; anything else is dropped. */
-    static final Set<String> FILTERS = Set.of("app", "entity", "action", "subject", "actor", "from", "to", "page",
-            "size");
+    static final Set<String> FILTERS = Set.of("app", "entity", "action", "subject", "actor", "trackingId", "from", "to",
+            "page", "size", "sort", "direction");
 
     private final AuditProxyService audit;
 
@@ -38,8 +38,10 @@ public class AuditController {
     }
 
     /**
-     * Searches the audit trail, newest first: {@code app}, {@code entity}, {@code action}, {@code subject}
-     * (prefix), {@code actor}, {@code from}/{@code to} (ISO-8601), {@code page}, {@code size}.
+     * Searches the audit trail: {@code app}, {@code entity}, {@code action}, {@code subject} (prefix), {@code actor},
+     * {@code trackingId} (a flow, orch.md EVT-9), {@code from}/{@code to} (ISO-8601), {@code page}, {@code size},
+     * {@code sort} (time, app, event, subject, actor, trackingId) and {@code direction} (asc, desc; newest first by
+     * default).
      *
      * @param params query parameters
      * @return Cataudit's response

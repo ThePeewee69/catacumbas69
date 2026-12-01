@@ -31,6 +31,7 @@ import com.catacumbas69.catasonarr.quality.Revision;
 import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.EpisodeFileNames;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
+import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.FolderNames;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.NamingService;
@@ -537,6 +538,7 @@ public class EpisodeImporter {
             }
         }
         boolean any = false;
+        List<Episode> importedEpisodes = new ArrayList<>();
         for (Local l : approved) {
             if (l.episodeIds().stream().anyMatch(done::contains)) {
                 outcomes.add(new Outcome(l.path, l.episodeIds(), null, "File is a duplicate of another file in this"
@@ -547,6 +549,7 @@ public class EpisodeImporter {
                 String imported = mode == Mode.MOVE ? move(series, l, from, download, s, actor)
                         : keep(series, l, actor);
                 done.addAll(l.episodeIds());
+                importedEpisodes.addAll(l.episodes);
                 any = true;
                 outcomes.add(new Outcome(l.path, l.episodeIds(), imported, null, false));
             } catch (IOException | RuntimeException e) {
@@ -555,7 +558,7 @@ public class EpisodeImporter {
             }
         }
         if (any && mode == Mode.MOVE) {
-            plex.seriesUpdated(series);
+            plex.seriesUpdated(series, Flow.subject(series.title(), importedEpisodes));
         }
         return outcomes;
     }
@@ -639,7 +642,10 @@ public class EpisodeImporter {
         details.put("droppedPath", l.path.toString());
         details.put("extras", extras);
         details.put("replaced", replaced.stream().map(EpisodeFile::relativePath).toList());
-        events.action("episodefile", "imported", file.relativePath(), actor, details);
+        details.put("relativePath", file.relativePath());
+        details.put("release", download == null ? null : download.title());
+        // The subject of the download's flow (decision 138); the file's path is in the details
+        events.action("episodefile", "imported", Flow.subject(series.title(), l.episodes), actor, details);
         LOG.info("Imported {} as {} ({} extras, replaced {})", l.path, target, extras, replaced.size());
         return target.toString();
     }

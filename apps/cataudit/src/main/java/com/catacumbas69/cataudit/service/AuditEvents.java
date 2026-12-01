@@ -49,7 +49,8 @@ public final class AuditEvents {
                 timeOf(event.time(), receivedAt), data == null ? null : data.actor(),
                 data == null ? null : AuditValue.listOf(data.before()),
                 data == null ? null : AuditValue.listOf(data.after()),
-                data == null ? null : AuditValue.listOf(data.details()), receivedAt));
+                data == null ? null : AuditValue.listOf(data.details()), receivedAt,
+                event.trackingid() == null || event.trackingid().isBlank() ? null : event.trackingid().strip()));
     }
 
     private static String appOf(String source) {

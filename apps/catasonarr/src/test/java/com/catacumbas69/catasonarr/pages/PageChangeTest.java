@@ -28,7 +28,7 @@ class PageChangeTest {
     void of_noSeriesForOtherEntities_andNothingForAnotherType() {
         assertThat(PageChange.of(event("episode.monitored", "episodes [1, 2]", null)).orElseThrow().seriesId())
                 .isNull();
-        assertThat(PageChange.of(new CloudEvent("1.0", "id", "x", "not.an.event", null, null, null, null)))
+        assertThat(PageChange.of(new CloudEvent("1.0", "id", "x", "not.an.event", null, null, null, null, null)))
                 .isEmpty();
     }
 
@@ -41,6 +41,6 @@ class PageChangeTest {
 
     private static CloudEvent event(String type, String subject, EventData data) {
         return new CloudEvent("1.0", "id", "catasonarr", "com.catacumbas69.catasonarr." + type + ".v1", subject,
-                "2026-11-24T22:00:00Z", "application/json", data);
+                "2026-11-24T22:00:00Z", "application/json", data, null);
     }
 }

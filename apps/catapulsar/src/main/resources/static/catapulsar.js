@@ -401,9 +401,21 @@ function app() {
         action: '',
         subject: '',
         actor: '',
+        trackingId: '',
         period: storedChoice('auditPeriod', '24h', Object.keys(AUDIT_PERIODS)),
       },
+      // Sorted by Cataudit, over every page: the column and its direction (newest first by default)
+      sort: { column: 'time', ascending: false },
     },
+    // The audit table's columns: the sort key Cataudit takes, and the heading
+    auditColumns: [
+      ['time', 'When'],
+      ['app', 'App'],
+      ['event', 'Event'],
+      ['subject', 'Subject'],
+      ['actor', 'Actor'],
+      ['trackingId', 'Tracking id'],
+    ],
 
     // ── Init ───────────────────────────────────────────────────────────────
     /**
@@ -2845,12 +2857,14 @@ function app() {
     auditQuery() {
       const f = this.audit.filters;
       const q = new URLSearchParams();
-      for (const k of ['app', 'entity', 'action', 'actor']) if (f[k]) q.set(k, f[k]);
+      for (const k of ['app', 'entity', 'action', 'actor', 'trackingId']) if (f[k]) q.set(k, f[k]);
       if (f.subject.trim()) q.set('subject', f.subject.trim());
       const back = AUDIT_PERIODS[f.period];
       if (back) q.set('from', new Date(Date.now() - back).toISOString());
       q.set('page', String(this.audit.page));
       q.set('size', String(AUDIT_PAGE_SIZE));
+      q.set('sort', this.audit.sort.column);
+      q.set('direction', this.audit.sort.ascending ? 'asc' : 'desc');
       return q.toString();
     },
 
@@ -2860,11 +2874,11 @@ function app() {
      */
     async loadAudit(silent = false) {
       const a = this.audit;
-      const key = JSON.stringify([a.filters, a.page]);
+      const key = JSON.stringify([a.filters, a.page, a.sort]);
       if (!silent) a.loading = true;
       try {
         const r = await this.api(`${AUDIT_API}?${this.auditQuery()}`);
-        if (key !== JSON.stringify([a.filters, a.page])) return; // filters or page changed meanwhile
+        if (key !== JSON.stringify([a.filters, a.page, a.sort])) return; // filters, page or sort changed meanwhile
         if (JSON.stringify(r.items) !== JSON.stringify(a.items)) a.items = r.items;
         a.total = r.total;
         a.error = '';
@@ -2891,7 +2905,7 @@ function app() {
      * Clears the audit trail's filters (the period stays) and searches again.
      */
     clearAuditFilters() {
-      Object.assign(this.audit.filters, { app: '', entity: '', action: '', subject: '', actor: '' });
+      Object.assign(this.audit.filters, { app: '', entity: '', action: '', subject: '', actor: '', trackingId: '' });
       this.applyAuditFilters();
     },
 
@@ -2902,6 +2916,49 @@ function app() {
     filterAuditSubject(subject) {
       this.audit.filters.subject = subject;
       this.applyAuditFilters();
+    },
+
+    /**
+     * Shows every event of one flow (click on a tracking id in the list, orch.md EVT-9), oldest first.
+     * @param {string} trackingId the flow's UUID
+     */
+    filterAuditTracking(trackingId) {
+      this.audit.filters.trackingId = trackingId;
+      this.audit.sort = { column: 'time', ascending: true };
+      this.applyAuditFilters();
+    },
+
+    /**
+     * Sorts the audit trail by a column, over every page; the same column again reverses it.
+     * @param {string} column time, app, event, subject, actor or trackingId
+     */
+    sortAudit(column) {
+      const s = this.audit.sort;
+      this.audit.sort =
+        s.column === column ? { column, ascending: !s.ascending } : { column, ascending: column !== 'time' };
+      this.audit.page = 0;
+      this.loadAudit();
+    },
+
+    /**
+     * The sort mark of a heading.
+     * @param {string} column the column
+     * @returns {string} asc, desc or empty
+     */
+    auditSortMark(column) {
+      if (this.audit.sort.column !== column) return '';
+      return this.audit.sort.ascending ? 'asc' : 'desc';
+    },
+
+    /**
+     * Keeps the height of the filters in a CSS variable, so the table's headings stay right under them while the
+     * list scrolls.
+     * @param {HTMLElement} form the filters
+     */
+    watchAuditFilters(form) {
+      const set = () => document.documentElement.style.setProperty('--audit-filters-h', `${form.offsetHeight}px`);
+      set();
+      if (typeof ResizeObserver === 'function') new ResizeObserver(set).observe(form);
     },
 
     /**

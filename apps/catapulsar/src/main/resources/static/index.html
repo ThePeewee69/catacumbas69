@@ -1912,7 +1912,7 @@
             </div>
 
             <!-- Filters -->
-            <form class="audit-filters card" @submit.prevent="applyAuditFilters()">
+            <form class="audit-filters card" @submit.prevent="applyAuditFilters()" x-init="watchAuditFilters($el)">
               <div class="field">
                 <label for="audit-app">App</label>
                 <select id="audit-app" x-model="audit.filters.app" @change="applyAuditFilters()">
@@ -1961,6 +1961,16 @@
                   <option value="all">Everything</option>
                 </select>
               </div>
+              <div class="field audit-filter-wide">
+                <label for="audit-tracking">Tracking id</label>
+                <input
+                  id="audit-tracking"
+                  type="text"
+                  x-model.trim="audit.filters.trackingId"
+                  placeholder="the flow's UUID"
+                  title="Every event of one flow (EVT-9), e.g. an episode's search, download and import"
+                />
+              </div>
               <div class="audit-filter-actions">
                 <button type="submit" class="btn btn-primary audit-search-btn">Search</button>
                 <button type="button" class="btn btn-ghost audit-clear-btn" @click="clearAuditFilters()">Clear</button>
@@ -1992,11 +2002,17 @@
                   <table class="card-table audit-table">
                     <thead>
                       <tr>
-                        <th>When</th>
-                        <th>App</th>
-                        <th>Event</th>
-                        <th>Subject</th>
-                        <th>Actor</th>
+                        <template x-for="[col, label] in auditColumns" :key="col">
+                          <th
+                            scope="col"
+                            class="sortable"
+                            :data-sort="auditSortMark(col)"
+                            :aria-sort="audit.sort.column === col ? (audit.sort.ascending ? 'ascending' : 'descending') : 'none'"
+                            :title="'Sort by ' + label.toLowerCase() + '; again to reverse'"
+                            @click="sortAudit(col)"
+                            x-text="label"
+                          ></th>
+                        </template>
                       </tr>
                     </thead>
                     <template x-for="e in audit.items" :key="e.id">
@@ -2026,17 +2042,28 @@
                             ></button>
                           </td>
                           <td data-label="Actor" class="mono" x-text="e.actor || '—'"></td>
+                          <td data-label="Tracking id">
+                            <button
+                              type="button"
+                              class="audit-subject mono"
+                              :title="'Show only the flow ' + e.trackingId"
+                              x-show="e.trackingId"
+                              x-text="e.trackingId ? e.trackingId.slice(0, 8) : ''"
+                              @click.stop="filterAuditTracking(e.trackingId)"
+                            ></button>
+                            <span class="muted" x-show="!e.trackingId">—</span>
+                          </td>
                         </tr>
                         <tr x-show="audit.expanded === e.id" class="audit-detail-row">
-                          <td colspan="5">
+                          <td colspan="6">
                             <div class="audit-detail">
                               <template x-if="auditChangedKeys(e).length > 0">
                                 <table class="audit-kv">
                                   <thead>
                                     <tr>
-                                      <th>Field</th>
-                                      <th>Before</th>
-                                      <th>After</th>
+                                      <th scope="col">Field</th>
+                                      <th scope="col">Before</th>
+                                      <th scope="col">After</th>
                                     </tr>
                                   </thead>
                                   <tbody>
@@ -2054,8 +2081,8 @@
                                 <table class="audit-kv">
                                   <thead>
                                     <tr>
-                                      <th>Detail</th>
-                                      <th>Value</th>
+                                      <th scope="col">Detail</th>
+                                      <th scope="col">Value</th>
                                     </tr>
                                   </thead>
                                   <tbody>
@@ -2071,6 +2098,9 @@
                               <div class="muted audit-meta">
                                 <span>Type <span class="mono" x-text="e.type"></span></span>
                                 <span>Id <span class="mono" x-text="e.id"></span></span>
+                                <template x-if="e.trackingId">
+                                  <span>Tracking id <span class="mono" x-text="e.trackingId"></span></span>
+                                </template>
                               </div>
                             </div>
                           </td>

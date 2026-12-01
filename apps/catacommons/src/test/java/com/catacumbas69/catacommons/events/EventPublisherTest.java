@@ -38,6 +38,16 @@ class EventPublisherTest {
     }
 
     @Test
+    void publish_ofAFlow_carriesItsTrackingId_andNoneWhenBlank() {
+        EventData data = EventData.action("catasonarr", null);
+
+        assertThat(publisher.publish("download", "completed", "Andor S01E01", data, "f-1").trackingid())
+                .isEqualTo("f-1");
+        assertThat(publisher.publish("download", "completed", "Andor S01E01", data, " ").trackingid()).isNull();
+        assertThat(publisher.publish("download", "completed", "Andor S01E01", data).trackingid()).isNull();
+    }
+
+    @Test
     void publish_withoutSender_onlyBuildsTheEvent() {
         EventPublisher off = new EventPublisher("cataponte", null, Clock.systemUTC());
 

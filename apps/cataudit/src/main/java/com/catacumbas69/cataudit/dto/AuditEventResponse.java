@@ -19,10 +19,11 @@ import java.util.Map;
  * @param before state before, or {@code null}
  * @param after state after, or {@code null}
  * @param details other values, or {@code null}
+ * @param trackingId the flow it belongs to (orch.md EVT-9), or {@code null}
  */
 public record AuditEventResponse(String id, Instant time, String app, String entity, String action, String type,
                                  String subject, String actor, Map<String, String> before,
-                                 Map<String, String> after, Map<String, String> details) {
+                                 Map<String, String> after, Map<String, String> details, String trackingId) {
 
     /**
      * Converts a stored event.
@@ -33,6 +34,6 @@ public record AuditEventResponse(String id, Instant time, String app, String ent
     public static AuditEventResponse from(AuditEvent event) {
         return new AuditEventResponse(event.id(), event.time(), event.app(), event.entity(), event.action(),
                 event.type(), event.subject(), event.actor(), AuditValue.mapOf(event.before()),
-                AuditValue.mapOf(event.after()), AuditValue.mapOf(event.details()));
+                AuditValue.mapOf(event.after()), AuditValue.mapOf(event.details()), event.trackingId());
     }
 }

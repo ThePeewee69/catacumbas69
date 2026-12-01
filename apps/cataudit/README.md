@@ -34,8 +34,9 @@ Catametricas┘                       └─ audit-catametricas┘        (Share
 - **Storage**: `cataudit_events` holds the CloudEvent fields plus `app`, `entity` and `action` taken from the
   type `com.catacumbas69.<app>.<entity>.<action>.v1`, and `receivedAt`. `before`, `after` and `details` are
   stored as lists of `{key, value}` pairs, because their keys contain dots (`source.topic`) and MongoDB map
-  keys cannot (MONGO-7); the API returns them as maps. Events are kept **forever**. Indexes
-  cover `time` and `app`, `subject`, `actor` and `entity+action`, each with `time`.
+  keys cannot (MONGO-7); the API returns them as maps. The CloudEvent's `trackingid` (the flow, orch.md EVT-9)
+  is kept as `trackingId`. Events are kept **forever**. Indexes cover `time` and `app`, `subject`, `actor`,
+  `trackingId` and `entity+action`, each with `time`.
 - **Pulsar**: at start-up catacommons creates the namespace `catacumbas69/cataudit` and the topic `audit`, with
   the CloudEvent schema. Cataudit registers its own `audit-cataudit` bridge (`cataudit/events` → `cataudit/audit`)
   in Cataponte for its consumer events; they are published only when the consumer changes state, so there is no
@@ -46,7 +47,7 @@ Catametricas┘                       └─ audit-catametricas┘        (Share
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/v1/audit?app=&entity=&action=&subject=&actor=&from=&to=&page=0&size=50` | Search, newest first. `subject` matches a prefix, `from`/`to` are ISO-8601, `size` is capped at 500. Returns `{items, page, size, total}` |
+| `GET` | `/api/v1/audit?app=&entity=&action=&subject=&actor=&trackingId=&from=&to=&sort=time&direction=desc&page=0&size=50` | Search, newest first by default. `subject` matches a prefix, `trackingId` a flow exactly (decision 138), `from`/`to` are ISO-8601, `size` is capped at 500. `sort` = `time`, `app`, `event` (entity, then action), `subject`, `actor` or `trackingId`, `direction` = `asc` or `desc`; ties newest first. Returns `{items, page, size, total}`; each item has `trackingId` (or `null`) |
 | `GET` | `/api/v1/audit/{id}` | One entry (`404` if unknown) |
 | `GET` | `/api/v1/audit/facets` | Apps, entities and actions in use |
 

@@ -27,6 +27,8 @@ the same commit.
 | **necromancer** | The Mac (Intel, macOS 13) where the code is written, built and pushed |
 | **K3s cluster** | The other cluster, synced by Flux from `clusters/` and `apps/<group>/`; not part of these apps |
 | **system bridge** | A bridge an app registers itself at start-up, `audit-<app>`, copying its events to Cataudit |
+| **quarantine** | Catasonarr's indexers whose last test failed or that a search failure leaves out for a while: not asked until they pass a test (Settings → Indexers, decision 140) |
+| **flow** / **tracking id** | A request and everything it leads to (e.g. an episode's search, grab, download, import and Plex scan); its events share one `trackingid`, a UUID, which Catapulsar's audit filters by (EVT-9, decision 138) |
 
 ## Rule prefixes (orch.md)
 
@@ -126,7 +128,7 @@ there is a written reason, **MAY** is optional.
 | **WS** / **WebSocket** | A connection that stays open both ways | Catasonarr's `/api/v1/updates`, through which its pages hear about changes (decision 118) |
 | **UI** | User Interface | Catapulsar's web page; the Grafana, Argo CD and Pulsar UIs |
 | **URI** / **URL** | Uniform Resource Identifier / Locator | MongoDB's connection string; the apps' editable URLs |
-| **UUID** | Universally Unique Identifier | The Dex user's ID, and other generated identifiers |
+| **UUID** | Universally Unique Identifier | The Dex user's ID, a flow's `trackingid` (EVT-9), and other generated identifiers |
 | **webcal** | The address scheme that opens an iCal feed in the system's calendar app | *Open in calendar app* in Catasonarr's *iCal feed* (decision 130) |
 | **WCAG** | Web Content Accessibility Guidelines | The UI's accessibility target: 2.2 level AA (§3.3) |
 | **YAML** | YAML Ain't Markup Language | Every manifest in `microshift/` |

@@ -1894,6 +1894,258 @@ const HISTORY_EVENTS = [
   ['5', 'File deleted'],
 ];
 
+/** Where the browser keeps the order of each activity list (orch.md decision 139). */
+const ACTIVITY_KEPT = 'catasonarr.activity.v1';
+
+/** Each quality's weight, as Sonarr's defaults, by its id: the quality columns sort by it. */
+const QUALITY_WEIGHTS = {
+  0: 1,
+  1: 2,
+  12: 3,
+  8: 3,
+  2: 4,
+  13: 5,
+  22: 6,
+  4: 7,
+  9: 8,
+  10: 9,
+  14: 10,
+  5: 10,
+  6: 11,
+  15: 12,
+  3: 12,
+  7: 13,
+  20: 14,
+  16: 15,
+  17: 16,
+  18: 16,
+  19: 17,
+  21: 18,
+};
+
+/**
+ * What a quality sorts by: its weight, then its revision.
+ *
+ * @param {object} [q] Sonarr's quality ({quality, revision})
+ * @returns {Array<number>} the weight and the version
+ */
+function qualityOrder(q) {
+  return [q && q.quality ? QUALITY_WEIGHTS[q.quality.id] || 0 : -1, q && q.revision ? q.revision.version : 0];
+}
+
+/**
+ * An activity list's order, as last chosen.
+ *
+ * @param {string} list queue, history or blocklist
+ * @param {{sort: string|null, desc: boolean}} start the order at first
+ * @returns {{sort: string|null, desc: boolean}} the order
+ */
+function activityOrder(list, start) {
+  try {
+    return { ...start, ...(JSON.parse(localStorage.getItem(ACTIVITY_KEPT)) || {})[list] };
+  } catch {
+    return { ...start };
+  }
+}
+
+/**
+ * Keeps an activity list's order; nothing happens when the browser refuses.
+ *
+ * @param {string} list queue, history or blocklist
+ * @param {{sort: string|null, desc: boolean}} order the order
+ */
+function keepActivityOrder(list, order) {
+  try {
+    const all = JSON.parse(localStorage.getItem(ACTIVITY_KEPT)) || {};
+    all[list] = { sort: order.sort, desc: order.desc };
+    localStorage.setItem(ACTIVITY_KEPT, JSON.stringify(all));
+  } catch {
+    // private browsing: the order lasts until the page is closed
+  }
+}
+
+/**
+ * Compares two values to sort by: numbers, text (as a person reads it), or lists of them, one after the other.
+ *
+ * @param {*} a one
+ * @param {*} b the other
+ * @returns {number} below, at or above zero
+ */
+function compareValues(a, b) {
+  if (Array.isArray(a)) {
+    for (let i = 0; i < a.length; i++) {
+      const c = compareValues(a[i], b[i]);
+      if (c) {
+        return c;
+      }
+    }
+    return 0;
+  }
+  if (typeof a === 'string' || typeof b === 'string') {
+    return String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+  }
+  return (a ?? 0) - (b ?? 0);
+}
+
+/**
+ * The records in an order, without changing the list given; the list as it came when there is no order.
+ *
+ * @param {Array<object>} records the records
+ * @param {Object<string, function(object): *>} by what each column sorts by
+ * @param {{sort: string|null, desc: boolean}} order the order
+ * @returns {Array<object>} the records sorted
+ */
+function sortedRecords(records, by, order) {
+  const key = by[order.sort];
+  if (!key) {
+    return records;
+  }
+  return [...records].sort((a, b) => (order.desc ? -1 : 1) * compareValues(key(a), key(b)));
+}
+
+/**
+ * Headings that sort (orch.md decision 139): a click sorts by the column, again reverses it; the order is kept.
+ *
+ * @param {Array<Array>} columns each column's key (or null when it does not sort), heading and whether it starts
+ *     with the highest (dates, sizes) rather than A to Z
+ * @param {{sort: string|null, desc: boolean}} order the order, changed by the clicks
+ * @param {string} list queue, history or blocklist, where the order is kept
+ * @param {function(): void} sorted called after a click
+ * @returns {HTMLElement} the headings' row
+ */
+function sortingHeadings(columns, order, list, sorted) {
+  return el(
+    'tr',
+    {},
+    columns.map(([key, label, highestFirst]) => {
+      if (!key) {
+        return el('th', { scope: 'col', textContent: label });
+      }
+      const on = key === order.sort;
+      const th = el('th', {
+        scope: 'col',
+        className: 'sortable',
+        textContent: label,
+        tip: `Sort by ${label.toLowerCase()}; again to reverse`,
+        dataset: { sort: on ? (order.desc ? 'desc' : 'asc') : '' },
+      });
+      th.setAttribute('aria-sort', on ? (order.desc ? 'descending' : 'ascending') : 'none');
+      th.addEventListener('click', () => {
+        order.desc = on ? !order.desc : Boolean(highestFirst);
+        order.sort = key;
+        keepActivityOrder(list, order);
+        sorted();
+      });
+      return th;
+    }),
+  );
+}
+
+/**
+ * The tabs and the buttons of an activity list, which stay in place while the list scrolls, as its headings do
+ * (orch.md decision 139): their height is given to the headings, which stop right under them.
+ *
+ * @param {HTMLElement} tabs the tabs
+ * @param {HTMLElement} toolbar the buttons
+ * @returns {HTMLElement} the two together
+ */
+function activityHead(tabs, toolbar) {
+  const head = el('div', { className: 'activity-head' }, [tabs, toolbar]);
+  const tell = () => document.documentElement.style.setProperty('--activity-head-h', `${head.offsetHeight}px`);
+  new ResizeObserver(tell).observe(head);
+  return head;
+}
+
+/**
+ * Seconds from Sonarr's time left.
+ *
+ * @param {string} [left] e.g. 02:38:45, or 1.02:38:45 with days
+ * @returns {number} the seconds; unknown last
+ */
+function secondsLeft(left) {
+  if (!left) {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  const [days, clock] = left.includes('.') ? left.split('.') : ['0', left];
+  const [h, m, sec] = clock.split(':').map(Number);
+  return Number(days) * 86400 + h * 3600 + m * 60 + (sec || 0);
+}
+
+/** The queue's columns: key, heading, highest first. */
+const QUEUE_COLUMNS = [
+  ['series', 'Series'],
+  ['episode', 'Episode'],
+  ['title', 'Release'],
+  ['quality', 'Quality', true],
+  ['state', 'State'],
+  ['progress', 'Progress', true],
+  ['timeleft', 'Time left'],
+  ['client', 'Client'],
+  [null, ''],
+];
+
+/** What each of the queue's columns sorts by. */
+const QUEUE_SORT = {
+  series: (q) => (q.series ? q.series.sortTitle || q.series.title : ''),
+  episode: (q) => [
+    q.series ? q.series.sortTitle || q.series.title : '',
+    q.episode ? q.episode.seasonNumber : -1,
+    q.episode ? q.episode.episodeNumber : -1,
+  ],
+  title: (q) => q.title,
+  quality: (q) => qualityOrder(q.quality),
+  state: (q) => queueStateText(q),
+  progress: (q) => (q.size ? (q.size - q.sizeleft) / q.size : 0),
+  timeleft: (q) => secondsLeft(q.timeleft),
+  client: (q) => [q.downloadClient, q.indexer].filter(Boolean).join(' · '),
+};
+
+/**
+ * What the queue says of an item's state.
+ *
+ * @param {object} q the queue item
+ * @returns {string} e.g. downloading, importPending, held back (delay profile)
+ */
+function queueStateText(q) {
+  return q.status === 'delay' ? 'held back (delay profile)' : q.trackedDownloadState || q.status;
+}
+
+/** The queue's next reading, so only one is waiting. */
+let queueTimer;
+
+/** The history's columns: Sonarr's sort key, heading, highest first; sorted by Catasonarr over every page. */
+const HISTORY_COLUMNS = [
+  ['date', 'Date', true],
+  ['eventType', 'Event'],
+  ['series', 'Series'],
+  ['episode', 'Episode'],
+  ['sourceTitle', 'Source'],
+  ['quality', 'Quality', true],
+  [null, 'Details'],
+  [null, ''],
+];
+
+/** The blocklist's columns: key, heading, highest first. */
+const BLOCKLIST_COLUMNS = [
+  ['date', 'Date', true],
+  ['series', 'Series'],
+  ['sourceTitle', 'Source'],
+  ['quality', 'Quality', true],
+  ['indexer', 'Indexer'],
+  ['message', 'Why'],
+  [null, ''],
+];
+
+/** What each of the blocklist's columns sorts by. */
+const BLOCKLIST_SORT = {
+  date: (b) => Date.parse(b.date) || 0,
+  series: (b) => (b.series ? b.series.sortTitle || b.series.title : ''),
+  sourceTitle: (b) => b.sourceTitle,
+  quality: (b) => qualityOrder(b.quality),
+  indexer: (b) => b.indexer || '',
+  message: (b) => b.message || '',
+};
+
 /**
  * The activity: what is downloading, what happened, what is blocked.
  *
@@ -1928,10 +2180,10 @@ async function queueView(tabs) {
     'GET',
     '/api/v3/queue?page=1&pageSize=500&includeSeries=true&includeEpisode=true&includeUnknownSeriesItems=true',
   );
-  const rows = data.records.map((q) => {
+  const rowOf = (q) => {
     const done = q.size ? Math.round(((q.size - q.sizeleft) / q.size) * 100) : 0;
     const messages = (q.statusMessages || []).flatMap((m) => m.messages.map((text) => `${m.title}: ${text}`));
-    const state = q.status === 'delay' ? 'held back (delay profile)' : q.trackedDownloadState || q.status;
+    const state = queueStateText(q);
     return el('tr', { className: q.trackedDownloadStatus === 'ok' ? '' : q.trackedDownloadStatus }, [
       el('td', {}, [
         q.series
@@ -1971,32 +2223,30 @@ async function queueView(tabs) {
         ),
       ]),
     ]);
-  });
+  };
+  // Each column sorts in the browser, as the whole queue is here; the order is kept (orch.md decision 139)
+  const order = activityOrder('queue', { sort: null, desc: false });
+  const thead = el('thead');
+  const tbody = el('tbody');
+  const draw = () => {
+    thead.replaceChildren(sortingHeadings(QUEUE_COLUMNS, order, 'queue', draw));
+    tbody.replaceChildren(...sortedRecords(data.records, QUEUE_SORT, order).map(rowOf));
+  };
+  draw();
+  const toolbar = el('div', { className: 'toolbar' }, [
+    button('Refresh', 'Read the download clients now (done every minute anyway)', async () => {
+      await command({ name: 'RefreshMonitoredDownloads' }, 'Reading the clients');
+      setTimeout(route, 2000);
+    }),
+    button('RSS sync', 'Read every indexer’s newest releases now and grab what is wanted', () =>
+      command({ name: 'RssSync' }, 'RSS sync'),
+    ),
+    el('span', { className: 'muted', textContent: `${data.totalRecords} items` }),
+  ]);
   page.replaceChildren(
-    tabs,
-    el('div', { className: 'toolbar' }, [
-      button('Refresh', 'Read the download clients now (done every minute anyway)', async () => {
-        await command({ name: 'RefreshMonitoredDownloads' }, 'Reading the clients');
-        setTimeout(route, 2000);
-      }),
-      button('RSS sync', 'Read every indexer’s newest releases now and grab what is wanted', () =>
-        command({ name: 'RssSync' }, 'RSS sync'),
-      ),
-      el('span', { className: 'muted', textContent: `${data.totalRecords} items` }),
-    ]),
-    rows.length
-      ? el('table', { className: 'activity' }, [
-          el('thead', {}, [
-            el(
-              'tr',
-              {},
-              ['Series', 'Episode', 'Release', 'Quality', 'State', 'Progress', 'Time left', 'Client', ''].map((t) =>
-                el('th', { textContent: t }),
-              ),
-            ),
-          ]),
-          el('tbody', {}, rows),
-        ])
+    activityHead(tabs, toolbar),
+    data.records.length
+      ? el('table', { className: 'activity sticky-head' }, [thead, tbody])
       : el('p', { className: 'empty', textContent: 'Nothing is downloading.' }),
   );
   onChange = (change) => {
@@ -2014,7 +2264,8 @@ async function queueView(tabs) {
       redraw(() => queueView(tabs));
     }
   };
-  setTimeout(tick, 20000);
+  clearTimeout(queueTimer);
+  queueTimer = setTimeout(tick, 20000);
 }
 
 /**
@@ -2077,7 +2328,10 @@ function historyDetail(h) {
  */
 async function historyView(tabs) {
   const pageSize = 50;
-  const query = `page=${historyPageNumber}&pageSize=${pageSize}&includeSeries=true&includeEpisode=true`;
+  // Sorted by Catasonarr over the whole history, not only this page (orch.md decision 139)
+  const order = activityOrder('history', { sort: 'date', desc: true });
+  const sortQuery = `&sortKey=${order.sort || 'date'}&sortDirection=${order.desc ? 'descending' : 'ascending'}`;
+  const query = `page=${historyPageNumber}&pageSize=${pageSize}&includeSeries=true&includeEpisode=true${sortQuery}`;
   const data = await api('GET', `/api/v3/history?${query}${historyEvent ? `&eventType=${historyEvent}` : ''}`);
   const pages = Math.max(1, Math.ceil(data.totalRecords / pageSize));
   const filter = select(HISTORY_EVENTS, historyEvent, { tip: 'Show only one kind of event' });
@@ -2126,25 +2380,23 @@ async function historyView(tabs) {
     historyPageNumber = n;
     route();
   };
+  const sorted = async () => {
+    historyPageNumber = 1;
+    const y = window.scrollY;
+    await historyView(tabs);
+    window.scrollTo(0, y);
+  };
+  const toolbar = el('div', { className: 'toolbar' }, [
+    filter,
+    button('‹ Previous', 'The previous page', () => go(historyPageNumber - 1)),
+    el('span', { className: 'muted', textContent: `Page ${historyPageNumber} of ${pages} (${data.totalRecords})` }),
+    button('Next ›', 'The next page', () => go(historyPageNumber + 1)),
+  ]);
   page.replaceChildren(
-    tabs,
-    el('div', { className: 'toolbar' }, [
-      filter,
-      button('‹ Newer', 'The previous page', () => go(historyPageNumber - 1)),
-      el('span', { className: 'muted', textContent: `Page ${historyPageNumber} of ${pages} (${data.totalRecords})` }),
-      button('Older ›', 'The next page', () => go(historyPageNumber + 1)),
-    ]),
+    activityHead(tabs, toolbar),
     rows.length
-      ? el('table', { className: 'activity' }, [
-          el('thead', {}, [
-            el(
-              'tr',
-              {},
-              ['Date', 'Event', 'Series', 'Episode', 'Source', 'Quality', 'Details', ''].map((t) =>
-                el('th', { textContent: t }),
-              ),
-            ),
-          ]),
+      ? el('table', { className: 'activity sticky-head' }, [
+          el('thead', {}, [sortingHeadings(HISTORY_COLUMNS, order, 'history', sorted)]),
           el('tbody', {}, rows),
         ])
       : el('p', { className: 'empty', textContent: 'No history yet.' }),
@@ -2174,7 +2426,7 @@ async function blocklistView(tabs) {
       toast(e.message, true);
     }
   };
-  const rows = data.records.map((b) =>
+  const rowOf = (b) =>
     el('tr', {}, [
       el('td', { textContent: dateTime(b.date) }),
       el('td', {}, [
@@ -2187,32 +2439,31 @@ async function blocklistView(tabs) {
       el('td', { textContent: b.indexer || '' }),
       el('td', { className: 'muted small', textContent: b.message || '' }),
       el('td', {}, [button('Remove', 'Let this release be grabbed again', () => unblock([b.id]), 'danger')]),
-    ]),
-  );
+    ]);
+  // Each column sorts in the browser, as the whole blocklist is here; the order is kept (orch.md decision 139)
+  const order = activityOrder('blocklist', { sort: 'date', desc: true });
+  const thead = el('thead');
+  const tbody = el('tbody');
+  const draw = () => {
+    thead.replaceChildren(sortingHeadings(BLOCKLIST_COLUMNS, order, 'blocklist', draw));
+    tbody.replaceChildren(...sortedRecords(data.records, BLOCKLIST_SORT, order).map(rowOf));
+  };
+  draw();
+  const toolbar = el('div', { className: 'toolbar' }, [
+    el('span', { className: 'muted', textContent: `${data.totalRecords} releases blocked` }),
+    data.records.length
+      ? button(
+          'Clear the blocklist',
+          'Let every release on the blocklist be grabbed again; asks first',
+          () => window.confirm('Clear the whole blocklist?') && unblock(data.records.map((b) => b.id)),
+          'danger',
+        )
+      : null,
+  ]);
   page.replaceChildren(
-    tabs,
-    el('div', { className: 'toolbar' }, [
-      el('span', { className: 'muted', textContent: `${data.totalRecords} releases blocked` }),
-      rows.length
-        ? button(
-            'Clear the blocklist',
-            'Let every release on the blocklist be grabbed again; asks first',
-            () => window.confirm('Clear the whole blocklist?') && unblock(data.records.map((b) => b.id)),
-            'danger',
-          )
-        : null,
-    ]),
-    rows.length
-      ? el('table', { className: 'activity' }, [
-          el('thead', {}, [
-            el(
-              'tr',
-              {},
-              ['Date', 'Series', 'Source', 'Quality', 'Indexer', 'Why', ''].map((t) => el('th', { textContent: t })),
-            ),
-          ]),
-          el('tbody', {}, rows),
-        ])
+    activityHead(tabs, toolbar),
+    data.records.length
+      ? el('table', { className: 'activity sticky-head' }, [thead, tbody])
       : el('p', { className: 'empty', textContent: 'The blocklist is empty.' }),
   );
   onChange = (change) => {
@@ -2801,12 +3052,34 @@ function indexerHealth(h) {
   return lines;
 }
 
+/** The indexers' groups (orch.md decision 140): key, heading and what it holds. */
+const INDEXER_GROUPS = [
+  ['ok', 'OK', 'Their last test passed: the searches and the RSS sync ask them'],
+  ['quarantine', 'Quarantine', 'Their last test failed, or a search failure leaves them out for a while: not asked'],
+  ['untested', 'Untested', 'New ones, tested within a minute: not asked until their test passes'],
+];
+
 /**
- * The indexers, and the RSS sync's settings.
+ * Which group an indexer is in (orch.md decision 140), as the searches decide whom to ask (decision 136).
+ *
+ * @param {object} [h] its status from /api/v3/indexerstatus
+ * @returns {string} ok, quarantine or untested
+ */
+function indexerGroup(h) {
+  if (!h || !h.lastTest) {
+    return 'untested';
+  }
+  const leftOut = h.disabledTill && new Date(h.disabledTill) > new Date();
+  return h.lastTestPassed && !leftOut ? 'ok' : 'quarantine';
+}
+
+/**
+ * The indexers, in three groups (OK, Quarantine, Untested), and the RSS sync's settings.
  *
  * @param {HTMLElement} tabs the tabs
+ * @param {string} [group] the group shown: OK when the page is opened, the same one when it is drawn again
  */
-async function indexersSettings(tabs) {
+async function indexersSettings(tabs, group = 'ok') {
   const [indexers, schema, tags, clients, statuses] = await Promise.all([
     api('GET', '/api/v3/indexer'),
     api('GET', '/api/v3/indexer/schema'),
@@ -2818,7 +3091,24 @@ async function indexersSettings(tabs) {
   const health = new Map(statuses.map((s) => [s.indexerId, s]));
   // Where Test all writes "Testing…" while it runs
   const marks = new Map(indexers.map((i) => [i.id, el('div', { className: 'indexer-test small', role: 'status' })]));
-  const rows = indexers.map((i) =>
+  // Each indexer goes by itself to the group its health says, each time the page is drawn (orch.md decision 140)
+  const groups = Object.fromEntries(INDEXER_GROUPS.map(([key]) => [key, []]));
+  indexers.forEach((i) => groups[indexerGroup(health.get(i.id))].push(i));
+  const again = () => indexersSettings(tabs, group);
+  const testOne = async (i, event) => {
+    const runButton = event.currentTarget;
+    runButton.disabled = true;
+    marks.get(i.id).className = 'indexer-test small';
+    marks.get(i.id).textContent = 'Testing…';
+    try {
+      await api('POST', '/api/v3/indexer/test', i);
+      toast(`${i.name} works: back in OK`);
+    } catch (e) {
+      toast(`${i.name}: ${e.message}`, true);
+    }
+    await again(); // its test, as kept, decides its group
+  };
+  const rows = groups[group].map((i) =>
     el('tr', {}, [
       el('td', {}, [i.name, marks.get(i.id), ...indexerHealth(health.get(i.id))]),
       el(
@@ -2832,6 +3122,9 @@ async function indexersSettings(tabs) {
       ),
       el('td', { textContent: `Priority ${i.priority}` }),
       el('td', { className: 'actions' }, [
+        group === 'quarantine'
+          ? button('Test', 'Test this indexer now; when it passes it goes back to OK', (e) => testOne(i, e))
+          : null,
         button('Edit', 'Change this indexer', () => providerDialog('indexer', i, tags, clients)),
         button(
           'Delete',
@@ -2854,7 +3147,7 @@ async function indexersSettings(tabs) {
       const results = await api('POST', '/api/v3/indexer/testall');
       const bad = results.filter((r) => !r.isValid).length;
       toast(bad ? `${bad} of ${results.length} failed: see each one in the list` : 'Every indexer works', bad > 0);
-      route(); // each one's test, as kept, under its name
+      await again(); // each one's test, as kept, under its name and in its group
     } catch (e) {
       marks.forEach((m) => {
         m.textContent = '';
@@ -2865,6 +3158,42 @@ async function indexersSettings(tabs) {
       runButton.textContent = 'Test all';
     }
   };
+  const testQuarantined = async (event) => {
+    const runButton = event.currentTarget;
+    const which = groups.quarantine;
+    runButton.disabled = true;
+    runButton.textContent = `Testing ${which.length}…`;
+    which.forEach((i) => {
+      marks.get(i.id).className = 'indexer-test small';
+      marks.get(i.id).textContent = 'Testing…';
+    });
+    // Each one's test is kept by Catasonarr, which decides its group
+    const results = await Promise.allSettled(which.map((i) => api('POST', '/api/v3/indexer/test', i)));
+    const back = results.filter((r) => r.status === 'fulfilled').length;
+    toast(back ? `${back} of ${which.length} back in OK` : `None of ${which.length} works yet`, back < which.length);
+    await again();
+  };
+  const groupTabs = el(
+    'div',
+    { className: 'indexer-groups', role: 'tablist', 'aria-label': 'Indexers by health' },
+    INDEXER_GROUPS.map(([key, label, tip]) => {
+      const tab = el('button', {
+        type: 'button',
+        role: 'tab',
+        className: key === group ? 'tab active' : 'tab',
+        textContent: `${label} (${groups[key].length})`,
+        tip,
+      });
+      tab.setAttribute('aria-selected', String(key === group));
+      tab.addEventListener('click', () => indexersSettings(tabs, key));
+      return tab;
+    }),
+  );
+  const none = {
+    ok: indexers.length ? 'No indexer works now: see Quarantine.' : 'No indexers yet.',
+    quarantine: 'None in quarantine: every tested indexer works.',
+    untested: 'None waiting for its first test.',
+  };
   page.replaceChildren(
     tabs,
     el('section', {}, [
@@ -2874,9 +3203,10 @@ async function indexersSettings(tabs) {
         textContent:
           'Torznab only. Prowlarr adds and updates them here as it does in Sonarr (Prowlarr → Apps → Sonarr, with Catasonarr’s address and API key).',
       }),
+      groupTabs,
       rows.length
         ? el('table', {}, [el('tbody', {}, rows)])
-        : el('p', { className: 'empty', textContent: 'No indexers yet.' }),
+        : el('p', { className: 'empty', textContent: none[group] }),
       el('div', { className: 'toolbar' }, [
         button(
           'Add Torznab',
@@ -2885,6 +3215,13 @@ async function indexersSettings(tabs) {
           'primary',
         ),
         indexers.length ? button('Test all', 'Check that every indexer answers', testAll) : null,
+        group === 'quarantine' && rows.length
+          ? button(
+              'Test quarantined',
+              'Test only the indexers in quarantine; those that pass go back to OK',
+              testQuarantined,
+            )
+          : null,
       ]),
     ]),
     await jackettSection(),
@@ -2917,7 +3254,7 @@ async function indexersSettings(tabs) {
   onChange = (change) => {
     const editing = document.activeElement && document.activeElement.closest('.jackett');
     if (['indexer', 'settings'].includes(change.entity) && !document.querySelector('dialog[open]') && !editing) {
-      redraw(() => indexersSettings(tabs));
+      redraw(() => indexersSettings(tabs, group));
     }
   };
 }

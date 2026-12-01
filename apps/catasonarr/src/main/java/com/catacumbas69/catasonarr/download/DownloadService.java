@@ -7,6 +7,7 @@ import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.Indexer;
 import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import java.io.IOException;
@@ -29,6 +30,8 @@ import org.springframework.stereotype.Service;
  * Grabs a release (orch.md decision 122), as Sonarr's {@code DownloadService} and {@code TorrentClientBase}: picks
  * the client, fetches the .torrent (or follows Prowlarr's redirect to a magnet link), adds it in Catasonarr's
  * category, and records the grab in the history with the torrent's hash, which is how the download is followed.
+ * The grab goes on in the flow of the search that found it, or starts its own (RSS sync, a release held back); the
+ * flow's id is kept in the grab's history, so the download's later events carry it too (rule EVT-9, decision 138).
  */
 @Service
 public class DownloadService {
@@ -88,6 +91,11 @@ public class DownloadService {
      * @throws NoClientException when no client is enabled for the series
      */
     public String grab(RemoteEpisode remote, String actor) {
+        String flow = Flow.current() != null ? Flow.current() : Flow.newId();
+        return Flow.with(flow, () -> grabInFlow(remote, actor, flow));
+    }
+
+    private String grabInFlow(RemoteEpisode remote, String actor, String flow) {
         ReleaseInfo release = remote.release;
         Optional<Indexer> indexer = release.indexerId() == 0 ? Optional.empty() : indexers.find(release.indexerId());
         int indexerClient = indexer.map(Indexer::downloadClientId).orElse(0);
@@ -127,11 +135,13 @@ public class DownloadService {
         data.put("indexerFlags", String.valueOf(release.indexerFlags()));
         data.put("releaseType", String.valueOf(remote.parsed.releaseType().value()));
         data.put("torrentInfoHash", torrent.hash());
+        data.put("trackingId", flow);
         history.record(HistoryService.GRABBED, remote.series.id(), remote.episodeIds(), release.title(),
                 remote.parsed.quality, remote.languages, torrent.hash(), data);
         pending.removeForEpisodes(remote.series.id(), remote.episodeIds());
 
         Map<String, Object> details = new LinkedHashMap<>();
+        details.put("release", release.title());
         details.put("seriesId", remote.series.id());
         details.put("episodeIds", remote.episodeIds());
         details.put("quality", remote.parsed.quality.toString());
@@ -141,7 +151,7 @@ public class DownloadService {
         details.put("size", release.size());
         details.put("customFormatScore", remote.customFormatScore);
         details.put("releaseSource", remote.releaseSource);
-        events.action("release", "grabbed", release.title(), actor, details);
+        events.action("release", "grabbed", Flow.subject(remote.series.title(), remote.episodes), actor, details);
         LOG.info("Grabbed {} for {} {} with {} (by {})", release.title(), remote.series.title(),
                 remote.episodes.stream().map(DownloadService::sxe).toList(), client.name(), actor);
         return torrent.hash();

@@ -23,6 +23,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param after state after, or {@code null}; pairs
  * @param details other values, or {@code null}; pairs
  * @param receivedAt when Cataudit stored it
+ * @param trackingId the flow it belongs to (the CloudEvent's {@code trackingid}, orch.md EVT-9), or {@code null}
  */
 @Document(collection = AuditEvent.COLLECTION)
 public record AuditEvent(
@@ -38,7 +39,8 @@ public record AuditEvent(
         List<AuditValue> before,
         List<AuditValue> after,
         List<AuditValue> details,
-        Instant receivedAt) {
+        Instant receivedAt,
+        String trackingId) {
 
     /** Collection owned by Cataudit. */
     public static final String COLLECTION = "cataudit_events";

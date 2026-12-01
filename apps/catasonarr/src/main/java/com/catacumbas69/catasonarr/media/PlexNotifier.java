@@ -3,6 +3,8 @@ package com.catacumbas69.catasonarr.media;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.Settings;
 import com.catacumbas69.catasonarr.service.BadRequestException;
+import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,7 +17,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -23,7 +27,8 @@ import org.springframework.stereotype.Component;
 /**
  * Tells Plex Media Server about imported episodes (orch.md decision 122), as Sonarr's Plex connection: the TV
  * libraries whose folder holds the series are scanned for that folder only, or whole when none does. The address is
- * in Settings; the token comes from signing in to Plex on the page ({@link PlexAuthService}, decision 126).
+ * in Settings; the token comes from signing in to Plex on the page ({@link PlexAuthService}, decision 126). Each
+ * request is told as {@code plex.scanRequested}, in the flow of the import that asked for it (decision 138).
  */
 @Component
 public class PlexNotifier {
@@ -32,6 +37,7 @@ public class PlexNotifier {
 
     private final SettingsService settings;
     private final PlexAuthService auth;
+    private final CatasonarrEvents events;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final ObjectMapper json = new ObjectMapper();
 
@@ -40,10 +46,12 @@ public class PlexNotifier {
      *
      * @param settings where Plex is
      * @param auth Plex's token
+     * @param events events
      */
-    public PlexNotifier(SettingsService settings, PlexAuthService auth) {
+    public PlexNotifier(SettingsService settings, PlexAuthService auth, CatasonarrEvents events) {
         this.settings = settings;
         this.auth = auth;
+        this.events = events;
     }
 
     /**
@@ -56,24 +64,35 @@ public class PlexNotifier {
     }
 
     /**
-     * Asks Plex, in the background, to scan a series' folder.
+     * Asks Plex, in the background, to scan a series' folder, and tells it as {@code plex.scanRequested} (with
+     * {@code outcome} {@code requested} or {@code failed}) in the current flow.
      *
      * @param series the series
+     * @param subject the event's subject, e.g. {@code Animal Control S05E09}
      */
-    public void seriesUpdated(Series series) {
+    public void seriesUpdated(Series series, String subject) {
         Settings s = settings.get();
         if (!s.plexEnabled() || s.plexUrl().isBlank() || !auth.hasToken()) {
             return;
         }
-        Thread.ofVirtual().name("plex-update").start(() -> {
+        // The background thread has no flow of its own: it keeps the import's
+        String flow = Flow.current();
+        Thread.ofVirtual().name("plex-update").start(() -> Flow.run(flow, () -> {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("seriesId", series.id());
             try {
-                update(s, series.path());
+                details.putAll(update(s, series.path()));
+                details.put("outcome", "requested");
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Unable to tell Plex about {}: {}", series.title(), e.getMessage());
+                details.put("outcome", "failed");
+                details.put("message", String.valueOf(e.getMessage()));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+                return;
             }
-        });
+            events.action("plex", "scanRequested", subject, CatasonarrEvents.SELF, details);
+        }));
     }
 
     /**
@@ -102,7 +121,8 @@ public class PlexNotifier {
         }
     }
 
-    private void update(Settings s, String seriesPath) throws IOException, InterruptedException {
+    /** Asks for the scans; returns what was asked: {@code path} and the libraries' keys ({@code sections}). */
+    private Map<String, Object> update(Settings s, String seriesPath) throws IOException, InterruptedException {
         String path = seriesPath;
         if (!s.plexMapFrom().isBlank() && path.startsWith(s.plexMapFrom())) {
             path = s.plexMapTo() + path.substring(s.plexMapFrom().length());
@@ -134,6 +154,11 @@ public class PlexNotifier {
             }
             LOG.info("Asked Plex to scan its TV libraries {} ({} is in none of them)", shows, path);
         }
+        Map<String, Object> asked = new LinkedHashMap<>();
+        asked.put("path", path);
+        asked.put("sections", holding.isEmpty() ? shows : holding);
+        asked.put("wholeLibraries", holding.isEmpty());
+        return asked;
     }
 
     private JsonNode sections(String url) throws IOException, InterruptedException {

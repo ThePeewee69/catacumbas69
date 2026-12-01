@@ -50,7 +50,7 @@ class AuditValueTest {
                 "com.catacumbas69.cataponte.bridge.created.v1", "cataponte", "bridge", "created", "b1",
                 Instant.parse("2026-11-01T19:06:19Z"), "cataponte", null,
                 List.of(new AuditValue("source.topic", "persistent://catacumbas69/catapulsar/events")),
-                null, Instant.parse("2026-11-01T19:06:19Z"));
+                null, Instant.parse("2026-11-01T19:06:19Z"), "flow-1");
 
         Document document = new Document();
         converter.write(event, document);

@@ -42,8 +42,8 @@ public class AuditProxyService {
     /**
      * Searches the audit trail.
      *
-     * @param filters query parameters, passed through (app, entity, action, subject, actor, from, to, page,
-     *                size)
+     * @param filters query parameters, passed through (app, entity, action, subject, actor, trackingId, from, to,
+     *                page, size, sort, direction)
      * @return Cataudit's response
      */
     public ResponseEntity<byte[]> search(MultiValueMap<String, String> filters) {

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
  * Everything Catasonarr does is an event on its one topic, {@code catacumbas69/catasonarr/events}, which Cataudit
  * stores (orch.md decision 109). Types are {@code com.catacumbas69.catasonarr.<entity>.<action>.v1}. Each is also
  * told inside Catasonarr ({@link Changed}), so what it keeps in memory (the list of series, decision 128) follows.
+ * An event published inside a {@link Flow} carries its id as {@code trackingid} (rule EVT-9, decision 138).
  */
 @Component
 public class CatasonarrEvents {
@@ -52,7 +53,7 @@ public class CatasonarrEvents {
      */
     public void change(String entity, String action, String subject, String actor, Map<String, ?> before,
                        Map<String, ?> after) {
-        events.publish(entity, action, subject, EventData.change(actor, before, after, null));
+        events.publish(entity, action, subject, EventData.change(actor, before, after, null), Flow.current());
         local.publishEvent(new Changed(entity, action));
     }
 
@@ -66,7 +67,7 @@ public class CatasonarrEvents {
      * @param details what to keep
      */
     public void action(String entity, String action, String subject, String actor, Map<String, ?> details) {
-        events.publish(entity, action, subject, EventData.action(actor, details));
+        events.publish(entity, action, subject, EventData.action(actor, details), Flow.current());
         local.publishEvent(new Changed(entity, action));
     }
 }
