@@ -2,19 +2,18 @@ package com.catacumbas69.catasonarr.service;
 
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.mongodb.client.model.Accumulators;
-import com.mongodb.client.model.Aggregates;
 import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.Projections;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.springframework.data.domain.Sort;
@@ -115,47 +114,69 @@ public class EpisodeService {
     }
 
     /**
-     * Statistics of the given series' seasons, computed by MongoDB.
+     * Statistics of the given series' seasons (orch.md decision 128): one pass over the episode files and one over
+     * the episodes, reading only the fields counted, with the episodes that have a file in a hash set, so the cost
+     * grows with the library and not with its square.
      *
      * @param seriesIds the series, or {@code null} for all
      * @return series id to season number to statistics
      */
     public Map<Integer, Map<Integer, Statistics>> statistics(Collection<Integer> seriesIds) {
         Date now = Date.from(clock.instant());
-        Query fileQuery = seriesIds == null ? new Query() : Query.query(Criteria.where("seriesId").in(seriesIds));
-        List<EpisodeFile> files = mongo.find(fileQuery, EpisodeFile.class);
-        List<Integer> withFiles = files.stream().flatMap(f -> f.episodeIds().stream()).distinct().toList();
+        Bson ofSeries = seriesIds == null ? new Document() : Filters.in("seriesId", seriesIds);
+        Set<Integer> withFiles = new HashSet<>();
         Map<Integer, Map<Integer, Long>> sizes = new HashMap<>();
-        for (EpisodeFile f : files) {
-            sizes.computeIfAbsent(f.seriesId(), k -> new HashMap<>()).merge(f.seasonNumber(), f.size(), Long::sum);
+        for (Document f : mongo.getCollection(mongo.getCollectionName(EpisodeFile.class)).find(ofSeries)
+                .projection(Projections.include("seriesId", "seasonNumber", "size", "episodeIds"))) {
+            sizes.computeIfAbsent(f.getInteger("seriesId"), k -> new HashMap<>())
+                    .merge(f.getInteger("seasonNumber"), number(f.get("size")), Long::sum);
+            List<?> ids = f.get("episodeIds", List.class);
+            if (ids != null) {
+                ids.forEach(id -> withFiles.add(((Number) id).intValue()));
+            }
         }
-        Bson hasFile = new Document("$in", Arrays.asList("$_id", withFiles));
-        Bson aired = new Document("$and", List.of("$monitored", new Document("$ne", Arrays.asList("$airDateUtc", null)),
-                new Document("$lte", List.of("$airDateUtc", now))));
-        Bson counted = new Document("$or", List.of(aired, hasFile));
-        Bson upcoming = new Document("$and", List.of("$monitored", new Document("$gt", List.of("$airDateUtc", now))));
-        List<Bson> pipeline = new ArrayList<>();
-        if (seriesIds != null) {
-            pipeline.add(Aggregates.match(Filters.in("seriesId", seriesIds)));
+        Map<Integer, Map<Integer, Counts>> counts = new HashMap<>();
+        for (Document e : mongo.getCollection(COLLECTION).find(ofSeries)
+                .projection(Projections.include("_id", "seriesId", "seasonNumber", "monitored", "airDateUtc"))) {
+            Counts c = counts.computeIfAbsent(e.getInteger("seriesId"), k -> new HashMap<>())
+                    .computeIfAbsent(e.getInteger("seasonNumber"), k -> new Counts());
+            boolean hasFile = withFiles.contains(e.getInteger("_id"));
+            boolean monitored = Boolean.TRUE.equals(e.getBoolean("monitored"));
+            Date air = e.getDate("airDateUtc");
+            boolean aired = monitored && air != null && !air.after(now);
+            c.total++;
+            if (aired || hasFile) {
+                c.aired++;
+            }
+            if (hasFile) {
+                c.files++;
+            }
+            if (monitored && air != null && air.after(now) && (c.next == null || air.before(c.next))) {
+                c.next = air;
+            }
+            if (aired && (c.previous == null || air.after(c.previous))) {
+                c.previous = air;
+            }
         }
-        pipeline.add(Aggregates.group(
-                new Document("series", "$seriesId").append("season", "$seasonNumber"),
-                Accumulators.sum("total", 1),
-                Accumulators.sum("aired", new Document("$cond", List.of(counted, 1, 0))),
-                Accumulators.sum("files", new Document("$cond", List.of(hasFile, 1, 0))),
-                Accumulators.min("next", new Document("$cond", Arrays.asList(upcoming, "$airDateUtc", null))),
-                Accumulators.max("previous", new Document("$cond", Arrays.asList(aired, "$airDateUtc", null)))));
         Map<Integer, Map<Integer, Statistics>> result = new HashMap<>();
-        for (Document d : mongo.getCollection(COLLECTION).aggregate(pipeline)) {
-            Document key = d.get("_id", Document.class);
-            int series = key.getInteger("series");
-            int season = key.getInteger("season");
-            long size = sizes.getOrDefault(series, Map.of()).getOrDefault(season, 0L);
-            result.computeIfAbsent(series, s -> new HashMap<>()).put(season, new Statistics(season,
-                    d.getInteger("total"), d.getInteger("aired"), d.getInteger("files"), size,
-                    instant(d.getDate("next")), instant(d.getDate("previous"))));
-        }
+        counts.forEach((series, seasons) -> seasons.forEach((season, c) -> result
+                .computeIfAbsent(series, k -> new HashMap<>()).put(season, new Statistics(season, c.total, c.aired,
+                        c.files, sizes.getOrDefault(series, Map.of()).getOrDefault(season, 0L), instant(c.next),
+                        instant(c.previous)))));
         return result;
+    }
+
+    /** A season's counts while the episodes are read. */
+    private static final class Counts {
+        private int total;
+        private int aired;
+        private int files;
+        private Date next;
+        private Date previous;
+    }
+
+    private static long number(Object o) {
+        return o instanceof Number n ? n.longValue() : 0L;
     }
 
     private static Instant instant(Date date) {

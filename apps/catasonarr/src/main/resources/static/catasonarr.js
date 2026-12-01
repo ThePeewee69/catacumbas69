@@ -143,14 +143,68 @@ function toast(text, error = false) {
 }
 
 /**
- * A poster, or a grey box when there is none.
+ * A poster from TMDB or TVmaze (a series not in the library yet), or a grey box when there is none.
  *
  * @param {string} [url] the poster's address
  * @param {string} title the series' title, for the image's text
  * @returns {HTMLElement} the image
  */
 function poster(url, title) {
-  return url ? el('img', { src: url, alt: title, loading: 'lazy' }) : el('div', { className: 'poster-missing' });
+  return url
+    ? el('img', { src: smaller(url, 'w342'), alt: title, loading: 'lazy' })
+    : el('div', { className: 'poster-missing' });
+}
+
+/**
+ * TMDB's address of a smaller size of a picture, when it is TMDB's original; others as they are.
+ *
+ * @param {string} url the picture's address
+ * @param {string} size TMDB's size, e.g. w342
+ * @returns {string} the address
+ */
+function smaller(url, size) {
+  return url.replace('image.tmdb.org/t/p/original/', `image.tmdb.org/t/p/${size}/`);
+}
+
+/**
+ * A short, stable mark of a text, so a picture's address changes when its source does.
+ *
+ * @param {string} text e.g. the picture's source
+ * @returns {string} the mark
+ */
+function mark(text) {
+  let h = 0;
+  for (const c of text) {
+    h = (Math.imul(31, h) + c.codePointAt(0)) | 0;
+  }
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * The address of a series' picture kept by Catasonarr (orch.md decision 128), kept a year by the browser.
+ *
+ * @param {object} s the series
+ * @param {string} type poster or fanart
+ * @param {string} remote where the picture comes from
+ * @returns {string} the address
+ */
+function coverUrl(s, type, remote) {
+  return `/MediaCover/${s.id}/${type}.jpg?v=${mark(remote)}`;
+}
+
+/**
+ * A series' poster kept by Catasonarr; TMDB's smaller one when Catasonarr has none, a grey box when there is none.
+ *
+ * @param {object} s the series, with remotePoster
+ * @returns {HTMLElement} the image
+ */
+function seriesPoster(s) {
+  if (!s.remotePoster) {
+    return el('div', { className: 'poster-missing' });
+  }
+  const img = el('img', { src: coverUrl(s, 'poster', s.remotePoster), alt: s.title, loading: 'lazy' });
+  img.addEventListener('error', () => img.replaceWith(poster(s.remotePoster, s.title)), { once: true });
+  return img;
 }
 
 /**
@@ -181,8 +235,12 @@ function date(iso) {
 
 /** The series in the library, as posters, with a filter. */
 async function seriesPage() {
-  const series = await api('GET', '/api/v3/series');
+  // The last list, kept in the browser, is shown at once and replaced when Catasonarr answers (orch.md decision 128)
+  const mine = generation;
+  const kept = keptSeries();
+  let series = kept || (await api('GET', '/api/v3/series')).map(slimSeries);
   const grid = el('div', { className: 'grid' });
+  const count = el('span', { className: 'muted' });
   const filter = el('input', {
     type: 'search',
     placeholder: 'Filter',
@@ -191,53 +249,66 @@ async function seriesPage() {
   });
   const draw = () => {
     const words = filter.value.trim().toLowerCase();
-    grid.replaceChildren(
-      ...series
-        .filter((s) => !words || s.title.toLowerCase().includes(words))
-        .map((s) => {
-          const stats = s.statistics || {};
-          const percent = stats.episodeCount ? (stats.episodeFileCount * 100) / stats.episodeCount : 0;
-          const ended = s.status === 'ended';
-          return el('a', { className: 'card', href: `#/series/${s.id}`, tip: `${s.title}: its seasons and episodes` }, [
-            poster(s.remotePoster, s.title),
-            el('span', { className: `card-status ${ended ? 'ended' : ''}`, textContent: ended ? 'Ended' : 'On air' }),
-            percent >= 100
-              ? el('span', { className: 'card-state', textContent: '✓', 'aria-hidden': 'true' })
-              : percent > 0
-                ? el('span', { className: 'card-state partial', textContent: '–', 'aria-hidden': 'true' })
-                : null,
-            el('div', { className: 'card-overlay' }, [
-              el('div', { className: 'muted', textContent: [s.year, s.network].filter(Boolean).join(' · ') }),
-              el('div', { className: 'card-title', textContent: s.title }),
-              el('div', {
-                className: 'muted',
-                textContent: `${stats.episodeFileCount || 0}/${stats.episodeCount || 0} episodes`,
-              }),
-            ]),
-            el('div', { className: 'progress card-progress' }, [el('span', { style: `width: ${percent}%` })]),
-          ]);
-        }),
-    );
+    count.textContent = `${series.length} series`;
+    grid.replaceChildren(...series.filter((s) => !words || s.title.toLowerCase().includes(words)).map(seriesCard));
+  };
+  const replace = (list) => {
+    if (mine !== generation) {
+      return; // another page by now
+    }
+    series = list;
+    keepSeries(series);
+    draw();
+  };
+  const reload = async () => {
+    try {
+      replace((await api('GET', '/api/v3/series')).map(slimSeries));
+    } catch (e) {
+      toast(`The series shown may be old: ${e.message}`, true);
+    }
+  };
+  const patch = async (id) => {
+    try {
+      const one = slimSeries(await api('GET', `/api/v3/series/${id}`));
+      const at = series.findIndex((x) => x.id === id);
+      replace(at < 0 ? [...series, one].sort((a, b) => a.title.localeCompare(b.title)) : series.with(at, one));
+    } catch {
+      reload();
+    }
   };
   filter.addEventListener('input', () => {
     seriesFilter = filter.value;
     draw();
   });
   draw();
+  // Only the series that changed is read again; a change without one reads the list again
   onChange = (change) => {
-    if (change.entity === 'series') {
-      redraw(seriesPage);
+    if (!['series', 'episode', 'episodefile', 'import'].includes(change.entity)) {
+      return;
+    }
+    if (change.entity === 'series' && change.action === 'deleted' && change.seriesId) {
+      replace(series.filter((x) => x.id !== change.seriesId));
+    } else if (change.seriesId) {
+      patch(change.seriesId);
+    } else {
+      reload();
     }
   };
   page.replaceChildren(
     el('div', { className: 'toolbar sticky' }, [
       filter,
-      el('span', { className: 'muted', textContent: `${series.length} series` }),
+      count,
       el('button', {
         type: 'button',
         textContent: 'Refresh all',
-        tip: 'Read every series again from TVmaze (and TMDB): new episodes, dates and pictures. Runs in the background',
+        tip: 'Read every series again from TVmaze (and TMDB): new episodes and dates; only the pictures that changed are downloaded again. Runs in the background',
         onclick: () => refresh(),
+      }),
+      el('button', {
+        type: 'button',
+        textContent: 'Force refresh all',
+        tip: 'As Refresh all, and every picture kept by Catasonarr is deleted and downloaded again. Runs in the background',
+        onclick: () => forceRefreshAll(),
       }),
     ]),
     series.length
@@ -257,6 +328,102 @@ async function seriesPage() {
           ]),
         ]),
   );
+  if (kept) {
+    reload(); // what the browser kept is shown; Catasonarr's answer replaces it
+  } else {
+    keepSeries(series);
+  }
+}
+
+/** Where the browser keeps the last list of series (orch.md decision 128). */
+const SERIES_KEPT = 'catasonarr.series.v1';
+
+/**
+ * The fields of a series the page's cards need, so the list kept in the browser stays small.
+ *
+ * @param {object} s a series, as /api/v3/series answers
+ * @returns {object} its id, title, year, network, status, poster and episode counts
+ */
+function slimSeries(s) {
+  const stats = s.statistics || {};
+  return {
+    id: s.id,
+    title: s.title,
+    year: s.year,
+    network: s.network,
+    status: s.status,
+    remotePoster: s.remotePoster,
+    statistics: { episodeFileCount: stats.episodeFileCount || 0, episodeCount: stats.episodeCount || 0 },
+  };
+}
+
+/**
+ * The last list of series the browser kept, or null.
+ *
+ * @returns {Array<object>|null} the list
+ */
+function keptSeries() {
+  try {
+    const list = JSON.parse(localStorage.getItem(SERIES_KEPT));
+    return Array.isArray(list) ? list : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keeps the list of series in the browser; nothing happens when the browser refuses.
+ *
+ * @param {Array<object>} list the list
+ */
+function keepSeries(list) {
+  try {
+    localStorage.setItem(SERIES_KEPT, JSON.stringify(list));
+  } catch {
+    // private browsing or full: the page just reads the list each time
+  }
+}
+
+/**
+ * A series' card: its poster, whether it is on air, whether its episodes are on the NAS, and on hover its details.
+ *
+ * @param {object} s the series, as slimSeries keeps it
+ * @returns {HTMLElement} the card
+ */
+function seriesCard(s) {
+  const stats = s.statistics || {};
+  const percent = stats.episodeCount ? (stats.episodeFileCount * 100) / stats.episodeCount : 0;
+  const ended = s.status === 'ended';
+  return el('a', { className: 'card', href: `#/series/${s.id}`, tip: `${s.title}: its seasons and episodes` }, [
+    seriesPoster(s),
+    el('span', { className: `card-status ${ended ? 'ended' : ''}`, textContent: ended ? 'Ended' : 'On air' }),
+    percent >= 100
+      ? el('span', { className: 'card-state', textContent: '✓', 'aria-hidden': 'true' })
+      : percent > 0
+        ? el('span', { className: 'card-state partial', textContent: '–', 'aria-hidden': 'true' })
+        : null,
+    el('div', { className: 'card-overlay' }, [
+      el('div', { className: 'muted', textContent: [s.year, s.network].filter(Boolean).join(' · ') }),
+      el('div', { className: 'card-title', textContent: s.title }),
+      el('div', {
+        className: 'muted',
+        textContent: `${stats.episodeFileCount || 0}/${stats.episodeCount || 0} episodes`,
+      }),
+    ]),
+    el('div', { className: 'progress card-progress' }, [el('span', { style: `width: ${percent}%` })]),
+  ]);
+}
+
+/** Refreshes every series and downloads every picture again, after asking (orch.md decision 128). */
+async function forceRefreshAll() {
+  if (
+    !window.confirm(
+      'Read every series again and delete and download again every picture Catasonarr keeps? It takes a while.',
+    )
+  ) {
+    return;
+  }
+  await command({ name: 'RefreshSeries', forceMediaCovers: true }, 'Force refresh of every series and picture');
 }
 
 /** Searches TVmaze and adds a series. */
@@ -541,7 +708,9 @@ async function importPage() {
     };
     const show = () => {
       const m = item.match();
-      thumb.replaceChildren(m && m.remotePoster ? el('img', { src: m.remotePoster, alt: '', loading: 'lazy' }) : '');
+      thumb.replaceChildren(
+        m && m.remotePoster ? el('img', { src: smaller(m.remotePoster, 'w185'), alt: '', loading: 'lazy' }) : '',
+      );
       count();
     };
     item.search = async (term) => {
@@ -734,14 +903,20 @@ async function detailPage(id) {
   const fanart = (s.images || []).find((i) => i.coverType === 'fanart' && i.remoteUrl);
   const backdrop = fanart ? el('div', { className: 'hero-backdrop' }) : null;
   if (backdrop) {
-    backdrop.style.backgroundImage = `url(${JSON.stringify(fanart.remoteUrl)})`;
+    // Catasonarr's copy first (orch.md decision 128); TMDB's smaller one when it has none
+    const local = coverUrl(s, 'fanart', fanart.remoteUrl);
+    const probe = new Image();
+    probe.onload = () => (backdrop.style.backgroundImage = `url(${JSON.stringify(local)})`);
+    probe.onerror = () =>
+      (backdrop.style.backgroundImage = `url(${JSON.stringify(smaller(fanart.remoteUrl, 'w1280'))})`);
+    probe.src = local;
   }
   const facts = [s.network, s.status === 'ended' ? 'Ended' : 'On air', s.runtime ? `${s.runtime} min` : '']
     .concat(s.genres || [])
     .filter(Boolean)
     .map((f) => el('span', { className: 'badge', textContent: f }));
   const head = el('div', { className: 'detail' }, [
-    poster(s.remotePoster, s.title),
+    seriesPoster(s),
     el('div', {}, [
       el('h2', { className: 'detail-title' }, [
         s.title,

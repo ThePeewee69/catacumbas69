@@ -75,3 +75,17 @@ spec:
   resources:
     requests:
       storage: 1Ti
+---
+# The series' posters and fanart kept by Catasonarr, as Sonarr's MediaCover (orch.md decision 128): on meloes' own
+# disk (topolvm), not on the NAS. Lost, they are only downloaded again.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: catasonarr-mediacover
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: topolvm-provisioner
+  resources:
+    requests:
+      storage: 10Gi

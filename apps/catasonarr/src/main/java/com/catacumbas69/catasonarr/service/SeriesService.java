@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catasonarr.media.MediaCoverService;
 import com.catacumbas69.catasonarr.metadata.EpisodeInfo;
 import com.catacumbas69.catasonarr.metadata.MetadataService;
 import com.catacumbas69.catasonarr.metadata.SeriesInfo;
@@ -100,6 +101,7 @@ public class SeriesService {
     private final NamingService naming;
     private final CatasonarrEvents events;
     private final Clock clock;
+    private final MediaCoverService covers;
 
     /**
      * Creates the service.
@@ -113,10 +115,11 @@ public class SeriesService {
      * @param naming folder naming
      * @param events events
      * @param clock the time
+     * @param covers the pictures kept (orch.md decision 128)
      */
     public SeriesService(MongoTemplate mongo, Sequences sequences, MetadataService metadata, EpisodeService episodes,
                          QualityService quality, RootFolderService rootFolders, NamingService naming,
-                         CatasonarrEvents events, Clock clock) {
+                         CatasonarrEvents events, Clock clock, MediaCoverService covers) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.metadata = metadata;
@@ -126,6 +129,7 @@ public class SeriesService {
         this.naming = naming;
         this.events = events;
         this.clock = clock;
+        this.covers = covers;
     }
 
     /**
@@ -214,6 +218,7 @@ public class SeriesService {
             mongo.insert(monitoring.episodes(), Episode.class);
         }
         events.change("series", "added", subject(series), actor, null, describe(series));
+        covers.refreshed(series);
         LOG.info("Series added: {} ({} episodes, {} monitored) by {}", subject(series), monitoring.episodes().size(),
                 monitoring.episodes().stream().filter(Episode::monitored).count(), actor);
         return series;
@@ -283,6 +288,7 @@ public class SeriesService {
         details.put("deleteFiles", deleteFiles);
         details.put("folderDeleted", deleted);
         events.change("series", "deleted", subject(series), actor, details, null);
+        covers.deleted(id);
         LOG.info("Series deleted: {} (files deleted: {}) by {}", subject(series), deleted, actor);
     }
 
@@ -320,6 +326,7 @@ public class SeriesService {
         details.put("updated", counts[1]);
         details.put("removed", counts[2]);
         events.action("series", "refreshed", subject(after), actor, details);
+        covers.refreshed(after);
         return after;
     }
 

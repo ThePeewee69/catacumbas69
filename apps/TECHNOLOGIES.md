@@ -38,6 +38,7 @@ brackets is the one seen running on the date given.
 | Technology | Version | Pinned in | Used for |
 |---|---|---|---|
 | Alpine.js | 3.14.8 | `alpinejs.version` in `apps/catapulsar/pom.xml` (WebJar) | The UI's reactivity, no build step (§6) |
+| Java ImageIO | JDK 21 | Catasonarr's `MediaCoverService` | The series' posters and fanart made smaller and kept as JPEG (decision 128) |
 | Inter | variable, from `@fontsource-variable/inter` 5.3.0; OFL | `apps/catasonarr/src/main/resources/static/fonts/` | The letters of Catasonarr's page, served by Catasonarr itself (decision 125) |
 | HTML, CSS, JavaScript | plain, no framework or bundler | `apps/catapulsar/src/main/resources/static/`, `apps/catasonarr/src/main/resources/static/` | Catapulsar's and Catasonarr's pages |
 

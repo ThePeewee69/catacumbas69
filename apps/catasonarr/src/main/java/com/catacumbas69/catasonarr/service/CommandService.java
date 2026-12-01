@@ -3,6 +3,7 @@ package com.catacumbas69.catasonarr.service;
 import com.catacumbas69.catasonarr.download.TrackedDownloadService;
 import com.catacumbas69.catasonarr.indexers.AutomaticSearch;
 import com.catacumbas69.catasonarr.media.DiskScan;
+import com.catacumbas69.catasonarr.media.MediaCoverService;
 import com.catacumbas69.catasonarr.model.AddOptions;
 import com.catacumbas69.catasonarr.model.Command;
 import com.catacumbas69.catasonarr.model.Series;
@@ -53,6 +54,7 @@ public class CommandService implements AutoCloseable {
     private final TrackedDownloadService downloads;
     private final CatasonarrEvents events;
     private final Clock clock;
+    private final MediaCoverService covers;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual()
             .name("catasonarr-command").factory());
     private final ExecutorService searcher = Executors.newSingleThreadExecutor(Thread.ofVirtual()
@@ -70,11 +72,12 @@ public class CommandService implements AutoCloseable {
      * @param downloads the downloads followed
      * @param events events
      * @param clock the time
+     * @param covers the pictures kept, for Force refresh all (orch.md decision 128)
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public CommandService(MongoTemplate mongo, Sequences sequences, SeriesService series, SeriesRefresher refresher,
                           DiskScan disk, @Lazy AutomaticSearch search, @Lazy TrackedDownloadService downloads,
-                          CatasonarrEvents events, Clock clock) {
+                          CatasonarrEvents events, Clock clock, MediaCoverService covers) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.series = series;
@@ -84,6 +87,7 @@ public class CommandService implements AutoCloseable {
         this.downloads = downloads;
         this.events = events;
         this.clock = clock;
+        this.covers = covers;
     }
 
     /**
@@ -195,7 +199,7 @@ public class CommandService implements AutoCloseable {
         AutomaticSearch.Result r;
         switch (key) {
             case "refreshseries":
-                return refresh(ids, actor);
+                return refresh(ids, Boolean.TRUE.equals(body.get("forceMediaCovers")), actor);
             case "rescanseries":
                 return rescan(ids, actor);
             case "rsssync":
@@ -225,10 +229,15 @@ public class CommandService implements AutoCloseable {
         }
     }
 
-    private String refresh(List<Integer> seriesIds, String actor) {
+    private String refresh(List<Integer> seriesIds, boolean forceMediaCovers, String actor) {
         if (seriesIds.isEmpty()) {
             int done = refresher.refreshAll(true, actor);
-            return done < 0 ? "A refresh was already running" : "Refreshed " + done + " series";
+            if (done < 0) {
+                return "A refresh was already running";
+            }
+            // Force refresh all (orch.md decision 128): every picture kept is deleted and downloaded again
+            return forceMediaCovers ? "Refreshed " + done + " series; pictures of " + covers.forceAll()
+                    + " series downloading again" : "Refreshed " + done + " series";
         }
         for (int id : seriesIds) {
             disk.rescan(series.refresh(id, actor), actor);

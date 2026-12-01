@@ -3,11 +3,13 @@ package com.catacumbas69.catasonarr.service;
 import com.catacumbas69.catacommons.events.EventData;
 import com.catacumbas69.catacommons.events.EventPublisher;
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
  * Everything Catasonarr does is an event on its one topic, {@code catacumbas69/catasonarr/events}, which Cataudit
- * stores (orch.md decision 109). Types are {@code com.catacumbas69.catasonarr.<entity>.<action>.v1}.
+ * stores (orch.md decision 109). Types are {@code com.catacumbas69.catasonarr.<entity>.<action>.v1}. Each is also
+ * told inside Catasonarr ({@link Changed}), so what it keeps in memory (the list of series, decision 128) follows.
  */
 @Component
 public class CatasonarrEvents {
@@ -15,15 +17,27 @@ public class CatasonarrEvents {
     /** The actor of what Catasonarr does by itself (the 12-hourly refresh). */
     public static final String SELF = "catasonarr";
 
+    /**
+     * A change, told inside Catasonarr.
+     *
+     * @param entity e.g. {@code series}
+     * @param action e.g. {@code added}
+     */
+    public record Changed(String entity, String action) {
+    }
+
     private final EventPublisher events;
+    private final ApplicationEventPublisher local;
 
     /**
      * Creates the publisher.
      *
      * @param events catacommons' publisher
+     * @param local Spring's, for {@link Changed}
      */
-    public CatasonarrEvents(EventPublisher events) {
+    public CatasonarrEvents(EventPublisher events, ApplicationEventPublisher local) {
         this.events = events;
+        this.local = local;
     }
 
     /**
@@ -39,6 +53,7 @@ public class CatasonarrEvents {
     public void change(String entity, String action, String subject, String actor, Map<String, ?> before,
                        Map<String, ?> after) {
         events.publish(entity, action, subject, EventData.change(actor, before, after, null));
+        local.publishEvent(new Changed(entity, action));
     }
 
     /**
@@ -52,5 +67,6 @@ public class CatasonarrEvents {
      */
     public void action(String entity, String action, String subject, String actor, Map<String, ?> details) {
         events.publish(entity, action, subject, EventData.action(actor, details));
+        local.publishEvent(new Changed(entity, action));
     }
 }

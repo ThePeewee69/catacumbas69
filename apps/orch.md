@@ -799,6 +799,9 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, a fast Series page** (decision 128): the posters and fanart kept by Catasonarr on a 10 Gi PVC, the
+  statistics counted in one pass, the list of series kept in memory and in the browser, only the card that changed
+  drawn again, and *Force refresh all*.
 - **2026-11-30, small things on Catasonarr's page** (decision 127): a card that tries again by itself when
   Catasonarr is not answering, its version at the bottom of the side bar, and the filter or search that stays at the
   top while the page scrolls.
@@ -1905,3 +1908,24 @@ Catasonarr (2026-11-21):
      from `GET /api/v1/version` (the jar's `build-info`; `dev` from the IDE). Not Sonarr's version, which
      `/api/v3/system/status` reports to Sonarr's clients. (c) **The filter stays**: the filter of Series, the search
      of Add series and the bar of Import library stay under the top bar while the page scrolls.
+
+128. **A fast Series page.** With 565 series the page was slow for three reasons, each answered: (a) **Pictures**: TMDB's
+     posters came at their original size (often 1 to 3 MB each). Catasonarr now **keeps each series' poster
+     (500 px wide) and fanart (1280 px)**, as Sonarr's `MediaCover`: downloaded once (TMDB's `w500`/`w1280` size, made
+     smaller with Java's ImageIO, JPEG 85%), kept on the **PVC `catasonarr-mediacover`** (10 Gi, `topolvm`, meloes'
+     own disk; `CATASONARR_MEDIA_COVER_PATH=/mediacover`) as `<id>/poster.jpg` with the address it came from beside
+     it, and served at **`/MediaCover/<id>/poster.jpg`** (Dex session) for a year (`private, immutable`), the page
+     adding `?v=` with a mark of the source, so a new picture is a new address. A picture missing is downloaded when
+     asked for; when Catasonarr starts the missing ones are downloaded in the background, four at a time. **Refresh
+     all** (and a series' refresh) downloads again only the pictures whose address changed; **Force refresh all**
+     (`RefreshSeries` with `forceMediaCovers: true`, after asking) also deletes every picture kept and downloads them
+     all again. A series deleted takes its pictures with it. Series not in the library (Add series, Import library)
+     show TMDB's smaller sizes (`w342`, `w185`). (b) **Statistics**: counted in **one pass** over the episode files
+     and one over the episodes, reading only the fields counted, with the episodes that have a file in a hash set (the
+     aggregation before compared each episode with a list of every episode with a file). (c) **The list of series is
+     kept in memory** (`SeriesListCache`): made when Catasonarr starts, made again in the background after a change to
+     series, episodes, their files or an import (every event is also told inside Catasonarr), and every 10 minutes;
+     a change while it is made is never lost. **The page keeps the last list in the browser** (`localStorage`, only
+     the fields of the cards) and shows it at once, then replaces it with Catasonarr's answer; a change reads again
+     only the series it is about and redraws its card, not the whole list; the browser lays out only the cards near
+     the screen (`content-visibility`).

@@ -294,6 +294,9 @@ before its first Sync:
    `http://plex.catacumbas69.com:32400`: a one-word name does not resolve inside the pod), the path mapping when Plex
    sees the library elsewhere (both with the final `/`), *Save*, *Test*.
 
+The PVC `catasonarr-mediacover` (10 Gi, `topolvm-provisioner`, decision 128), where Catasonarr keeps the series'
+posters and fanart, comes with the Sync: nothing to do; lost, the pictures are only downloaded again.
+
 Without the API key or the Dex Secret the pod stays in `CreateContainerConfigError`; the TMDB Secret is optional.
 
 ## Every release (after changing code)

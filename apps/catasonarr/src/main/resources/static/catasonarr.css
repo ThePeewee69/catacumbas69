@@ -458,6 +458,12 @@ input[type='checkbox'] {
     outline-color 0.2s;
 }
 
+/* The browser lays out and paints only the cards near the screen (orch.md decision 128) */
+.grid > .card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 300px;
+}
+
 .card:hover,
 .card:focus-visible {
   outline-color: #6b7280;

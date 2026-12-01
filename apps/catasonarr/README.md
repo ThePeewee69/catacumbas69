@@ -12,8 +12,8 @@ Engineering rules: [`../orch.md`](../orch.md). Decisions: orch.md 109 (the app),
 folders), 115 (import library), 117 to 119 (paths in any case, live pages, connections), 120 (the import from the
 backup's zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import), 123 (the API key in Settings), 124
 (Prowlarr's app test), 125 (the look, as Seerr's: dark, side bar, posters, fanart, Inter and the round symbol), 126
-(signing in to Plex from Settings → Plex) and 127 (a card when Catasonarr is not answering, the version, the filter
-that stays).
+(signing in to Plex from Settings → Plex), 127 (a card when Catasonarr is not answering, the version, the filter
+that stays) and 128 (a fast Series page: pictures kept, statistics in one pass, the list kept).
 
 ## Status
 
@@ -63,6 +63,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch`, `CutoffUnmetEpisodeSearch`, `RssSync`, `RefreshMonitoredDownloads` |
 | `GET /api/v1/apikey` | Catasonarr's own, for Settings → General's *Show* and *Copy* (decision 123): the API key, through the Dex session only (the key itself never reaches `/api/v1`); never cached, each read an event |
 | `GET/PUT /api/v3/catasonarr/settings`, `POST /api/v3/catasonarr/plex/test` | Catasonarr's own: every setting (Plex included, its token never) and the Plex test |
+| `GET /MediaCover/{id}/poster.jpg`, `fanart.jpg` | A series' poster and fanart kept by Catasonarr (decision 128), for the page (Dex session); kept a year by the browser |
 | `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127); not Sonarr's |
 | `POST /api/v1/plex/auth`, `GET /api/v1/plex/auth/{id}` | Catasonarr's own, for Settings → Plex's *Authenticate with Plex.tv* (decision 126): a PIN from plex.tv and its sign-in page, then whether the sign-in ended; through the Dex session only; the token is kept in MongoDB and never in an answer |
 | `POST /api/v3/catasonarr/import/sonarr` | Catasonarr's own: the import from a Sonarr backup (below) |
@@ -71,6 +72,11 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 **Series data**: [TVmaze](https://www.tvmaze.com/api) (CC BY-SA, credited in the page's footer), found by
 TheTVDB's id as the clients send it. With a TMDB token, [TMDB](https://www.themoviedb.org) gives the pictures and
 the summary in pt-PT. Every series is refreshed every 12 hours (only those TVmaze changed, or a week old).
+
+**Pictures** (decision 128): each series' poster (500 px) and fanart (1280 px) are kept by Catasonarr on the PVC
+`catasonarr-mediacover` and served at `/MediaCover/<id>/poster.jpg` and `fanart.jpg`. *Refresh all* downloads again
+only the pictures that changed; *Force refresh all* deletes them all and downloads them again. The list of series is
+kept in memory, and the page shows the last list the browser kept while Catasonarr answers.
 
 **Live pages** (decision 118): Series, a series' detail, Import library and Settings update themselves when
 something changes, here, through a client (Seerr) or by Catasonarr itself, and a notice says what changed (those of

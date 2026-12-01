@@ -85,6 +85,9 @@ spec:
                 secretKeyRef:
                   name: catasonarr-api-key
                   key: api-key
+            # Where the series' pictures are kept (decision 128): the PVC catasonarr-mediacover
+            - name: CATASONARR_MEDIA_COVER_PATH
+              value: /mediacover
             # TMDB's API Read Access Token (decision 112), made by catasonarr-secret.sh tmdb; without it TMDB is off
             # and TVmaze's poster and English summary stay
             - name: CATASONARR_TMDB_TOKEN
@@ -185,6 +188,9 @@ spec:
               mountPath: /data
             - name: downloads
               mountPath: /downloads
+            # The pictures kept (catasonarr-storage.yaml, decision 128)
+            - name: mediacover
+              mountPath: /mediacover
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -203,3 +209,6 @@ spec:
         - name: downloads
           persistentVolumeClaim:
             claimName: catasonarr-downloads
+        - name: mediacover
+          persistentVolumeClaim:
+            claimName: catasonarr-mediacover

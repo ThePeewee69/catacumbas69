@@ -7,6 +7,7 @@ import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.service.BadRequestException;
 import com.catacumbas69.catasonarr.service.CommandService;
 import com.catacumbas69.catasonarr.service.EpisodeService;
+import com.catacumbas69.catasonarr.service.SeriesListCache;
 import com.catacumbas69.catasonarr.service.SeriesService;
 import com.catacumbas69.catasonarr.service.Statistics;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,6 +44,7 @@ public class SeriesController {
     private final EpisodeService episodes;
     private final MetadataService metadata;
     private final CommandService commands;
+    private final SeriesListCache cache;
 
     /**
      * Creates the controller.
@@ -51,13 +53,15 @@ public class SeriesController {
      * @param episodes episodes, for the statistics
      * @param metadata TVmaze and TMDB, for the lookup
      * @param commands commands, for the search asked when a series is added
+     * @param cache every series, kept in memory
      */
     public SeriesController(SeriesService series, EpisodeService episodes, MetadataService metadata,
-                            CommandService commands) {
+                            CommandService commands, SeriesListCache cache) {
         this.series = series;
         this.episodes = episodes;
         this.metadata = metadata;
         this.commands = commands;
+        this.cache = cache;
     }
 
     /**
@@ -69,6 +73,9 @@ public class SeriesController {
     @Operation(summary = "Every series")
     @GetMapping
     public List<SeriesResource> all(@RequestParam(required = false) Integer tvdbId) {
+        if (tvdbId == null) {
+            return cache.get(); // kept in memory (orch.md decision 128)
+        }
         List<Series> list = tvdbId == null ? series.all() : series.byTvdb(tvdbId).map(List::of).orElse(List.of());
         Map<Integer, Map<Integer, Statistics>> stats = episodes.statistics(
                 tvdbId == null ? null : list.stream().map(Series::id).toList());
