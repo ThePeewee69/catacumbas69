@@ -1,6 +1,6 @@
-package com.catacumbas69.catasonarr.jackett;
+package com.catacumbas69.catasonarr.controller;
 
-import com.catacumbas69.catasonarr.controller.RequestActor;
+import com.catacumbas69.catasonarr.jackett.JackettService;
 import com.catacumbas69.catasonarr.model.JackettSettings;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,7 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Jackett in Settings → Indexers (orch.md decision 132, Catasonarr's own, through the Dex session): its address, its
- * API key (never shown: {@code ********} when kept), whether its indexers are kept, and the last sync.
+ * API key (never shown: {@code ********} when kept), whether its indexers are kept, and the last sync. In the
+ * controller package, so its refusals (400 with why) go through {@link ApiExceptionHandler} like the others.
  */
 @Tag(name = "Jackett (Catasonarr's own)")
 @RestController

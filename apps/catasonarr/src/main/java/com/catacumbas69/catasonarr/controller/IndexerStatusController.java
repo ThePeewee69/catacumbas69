@@ -10,7 +10,10 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Sonarr's {@code /api/v3/indexerstatus} (orch.md decision 131): the indexers that failed lately. */
+/**
+ * Sonarr's {@code /api/v3/indexerstatus} (orch.md decisions 131 and 134): the indexers left out after failing, and
+ * each one's last test (Catasonarr's own fields).
+ */
 @Tag(name = "Indexers (Sonarr API v3)")
 @RestController
 public class IndexerStatusController {
@@ -27,7 +30,7 @@ public class IndexerStatusController {
     }
 
     /**
-     * The indexers that failed lately, as Sonarr's resource, with the last error (Catasonarr's own field).
+     * The indexers' health, as Sonarr's resource, with the last error and the last test (Catasonarr's own fields).
      *
      * @return the statuses
      */
@@ -46,6 +49,9 @@ public class IndexerStatusController {
         r.put("initialFailure", s.initialFailure());
         r.put("escalationLevel", s.escalationLevel());
         r.put("lastError", s.lastError());
+        r.put("lastTest", s.lastTest());
+        r.put("lastTestPassed", s.lastTestPassed());
+        r.put("lastTestMessage", s.lastTestMessage());
         return r;
     }
 }

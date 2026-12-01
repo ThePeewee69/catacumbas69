@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catasonarr.indexers.IndexerHealthService;
 import com.catacumbas69.catasonarr.indexers.IndexerService;
 import com.catacumbas69.catasonarr.indexers.IndexerStatusService;
 import com.catacumbas69.catasonarr.model.Indexer;
@@ -8,15 +9,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
-import java.time.Duration;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -38,21 +32,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v3/indexer")
 public class IndexerController {
 
-    /** How long an indexer whose test failed is left out of the searches, at least (decision 133). */
-    private static final Duration TEST_FAILED = Duration.ofHours(1);
-
     private final IndexerService indexers;
     private final IndexerStatusService status;
+    private final IndexerHealthService health;
 
     /**
      * Creates the controller.
      *
      * @param indexers the indexers
-     * @param status the indexers that failed lately
+     * @param status the indexers' health
+     * @param health their tests
      */
-    public IndexerController(IndexerService indexers, IndexerStatusService status) {
+    public IndexerController(IndexerService indexers, IndexerStatusService status, IndexerHealthService health) {
         this.indexers = indexers;
         this.status = status;
+        this.health = health;
     }
 
     /**
@@ -155,59 +149,25 @@ public class IndexerController {
             indexers.test(body);
         } catch (RuntimeException e) {
             if (id > 0) {
-                // A saved one that fails is left out of the searches
-                status.failure(id, e.getMessage(), TEST_FAILED);
+                // A saved one: its result is kept and decides when it is asked (decision 134)
+                status.tested(id, false, e.getMessage(), IndexerHealthService.TEST_FAILED);
             }
             throw e;
         }
         if (id > 0) {
-            status.success(id); // a test that passes forgets its failures, as in Sonarr
+            status.tested(id, true, null, IndexerHealthService.TEST_FAILED);
         }
         return Map.of();
     }
 
     /**
-     * Tests every one saved.
+     * Tests every one saved, all at once, and keeps each result (decision 134).
      *
      * @return for each, whether it works and why not
      */
     @Operation(summary = "Test every one")
     @PostMapping("/testall")
     public List<Map<String, Object>> testAll() {
-        // Every indexer at once, each on a virtual thread: one after the other took minutes (decision 131)
-        List<Map<String, Object>> results = new ArrayList<>();
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<Map<String, Object>>> futures = indexers.all().stream()
-                    .map(each -> pool.submit(() -> testOne(each))).toList();
-            for (Future<Map<String, Object>> f : futures) {
-                try {
-                    results.add(f.get());
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
-                } catch (ExecutionException e) {
-                    throw new IllegalStateException(e.getCause());
-                }
-            }
-        }
-        return results;
-    }
-
-    private Map<String, Object> testOne(Indexer each) {
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("id", each.id());
-        try {
-            indexers.test(each);
-            status.success(each.id());
-            r.put("isValid", true);
-            r.put("validationFailures", List.of());
-        } catch (RuntimeException e) {
-            // Left out of the searches until it works again (decision 133): only those that work are asked
-            status.failure(each.id(), e.getMessage(), TEST_FAILED);
-            r.put("isValid", false);
-            r.put("validationFailures", List.of(Map.of("propertyName", "", "errorMessage",
-                    String.valueOf(e.getMessage()), "severity", "error")));
-        }
-        return r;
+        return health.testAll();
     }
 }

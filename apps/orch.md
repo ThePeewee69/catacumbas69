@@ -799,6 +799,9 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, each indexer's health** (decision 134): every test kept (result, time, when the indexer may be
+  asked, Prowlarr's date respected), new indexers tested within a minute, shown in the list; Jackett's errors
+  shown; the release table's headings stay at the top.
 - **2026-12-01, a search followed while it runs, and the day card** (decision 133): each indexer shown as it
   answers, with *Stop waiting*; only the indexers that work are asked; a click on a day shows all its episodes over
   the month; qBittorrent 5's session cookie.
@@ -2026,3 +2029,16 @@ Catasonarr (2026-11-21):
      **qBittorrent 5's session cookie** is `QBT_SID_<port>`: Catasonarr looked for `SID=` in it and found none
      ("accepted the login but gave no session cookie"); a cookie named `SID` or starting with `QBT_SID` is now the
      session.
+
+134. **Each indexer's health.** (a) **A test is kept**: its result, its time, and when the indexer may be asked,
+     in `catasonarr_indexerstatus` (`lastTest`, `lastTestPassed`, `lastTestMessage`, `disabledTill`). When it
+     passes, at once; when it fails, **when Prowlarr said it disabled it** ("Indexer is disabled till …", exactly
+     that), else in an hour (`IndexerHealthService.TEST_FAILED`). Only a new test (*Test*, *Test all*) changes the
+     test's result; a search that fails still leaves the indexer out a while (decision 131), and one that answers
+     ends that, keeping the test. (b) **A new indexer is tested within a minute** (added by Prowlarr, by the Jackett
+     sync or by hand), so its health is known before a search. (c) **Settings → Indexers** shows under each name
+     its last test (✓ passed, or ✗ failed and why, with the time; or "Not tested yet") and, while it is left out,
+     until when and why; *Test all* draws the list again with the new results. Sonarr's `/api/v3/indexerstatus`
+     carries the test's fields. (d) **Jackett's errors**: its controller was outside the package the error handler
+     covers, so a refusal (no API key, Jackett unreachable) showed as "500 Internal Server Error"; it is now in
+     `controller` and says why. (e) **The release table's headings** stay at the top while its releases scroll.

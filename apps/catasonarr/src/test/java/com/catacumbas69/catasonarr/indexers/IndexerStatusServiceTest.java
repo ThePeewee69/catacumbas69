@@ -38,9 +38,33 @@ class IndexerStatusServiceTest {
     }
 
     @Test
-    void aFailedTest_keepsItOutAtLeastAnHour() {
-        assertThat(status.failure(4, "Unable to connect", java.time.Duration.ofHours(1)).disabledTill())
-                .isEqualTo(NOW.plusSeconds(3600));
+    void aTest_isKept_andDecidesWhenItIsAsked() {
+        IndexerStatus failed = status.tested(4, false, "Unable to connect", java.time.Duration.ofHours(1));
+        assertThat(failed.disabledTill()).isEqualTo(NOW.plusSeconds(3600));
+        assertThat(failed.lastTest()).isEqualTo(NOW);
+        assertThat(failed.lastTestPassed()).isFalse();
+        assertThat(status.tested(4)).isTrue();
+
+        IndexerStatus prowlarr = status.tested(5, false,
+                "Indexer is disabled till 12/01/2026 16:28:45 due to recent failures.", java.time.Duration.ofHours(1));
+        assertThat(prowlarr.disabledTill()).isEqualTo(Instant.parse("2026-12-01T16:28:45Z"));
+
+        IndexerStatus passed = status.tested(4, true, null, java.time.Duration.ofHours(1));
+        assertThat(passed.disabledTill()).isNull();
+        assertThat(status.disabled(4)).isEmpty();
+        assertThat(status.tested(6)).isFalse();
+    }
+
+    @Test
+    void aSuccessInASearch_keepsTheLastTest() {
+        status.tested(9, true, null, java.time.Duration.ofHours(1));
+        status.failure(9, "The indexer answered HTTP 500");
+        status.success(9);
+
+        assertThat(status.all()).singleElement().satisfies(s -> {
+            assertThat(s.disabledTill()).isNull();
+            assertThat(s.lastTestPassed()).isTrue();
+        });
     }
 
     @Test

@@ -2273,7 +2273,7 @@ async function interactiveSearch(query, label) {
   });
   body.replaceChildren(
     answers,
-    el('table', { className: 'activity' }, [
+    el('table', { className: 'activity releases' }, [
       el('thead', {}, [
         el(
           'tr',
@@ -2538,6 +2538,37 @@ async function deleteAfterAsking(path, what) {
 }
 
 /**
+ * An indexer's health under its name (orch.md decision 134): its last test (when, passed or why it failed), or that
+ * it was never tested; and, while it is left out of the searches, until when and why.
+ *
+ * @param {object} [h] its status from /api/v3/indexerstatus
+ * @returns {Array<HTMLElement>} the lines
+ */
+function indexerHealth(h) {
+  const when = (t) => new Date(t).toLocaleString();
+  const lines = [];
+  if (!h || !h.lastTest) {
+    lines.push(el('div', { className: 'indexer-test small', textContent: 'Not tested yet: tested within a minute' }));
+  } else if (h.lastTestPassed) {
+    lines.push(el('div', { className: 'indexer-test small passed', textContent: `✓ Test passed ${when(h.lastTest)}` }));
+  } else {
+    lines.push(
+      el('div', {
+        className: 'indexer-test small failed',
+        textContent: `✗ Test failed ${when(h.lastTest)}: ${h.lastTestMessage || ''}`,
+      }),
+    );
+  }
+  if (h && h.disabledTill && new Date(h.disabledTill) > new Date()) {
+    const why = h.lastError && h.lastError !== h.lastTestMessage ? `: ${h.lastError}` : '';
+    lines.push(
+      el('div', { className: 'indexer-off small', textContent: `Left out until ${when(h.disabledTill)}${why}` }),
+    );
+  }
+  return lines;
+}
+
+/**
  * The indexers, and the RSS sync's settings.
  *
  * @param {HTMLElement} tabs the tabs
@@ -2550,25 +2581,13 @@ async function indexersSettings(tabs) {
     api('GET', '/api/v3/downloadclient'),
     api('GET', '/api/v3/indexerstatus'),
   ]);
-  // An indexer that failed lately is left out of searches until its time (orch.md decision 131)
-  const now = new Date();
-  const off = new Map(statuses.filter((s) => new Date(s.disabledTill) > now).map((s) => [s.indexerId, s]));
-  // Where Test all writes each indexer's answer
+  // Each indexer's health (orch.md decisions 131 and 134): its last test, and until when it is left out
+  const health = new Map(statuses.map((s) => [s.indexerId, s]));
+  // Where Test all writes "Testing…" while it runs
   const marks = new Map(indexers.map((i) => [i.id, el('div', { className: 'indexer-test small', role: 'status' })]));
   const rows = indexers.map((i) =>
     el('tr', {}, [
-      el('td', {}, [
-        i.name,
-        marks.get(i.id),
-        off.has(i.id)
-          ? el('div', {
-              className: 'indexer-off small',
-              textContent: `Left out until ${new Date(off.get(i.id).disabledTill).toLocaleString()}: ${
-                off.get(i.id).lastError || 'it failed'
-              }`,
-            })
-          : null,
-      ]),
+      el('td', {}, [i.name, marks.get(i.id), ...indexerHealth(health.get(i.id))]),
       el(
         'td',
         {},
@@ -2600,15 +2619,9 @@ async function indexersSettings(tabs) {
     });
     try {
       const results = await api('POST', '/api/v3/indexer/testall');
-      results.forEach((r) => {
-        const m = marks.get(r.id);
-        if (m) {
-          m.className = `indexer-test small ${r.isValid ? 'passed' : 'failed'}`;
-          m.textContent = r.isValid ? '✓ Works' : `✗ ${r.validationFailures[0].errorMessage}`;
-        }
-      });
       const bad = results.filter((r) => !r.isValid).length;
       toast(bad ? `${bad} of ${results.length} failed: see each one in the list` : 'Every indexer works', bad > 0);
+      route(); // each one's test, as kept, under its name
     } catch (e) {
       marks.forEach((m) => {
         m.textContent = '';
