@@ -17,7 +17,9 @@ final class ClientHttp {
 
     static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+    // HTTP/1.1, as curl and the browsers send to a plain http:// address (no h2c upgrade through the proxy)
+    private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL).build();
 
     private ClientHttp() {

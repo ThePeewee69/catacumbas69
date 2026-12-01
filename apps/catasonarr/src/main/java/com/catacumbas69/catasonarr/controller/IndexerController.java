@@ -12,6 +12,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -157,22 +161,38 @@ public class IndexerController {
     @Operation(summary = "Test every one")
     @PostMapping("/testall")
     public List<Map<String, Object>> testAll() {
+        // Every indexer at once, each on a virtual thread: one after the other took minutes (decision 131)
         List<Map<String, Object>> results = new ArrayList<>();
-        for (Indexer each : indexers.all()) {
-            Map<String, Object> r = new LinkedHashMap<>();
-            r.put("id", each.id());
-            try {
-                indexers.test(each);
-                status.success(each.id());
-                r.put("isValid", true);
-                r.put("validationFailures", List.of());
-            } catch (RuntimeException e) {
-                r.put("isValid", false);
-                r.put("validationFailures", List.of(Map.of("propertyName", "", "errorMessage",
-                        String.valueOf(e.getMessage()), "severity", "error")));
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Map<String, Object>>> futures = indexers.all().stream()
+                    .map(each -> pool.submit(() -> testOne(each))).toList();
+            for (Future<Map<String, Object>> f : futures) {
+                try {
+                    results.add(f.get());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                } catch (ExecutionException e) {
+                    throw new IllegalStateException(e.getCause());
+                }
             }
-            results.add(r);
         }
         return results;
+    }
+
+    private Map<String, Object> testOne(Indexer each) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("id", each.id());
+        try {
+            indexers.test(each);
+            status.success(each.id());
+            r.put("isValid", true);
+            r.put("validationFailures", List.of());
+        } catch (RuntimeException e) {
+            r.put("isValid", false);
+            r.put("validationFailures", List.of(Map.of("propertyName", "", "errorMessage",
+                    String.valueOf(e.getMessage()), "severity", "error")));
+        }
+        return r;
     }
 }

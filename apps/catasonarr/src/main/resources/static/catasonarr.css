@@ -691,6 +691,24 @@ input[type='checkbox'] {
   border-color: transparent;
 }
 
+.indexer-test {
+  max-width: 520px;
+  margin-top: 0.2rem;
+  color: var(--muted);
+}
+
+.indexer-test:empty {
+  display: none;
+}
+
+.indexer-test.passed {
+  color: var(--success);
+}
+
+.indexer-test.failed {
+  color: var(--danger);
+}
+
 .indexer-off {
   max-width: 520px;
   margin-top: 0.2rem;

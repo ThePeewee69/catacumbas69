@@ -220,12 +220,11 @@ public class QBittorrentClient implements TorrentClient {
     /**
      * Logs in and gives the session cookie as {@code name=value} ({@code SID}, or {@code QBT_SID_<port>} from
      * qBittorrent 5). Accepted: {@code 200 Ok.} (qBittorrent 4) or {@code 204} without a body (qBittorrent 5). Each
-     * refusal says why: the wrong user or password ({@code Fails.}), the address banned after failed logins (403),
-     * or the request refused before the login (401: host header validation or CSRF protection).
+     * refusal says why: the wrong user or password ({@code Fails.}, or 401 from qBittorrent 5), the address banned
+     * after failed logins (403), or the request refused by host header validation or CSRF protection (401).
      */
     private String login(DownloadClient client, String base) {
         HttpRequest request = ClientHttp.request(base + "/api/v2/auth/login").header("Referer", base)
-                .header("Origin", base)
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(ClientHttp.form(Map.of("username",
                         ClientHttp.text(client, "username"), "password", ClientHttp.text(client, "password")))))
@@ -241,8 +240,10 @@ public class QBittorrentClient implements TorrentClient {
                     + "): after too many failed logins it bans the address for a while");
         }
         if (response.statusCode() == 401) {
-            throw new ClientException("qBittorrent refused the request before the login (HTTP 401" + answer
-                    + "): check Web UI → Security, host header validation and CSRF protection");
+            // qBittorrent 5 answers 401 to a wrong user or password too, as to host header validation and CSRF
+            throw new ClientException("qBittorrent refused the login (HTTP 401" + answer + "): the user or password"
+                    + " is wrong (check that the browser did not fill in another saved password), or Web UI →"
+                    + " Security refused the request (host header validation, CSRF protection)");
         }
         if (response.statusCode() >= 400) {
             throw new ClientException("qBittorrent answered HTTP " + response.statusCode() + answer

@@ -1985,8 +1985,10 @@ Catasonarr (2026-11-21):
      in Sonarr's `GET /api/v3/indexerstatus`; Settings → Indexers says which are left out, until when and why. (d)
      **qBittorrent's login**: qBittorrent 5 answers `204` without a body (not `Ok.`) and names its cookie
      `QBT_SID_<port>`, so every login was refused; both are now accepted, and a refusal says why: wrong user or
-     password (`Fails.`), the address banned after failed logins (403), or the request refused before the login
-     (401: host header validation or CSRF protection), with qBittorrent's own words. The session is kept per address
+     password (`Fails.`, or 401 from qBittorrent 5, which also answers 401 to host header validation and CSRF
+     protection), or the address banned after failed logins (403), with qBittorrent's own words. The clients' calls
+     go as HTTP/1.1, as curl's and the browsers' (no h2c upgrade through Traefik), with the `Referer` only. The session is kept per address
      and user (a client being tested has no id yet), and logged in again once on a 401 or 403. (e) A **toast** is a popover, in the top layer, so it
      shows above a dialog; a provider's dialog also shows its test's answer next to its buttons. (f) On the
-     calendar, only a day with episodes makes the others step back.
+     calendar, only a day with episodes makes the others step back. (g) **Test all** tests every indexer at once
+     (one after the other took minutes, with no sign of life) and writes each one's answer under its name.

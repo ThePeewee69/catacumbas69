@@ -2509,10 +2509,13 @@ async function indexersSettings(tabs) {
   // An indexer that failed lately is left out of searches until its time (orch.md decision 131)
   const now = new Date();
   const off = new Map(statuses.filter((s) => new Date(s.disabledTill) > now).map((s) => [s.indexerId, s]));
+  // Where Test all writes each indexer's answer
+  const marks = new Map(indexers.map((i) => [i.id, el('div', { className: 'indexer-test small', role: 'status' })]));
   const rows = indexers.map((i) =>
     el('tr', {}, [
       el('td', {}, [
         i.name,
+        marks.get(i.id),
         off.has(i.id)
           ? el('div', {
               className: 'indexer-off small',
@@ -2543,19 +2546,33 @@ async function indexersSettings(tabs) {
       ]),
     ]),
   );
-  const testAll = async () => {
+  const testAll = async (event) => {
+    const runButton = event.currentTarget;
+    runButton.disabled = true;
+    runButton.textContent = `Testing ${indexers.length}…`;
+    marks.forEach((m) => {
+      m.className = 'indexer-test small';
+      m.textContent = 'Testing…';
+    });
     try {
       const results = await api('POST', '/api/v3/indexer/testall');
-      const bad = results.filter((r) => !r.isValid);
-      toast(
-        bad.length
-          ? `${bad.length} failed: ${bad.map((r) => r.validationFailures[0].errorMessage).join('; ')}`
-          : 'Every indexer works',
-        bad.length > 0,
-      );
-      route(); // those that passed are no longer left out
+      results.forEach((r) => {
+        const m = marks.get(r.id);
+        if (m) {
+          m.className = `indexer-test small ${r.isValid ? 'passed' : 'failed'}`;
+          m.textContent = r.isValid ? '✓ Works' : `✗ ${r.validationFailures[0].errorMessage}`;
+        }
+      });
+      const bad = results.filter((r) => !r.isValid).length;
+      toast(bad ? `${bad} of ${results.length} failed: see each one in the list` : 'Every indexer works', bad > 0);
     } catch (e) {
+      marks.forEach((m) => {
+        m.textContent = '';
+      });
       toast(e.message, true);
+    } finally {
+      runButton.disabled = false;
+      runButton.textContent = 'Test all';
     }
   };
   page.replaceChildren(
