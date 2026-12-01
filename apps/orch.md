@@ -799,6 +799,8 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, Jackett read by Catasonarr** (decision 132): Settings → Indexers → Jackett (address, API key read
+  from Jackett, Test, Sync now); each of Jackett's indexers kept as "<name> (Jackett)", as Prowlarr's full sync.
 - **2026-12-01, searches that end, and indexers that failed** (decision 131): the interactive search waits at most
   45 s and says how each indexer answered; an indexer that failed is left out for a while, as in Sonarr, and at
   least as long as Prowlarr disabled it; the router waits 5 min; qBittorrent's login errors say why.
@@ -1992,3 +1994,17 @@ Catasonarr (2026-11-21):
      shows above a dialog; a provider's dialog also shows its test's answer next to its buttons. (f) On the
      calendar, only a day with episodes makes the others step back. (g) **Test all** tests every indexer at once
      (one after the other took minutes, with no sign of life) and writes each one's answer under its name.
+
+132. **Jackett, read by Catasonarr itself.** Prowlarr's "Jackett all" indexer answered 404 or 500, so Catasonarr
+     reads Jackett directly, as Prowlarr's full sync: every indexer configured in Jackett that searches TV is kept as
+     a Torznab indexer "<title> (Jackett)" (`{address}/api/v2.0/indexers/<id>/results/torznab`, Jackett's API key,
+     its TV categories 5000 to 5999 and anime 5070 from its capabilities, minimum seeders 1, priority 25, marked by
+     the setting `jackettId`), read from Jackett's "all" feed (`t=indexers&configured=true`). Those no longer in
+     Jackett are deleted and changes made to them here are put back, every hour and on each save; turning it off
+     deletes them. Settings → Indexers → **Jackett**: the address (with Jackett's base path; not filled in by
+     default), the API key (never shown, `********` keeps it; **Get API key from Jackett** reads it from
+     `/api/v2.0/server/config` when Jackett has no admin password, and keeps it at once), **Keep its indexers**,
+     **Test** (how many of Jackett's indexers search TV), **Sync now**, and the last sync's time and result. Kept in
+     `catasonarr_jackett`; Catasonarr's own `/api/v1/jackett` (`GET`, `PUT`, `POST /apikey`, `/test`, `/sync`),
+     through the Dex session only. The key is never in an answer, a log or an event (an invalid address is not
+     echoed, as it may carry the key). Prowlarr's "Jackett all" indexer is to be deleted in Prowlarr.

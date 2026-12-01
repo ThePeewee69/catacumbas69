@@ -116,6 +116,31 @@ public class IndexerService {
     }
 
     /**
+     * Keeps an indexer made by Catasonarr itself (Jackett's, orch.md decision 132), untested: a new one (id 0) gets an
+     * id; one already kept is replaced, and the change is told only when it changed.
+     *
+     * @param indexer the indexer
+     * @param actor who did it
+     * @return the indexer kept
+     */
+    public Indexer keep(Indexer indexer, String actor) {
+        if (indexer.id() == 0) {
+            Indexer saved = withId(indexer, sequences.next(SEQUENCE));
+            mongo.insert(saved);
+            events.change("indexer", "added", subject(saved), actor, null, describe(saved));
+            return saved;
+        }
+        Indexer before = get(indexer.id());
+        if (before.equals(indexer)) {
+            return before;
+        }
+        mongo.save(indexer);
+        torznab.forget(indexer.id());
+        events.change("indexer", "updated", subject(indexer), actor, describe(before), describe(indexer));
+        return indexer;
+    }
+
+    /**
      * Deletes an indexer.
      *
      * @param id the id

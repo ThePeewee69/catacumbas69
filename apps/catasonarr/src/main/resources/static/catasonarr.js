@@ -2597,6 +2597,7 @@ async function indexersSettings(tabs) {
         indexers.length ? button('Test all', 'Check that every indexer answers', testAll) : null,
       ]),
     ]),
+    await jackettSection(),
     await settingsForm(
       'RSS and releases',
       'How often the indexers’ newest releases are read, and which are too new or too big.',
@@ -2624,10 +2625,113 @@ async function indexersSettings(tabs) {
     ),
   );
   onChange = (change) => {
-    if (['indexer', 'settings'].includes(change.entity) && !document.querySelector('dialog[open]')) {
+    const editing = document.activeElement && document.activeElement.closest('.jackett');
+    if (['indexer', 'settings'].includes(change.entity) && !document.querySelector('dialog[open]') && !editing) {
       redraw(() => indexersSettings(tabs));
     }
   };
+}
+
+/**
+ * Jackett, read by Catasonarr itself (orch.md decision 132): its address and API key (never shown; read from Jackett
+ * when it has no admin password), whether its indexers are kept here (Prowlarr's full sync: every hour and on save),
+ * Test, Sync now, and what the last sync did.
+ *
+ * @returns {Promise<HTMLElement>} the section
+ */
+async function jackettSection() {
+  const jackett = await api('GET', '/api/v1/jackett');
+  const url = el('input', {
+    type: 'url',
+    value: jackett.url,
+    placeholder: 'http://host:port/base',
+    'aria-label': 'Jackett’s address',
+    tip: 'Jackett’s address with its base path, as the browser opens Jackett without /UI/Dashboard',
+  });
+  const apiKey = el('input', {
+    type: 'password',
+    value: jackett.apiKey,
+    autocomplete: 'off',
+    'aria-label': 'Jackett’s API key',
+    tip: 'Kept by Catasonarr and never shown; ******** keeps the one kept',
+  });
+  const enabled = el('input', { type: 'checkbox', checked: jackett.enabled });
+  const result = el('p', { className: 'test-result', role: 'status' });
+  const last = el('p', { className: 'muted small' });
+  const showLast = (j) => {
+    last.textContent = j.lastSync
+      ? `Last sync ${new Date(j.lastSync).toLocaleString()}: ${j.lastResult || ''}`
+      : 'Never synced';
+  };
+  showLast(jackett);
+  const say = (text, state) => {
+    result.className = `test-result ${state || ''}`;
+    result.textContent = text;
+  };
+  const busy = async (event, doing, work) => {
+    const b = event.currentTarget;
+    const label = b.textContent;
+    b.disabled = true;
+    b.textContent = doing;
+    say('');
+    try {
+      await work();
+    } catch (e) {
+      say(e.message, 'failed');
+    } finally {
+      b.disabled = false;
+      b.textContent = label;
+    }
+  };
+  const fetchKey = (event) =>
+    busy(event, 'Asking Jackett…', async () => {
+      const j = await api('POST', '/api/v1/jackett/apikey', { url: url.value });
+      apiKey.value = j.apiKey;
+      say('API key read from Jackett and kept', 'passed');
+    });
+  const test = (event) =>
+    busy(event, 'Testing…', async () => {
+      const t = await api('POST', '/api/v1/jackett/test', { url: url.value, apiKey: apiKey.value });
+      say(`Jackett answers: ${t.indexers} of its indexers search TV`, 'passed');
+    });
+  const save = (event) =>
+    busy(event, enabled.checked ? 'Saving and syncing…' : 'Saving…', async () => {
+      const j = await api('PUT', '/api/v1/jackett', {
+        url: url.value,
+        apiKey: apiKey.value,
+        enabled: enabled.checked,
+      });
+      apiKey.value = j.apiKey;
+      showLast(j);
+      say(`Saved. ${j.lastResult || ''}`, 'passed');
+    });
+  const sync = (event) =>
+    busy(event, 'Syncing…', async () => {
+      const j = await api('POST', '/api/v1/jackett/sync');
+      showLast(j);
+      say(j.lastResult, 'passed');
+    });
+  return el('section', { className: 'jackett' }, [
+    el('h2', { textContent: 'Jackett' }),
+    el('p', {
+      className: 'muted',
+      textContent:
+        'Catasonarr reads Jackett itself: each indexer configured in Jackett that searches TV is kept here as “<name> (Jackett)”, every hour and on save, as Prowlarr’s full sync (those removed from Jackett are deleted, and changes made here are put back).',
+    }),
+    el('div', { className: 'form' }, [
+      ...formRow('Address', url),
+      ...formRow('API key', apiKey),
+      ...formRow('Keep its indexers', enabled),
+    ]),
+    result,
+    last,
+    el('div', { className: 'toolbar' }, [
+      button('Save', 'Save; when on, sync Jackett’s indexers now', save, 'primary'),
+      button('Get API key from Jackett', 'Read the API key from Jackett (when it has no admin password)', fetchKey),
+      button('Test', 'Check that Jackett answers with this address and key', test),
+      jackett.enabled ? button('Sync now', 'Read Jackett’s indexers now', sync) : null,
+    ]),
+  ]);
 }
 
 /**
