@@ -89,6 +89,7 @@ there is a written reason, **MAY** is optional.
 | **GitOps** | Git as the source of truth for what runs | Argo CD on meloes, Flux on K3s |
 | **GPL** | GNU General Public License | Sonarr's licence, so also Catasonarr's (`apps/catasonarr/LICENSE`, GPL-3.0) |
 | **HTTP(S)** | HyperText Transfer Protocol (Secure) | Every Route is HTTPS (SEC-8) |
+| **iCal** / **ICS** | The iCalendar format (RFC 5545), `.ics` files | Catasonarr's calendar feed, `/feed/v3/calendar/Catasonarr.ics` (decision 130) |
 | **ID** | Identifier | Rule IDs, trace IDs, bridge IDs |
 | **IT** | Integration Test | Test classes named `*IT`, run by failsafe with Testcontainers |
 | **JDK** / **JRE** / **JVM** | Java Development Kit / Runtime Environment / Virtual Machine | Temurin 21 |
@@ -124,5 +125,6 @@ there is a written reason, **MAY** is optional.
 | **UI** | User Interface | Catapulsar's web page; the Grafana, Argo CD and Pulsar UIs |
 | **URI** / **URL** | Uniform Resource Identifier / Locator | MongoDB's connection string; the apps' editable URLs |
 | **UUID** | Universally Unique Identifier | The Dex user's ID, and other generated identifiers |
+| **webcal** | The address scheme that opens an iCal feed in the system's calendar app | *Open in calendar app* in Catasonarr's *iCal feed* (decision 130) |
 | **WCAG** | Web Content Accessibility Guidelines | The UI's accessibility target: 2.2 level AA (§3.3) |
 | **YAML** | YAML Ain't Markup Language | Every manifest in `microshift/` |

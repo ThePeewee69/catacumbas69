@@ -82,6 +82,7 @@ public class CatasonarrSetup implements ApplicationListener<ApplicationReadyEven
         mongo.indexOps(Series.class).createIndex(asc("path").named("series_path"));
         mongo.indexOps(Episode.class).createIndex(asc("seriesId").on("seasonNumber", Sort.Direction.ASC)
                 .on("episodeNumber", Sort.Direction.ASC).named("episodes_series"));
+        mongo.indexOps(Episode.class).createIndex(asc("airDateUtc").named("episodes_air"));
         mongo.indexOps(RootFolder.class).createIndex(asc("path").unique().named("rootfolders_path"));
         mongo.indexOps(QualityProfile.class).createIndex(asc("name").unique().named("qualityprofiles_name"));
         mongo.indexOps(CustomFormat.class).createIndex(asc("name").unique().named("customformats_name"));

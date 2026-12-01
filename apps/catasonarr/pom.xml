@@ -51,6 +51,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
+        <!-- The trace id of each answer, for the page's error card (orch.md decision 129); the OpenTelemetry agent
+             of the pod fills it, and without the agent it is empty. Version from Spring Boot's BOM -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-api</artifactId>
+        </dependency>
         <!-- The pages that update themselves (orch.md decision 118) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

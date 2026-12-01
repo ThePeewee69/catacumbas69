@@ -799,6 +799,12 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, Catasonarr's calendar** (decision 130): Month, Week and Agenda, the episodes coloured by state over
+  their series' posters, a hover card where the day's posters fan out, Sonarr's `/api/v3/calendar`, and an iCal feed
+  with its own token.
+- **2026-12-01, loading and errors on Catasonarr's page** (decision 129): the grid's shape with a shine, or the
+  symbol beating, while a page loads; a failed page shows the time, the request, its answer and its trace id, with
+  *Copy details* and *Open in Grafana*.
 - **2026-12-01, a fast Series page** (decision 128): the posters and fanart kept by Catasonarr on a 10 Gi PVC, the
   statistics counted in one pass, the list of series kept in memory and in the browser, only the card that changed
   drawn again, and *Force refresh all*.
@@ -1930,3 +1936,34 @@ Catasonarr (2026-11-21):
      the fields of the cards) and shows it at once, then replaces it with Catasonarr's answer; a change reads again
      only the series it is about and redraws its card, not the whole list; the browser lays out only the cards near
      the screen (`content-visibility`).
+
+129. **Loading and errors on Catasonarr's page.** (a) **Loading**: the Series page shows the **grid's shape** (the
+     filter and the cards in grey) with a **shine** passing over it; the other pages show **the symbol beating**
+     softly with "Loading…"; no animation when the system asks for reduced motion. (b) **Errors**: every answer of
+     Catasonarr carries its **OpenTelemetry trace id** in `X-Trace-Id` (`TraceIdFilter`, the `opentelemetry-api`
+     the pod's agent fills; none from the IDE). A page that did not load shows, below the message (decision 127),
+     **when** (here and in UTC), the **request** (method and path), the **answer's code** (or none) and the **trace
+     id**, with **Copy details** and, when there is a trace id, **Open in Grafana**: Grafana's Explore on that trace
+     in Tempo (`catasonarr.grafana-url`, `https://grafana.microshift.catacumbas69.com`, given to the page by
+     `GET /api/v1/version`), from where its logs in Loki are one click away. When the router answers instead of
+     Catasonarr (restarting) there is no trace id: the time and the request say when to look in the logs.
+
+130. **Catasonarr's calendar.** (a) **API**: Sonarr's `GET /api/v3/calendar?start&end&unmonitored&includeSeries`
+     (Homarr's calendar reads it; dates or moments, by default today and the next two days, at most 400 days), only
+     monitored episodes of monitored series unless `unmonitored=true`, by air time (index `episodes_air`). (b) **The
+     page** `#/calendar` (*Calendar* in the side bar): **Month** (six weeks from a Monday), **Week** (a column a day)
+     and **Agenda** (four weeks from the day, the days with episodes); ‹ Today ›; the view and *Unmonitored* kept in
+     the browser; a phone starts on the agenda, a computer on the month. Each episode is coloured by its state:
+     **downloaded** green, **missing** red, **on air** amber, **upcoming** purple, **unmonitored** grey; a click opens
+     its series. (c) **The look**: each day shows its series' **posters** faintly behind it; with the pointer on a day
+     the posters light up and pass by slowly, a shine sweeps over it, the day lifts and the others step back, and a
+     **hover card** opens beside it where the day's posters **fan out** and its episodes come in one after the other
+     (time, network, state); week cards and agenda rows lift and their poster grows. No animation when the system
+     asks for reduced motion. The page is drawn again when series, episodes or files change. (d) **iCal feed**:
+     `GET /feed/v3/calendar/Catasonarr.ics?token=` (Sonarr's path), RFC 5545 (escaped and folded lines), each episode
+     an event at its air time for its runtime, from 7 days ago to 28 ahead (`pastDays`, `futureDays`,
+     `unmonitored`). It needs no login (a calendar app cannot sign in to Dex) but its **own token** (`catasonarr_calendar`,
+     made the first time, compared in constant time; never the API key). *iCal feed* in the page shows the address
+     (`GET /api/v1/calendar/feed`, Dex session) with *Copy*, *Open in calendar app* (`webcal:`) and *Renew*
+     (`POST /api/v1/calendar/feed/renew`, an event), which turns the old address off. It answers only on the home
+     network, so Google Calendar (which reads it from Google's servers) cannot use it.

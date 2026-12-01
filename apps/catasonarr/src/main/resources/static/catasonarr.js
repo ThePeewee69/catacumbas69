@@ -60,28 +60,36 @@ async function api(method, path, body) {
   if (method !== 'GET') {
     headers['X-XSRF-TOKEN'] = csrfToken();
   }
-  const response = await fetch(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const request = { method, path, time: new Date() };
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw notAnswering(request); // no answer at all: meloes out of reach
+  }
   if (response.status === 401) {
     window.location.reload(); // the session expired: the reload goes through Dex
     throw new Error('Signed out');
   }
+  request.status = response.status;
+  request.traceId = response.headers.get('X-Trace-Id') || '';
   const text = await response.text();
   if (response.status >= 502 && response.status <= 504) {
-    throw notAnswering();
+    throw notAnswering(request);
   }
   let json;
   try {
     json = text ? JSON.parse(text) : null;
   } catch {
-    throw notAnswering(); // a page instead of data: the router's, while Catasonarr restarts
+    throw notAnswering(request); // a page instead of data: the router's, while Catasonarr restarts
   }
   if (!response.ok) {
     const message = Array.isArray(json) ? json.map((f) => f.errorMessage).join('; ') : json && json.message;
-    throw new Error(message || `${response.status} ${response.statusText}`);
+    throw Object.assign(new Error(message || `${response.status} ${response.statusText}`), { request });
   }
   return json;
 }
@@ -90,12 +98,11 @@ async function api(method, path, body) {
  * The error of a call Catasonarr did not answer: it is restarting (the router answers with its own page) or out of
  * reach.
  *
- * @returns {Error} the error, with unavailable set
+ * @param {object} request the call: method, path, time, and status when there was one
+ * @returns {Error} the error, with unavailable and request set
  */
-function notAnswering() {
-  const e = new Error('Catasonarr did not answer: it may be restarting');
-  e.unavailable = true;
-  return e;
+function notAnswering(request) {
+  return Object.assign(new Error('Catasonarr did not answer: it may be restarting'), { unavailable: true, request });
 }
 
 /**
@@ -3272,6 +3279,621 @@ document.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('scroll', hideTip, true);
+window.addEventListener('scroll', () => hidePeek(), true);
+
+// ── Calendar (orch.md decision 130) ─────────────────────────────────────────
+
+/** Where the browser keeps the calendar's view and whether it shows unmonitored episodes. */
+const CALENDAR_KEPT = 'catasonarr.calendar.v1';
+
+/** The day the calendar is on (local midnight), kept while the page changes. */
+let calendarDay = null;
+
+/** The calendar's hover card, one for the page. */
+let calendarPeek = null;
+
+/**
+ * The calendar's view and unmonitored choice; a phone starts on the agenda, a computer on the month.
+ *
+ * @returns {{view: string, unmonitored: boolean}} the choices
+ */
+function calendarChoices() {
+  const start = { view: window.matchMedia('(width <= 768px)').matches ? 'agenda' : 'month', unmonitored: false };
+  try {
+    return { ...start, ...JSON.parse(localStorage.getItem(CALENDAR_KEPT)) };
+  } catch {
+    return start;
+  }
+}
+
+/**
+ * Keeps the calendar's choices; nothing happens when the browser refuses.
+ *
+ * @param {{view: string, unmonitored: boolean}} choices the choices
+ */
+function keepCalendarChoices(choices) {
+  try {
+    localStorage.setItem(CALENDAR_KEPT, JSON.stringify(choices));
+  } catch {
+    // private browsing: the choices last until the page is closed
+  }
+}
+
+/**
+ * A day some days after another, at local midnight.
+ *
+ * @param {Date} d the day
+ * @param {number} n how many days later (negative: before)
+ * @returns {Date} the day
+ */
+function addDays(d, n) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+}
+
+/**
+ * The Monday of a day's week.
+ *
+ * @param {Date} d the day
+ * @returns {Date} its Monday
+ */
+function mondayOf(d) {
+  return addDays(d, -((d.getDay() + 6) % 7));
+}
+
+/**
+ * A day's key, in local time.
+ *
+ * @param {Date} d the day
+ * @returns {string} e.g. 2026-12-01
+ */
+function dayKey(d) {
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+/**
+ * The days a view shows: the month's six weeks from a Monday, the week from Monday, or four weeks from the day.
+ *
+ * @param {string} view month, week or agenda
+ * @param {Date} day the calendar's day
+ * @returns {{start: Date, end: Date}} from (included) and to (excluded)
+ */
+function calendarSpan(view, day) {
+  if (view === 'month') {
+    const start = mondayOf(new Date(day.getFullYear(), day.getMonth(), 1));
+    return { start, end: addDays(start, 42) };
+  }
+  if (view === 'week') {
+    const start = mondayOf(day);
+    return { start, end: addDays(start, 7) };
+  }
+  return { start: day, end: addDays(day, 28) };
+}
+
+/**
+ * The day the arrows go to.
+ *
+ * @param {string} view month, week or agenda
+ * @param {Date} day the calendar's day
+ * @param {number} step 1 forward, -1 back
+ * @returns {Date} the new day
+ */
+function calendarStep(view, day, step) {
+  if (view === 'month') {
+    return new Date(day.getFullYear(), day.getMonth() + step, 1);
+  }
+  return addDays(day, step * (view === 'week' ? 7 : 28));
+}
+
+/**
+ * The calendar's title.
+ *
+ * @param {string} view month, week or agenda
+ * @param {Date} day the calendar's day
+ * @param {{start: Date, end: Date}} span the days shown
+ * @returns {string} e.g. December 2026, or 30 Nov – 6 Dec 2026
+ */
+function calendarTitle(view, day, span) {
+  if (view === 'month') {
+    return day.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  }
+  const last = addDays(span.end, -1);
+  const from = span.start.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const to = last.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${from} – ${to}`;
+}
+
+/**
+ * Where an episode stands: on the NAS, missing, on air, still to air, or not wanted.
+ *
+ * @param {object} e the episode, with its series
+ * @param {Date} now the time now
+ * @returns {string} downloaded, missing, airing, upcoming or unmonitored
+ */
+function episodeState(e, now) {
+  if (e.hasFile) {
+    return 'downloaded';
+  }
+  if (!e.monitored || (e.series && !e.series.monitored)) {
+    return 'unmonitored';
+  }
+  const air = e.airDateUtc ? new Date(e.airDateUtc) : null;
+  const end = e.endTime ? new Date(e.endTime) : air;
+  if (air && air > now) {
+    return 'upcoming';
+  }
+  return end && end > now ? 'airing' : 'missing';
+}
+
+/** What each state says, for the legend and the hover card. */
+const EPISODE_STATES = {
+  downloaded: 'Downloaded',
+  missing: 'Missing',
+  airing: 'On air',
+  upcoming: 'Upcoming',
+  unmonitored: 'Unmonitored',
+};
+
+/**
+ * An episode's air time in local time.
+ *
+ * @param {object} e the episode
+ * @returns {string} e.g. 21:00
+ */
+function airTime(e) {
+  return e.airDateUtc ? new Date(e.airDateUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+/**
+ * The calendar's episodes by day.
+ *
+ * @param {Array<object>} episodes the episodes, by air time
+ * @returns {Map<string, Array<object>>} the episodes of each day, by dayKey
+ */
+function byDay(episodes) {
+  const days = new Map();
+  episodes
+    .filter((e) => e.airDateUtc)
+    .forEach((e) => {
+      const key = dayKey(new Date(e.airDateUtc));
+      days.set(key, [...(days.get(key) || []), e]);
+    });
+  return days;
+}
+
+/**
+ * The series of a day's episodes, each once.
+ *
+ * @param {Array<object>} episodes the day's episodes
+ * @returns {Array<object>} the series
+ */
+function seriesOf(episodes) {
+  const seen = new Map();
+  episodes.filter((e) => e.series).forEach((e) => seen.set(e.seriesId, e.series));
+  return [...seen.values()];
+}
+
+/**
+ * The posters of a day's series, side by side behind the day; on hover they light up and pass by slowly.
+ *
+ * @param {Array<object>} episodes the day's episodes
+ * @returns {HTMLElement|null} the layer, or null when nothing airs
+ */
+function dayPosters(episodes) {
+  const series = seriesOf(episodes).slice(0, 4);
+  if (!series.length) {
+    return null;
+  }
+  return el(
+    'div',
+    { className: 'cal-posters', 'aria-hidden': 'true' },
+    series.map((s, i) => el('div', { className: 'cal-poster', style: `--i: ${i}` }, [seriesPoster(s)])),
+  );
+}
+
+/**
+ * An episode in a day of the month: its series, then its number and time, coloured by its state.
+ *
+ * @param {object} e the episode
+ * @param {Date} now the time now
+ * @returns {HTMLElement} the link to its series
+ */
+function monthEvent(e, now) {
+  const title = e.series ? e.series.title : `Series ${e.seriesId}`;
+  return el('a', { href: `#/series/${e.seriesId}`, className: `cal-event state-${episodeState(e, now)}` }, [
+    el('span', { className: 'cal-event-title', textContent: title }),
+    el('span', { className: 'cal-event-code', textContent: `${episodeCode(e)} · ${airTime(e)}` }),
+  ]);
+}
+
+/**
+ * The card that shows a day's episodes in full over the calendar while the pointer is on the day: the series'
+ * posters fan out and each episode follows, one after the other.
+ *
+ * @param {HTMLElement} cell the day
+ * @param {Date} day the day's date
+ * @param {Array<object>} episodes its episodes
+ * @param {Date} now the time now
+ */
+function showPeek(cell, day, episodes, now) {
+  if (!calendarPeek || !episodes.length || window.matchMedia('(hover: none)').matches) {
+    return;
+  }
+  const series = seriesOf(episodes).slice(0, 5);
+  calendarPeek.replaceChildren(
+    el(
+      'div',
+      { className: 'cal-peek-posters' },
+      series.map((s, i) =>
+        el('div', { className: 'cal-peek-poster', style: `--i: ${i}; --n: ${series.length}` }, [seriesPoster(s)]),
+      ),
+    ),
+    el('h3', {
+      className: 'cal-peek-title',
+      textContent: day.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+    }),
+    el(
+      'ul',
+      { className: 'cal-peek-list' },
+      episodes.map((e, i) => {
+        const state = episodeState(e, now);
+        return el('li', { className: `state-${state}`, style: `--i: ${i}` }, [
+          el('strong', { textContent: e.series ? e.series.title : `Series ${e.seriesId}` }),
+          el('span', { textContent: [episodeCode(e), e.title].filter(Boolean).join(' · ') }),
+          el('span', {
+            className: 'muted small',
+            textContent: [airTime(e), e.series && e.series.network, EPISODE_STATES[state]].filter(Boolean).join(' · '),
+          }),
+        ]);
+      }),
+    ),
+  );
+  const box = cell.getBoundingClientRect();
+  const width = 320;
+  const right = box.right + 12 + width <= window.innerWidth;
+  calendarPeek.style.left = `${right ? box.right + 12 : Math.max(8, box.left - 12 - width)}px`;
+  calendarPeek.style.top = `${Math.max(8, Math.min(box.top - 8, window.innerHeight - 420))}px`;
+  calendarPeek.classList.remove('shown');
+  // Read the layout, so the animation starts again for this day
+  calendarPeek.getBoundingClientRect();
+  calendarPeek.classList.add('shown');
+}
+
+/** Hides the hover card. */
+function hidePeek() {
+  if (calendarPeek) {
+    calendarPeek.classList.remove('shown');
+  }
+}
+
+/**
+ * Lets a day show its hover card, after a moment on it so passing over the calendar does not flash it.
+ *
+ * @param {HTMLElement} cell the day
+ * @param {Date} day the day's date
+ * @param {Array<object>} episodes its episodes
+ * @param {Date} now the time now
+ */
+function peekOn(cell, day, episodes, now) {
+  if (!episodes.length) {
+    return;
+  }
+  let timer = null;
+  cell.addEventListener('pointerenter', () => {
+    timer = setTimeout(() => showPeek(cell, day, episodes, now), 140);
+  });
+  cell.addEventListener('pointerleave', () => {
+    clearTimeout(timer);
+    hidePeek();
+  });
+}
+
+/**
+ * The month: six weeks from a Monday, each day with its episodes over its series' posters.
+ *
+ * @param {Date} day a day of the month
+ * @param {{start: Date}} span the days shown
+ * @param {Map<string, Array<object>>} days the episodes by day
+ * @param {Date} now the time now
+ * @returns {HTMLElement} the month
+ */
+function monthView(day, span, days, now) {
+  const today = dayKey(now);
+  const names = Array.from({ length: 7 }, (_, i) =>
+    el('div', { textContent: addDays(span.start, i).toLocaleDateString(undefined, { weekday: 'short' }) }),
+  );
+  const cells = Array.from({ length: 42 }, (_, i) => {
+    const d = addDays(span.start, i);
+    const key = dayKey(d);
+    const episodes = days.get(key) || [];
+    const shown = episodes.length > 3 ? episodes.slice(0, 2) : episodes;
+    const classes = ['cal-day'];
+    if (d.getMonth() !== day.getMonth()) {
+      classes.push('other-month');
+    }
+    if (key === today) {
+      classes.push('today');
+    } else if (key < today) {
+      classes.push('past');
+    }
+    if (episodes.length) {
+      classes.push('busy');
+    }
+    const cell = el('div', { className: classes.join(' ') }, [
+      dayPosters(episodes),
+      el('div', { className: 'cal-date', textContent: String(d.getDate()) }),
+      el('div', { className: 'cal-events' }, [
+        ...shown.map((e) => monthEvent(e, now)),
+        episodes.length > shown.length
+          ? el('span', { className: 'cal-more', textContent: `+${episodes.length - shown.length} more` })
+          : null,
+      ]),
+    ]);
+    peekOn(cell, d, episodes, now);
+    return cell;
+  });
+  return el('div', { className: 'cal-month' }, [
+    el('div', { className: 'cal-weekdays' }, names),
+    el('div', { className: 'cal-grid' }, cells),
+  ]);
+}
+
+/**
+ * An episode as a card with its poster, for the week and the agenda.
+ *
+ * @param {object} e the episode
+ * @param {Date} now the time now
+ * @param {string} className cal-card or cal-row
+ * @returns {HTMLElement} the link to its series
+ */
+function episodeCard(e, now, className) {
+  const state = episodeState(e, now);
+  return el('a', { href: `#/series/${e.seriesId}`, className: `${className} state-${state}` }, [
+    el('div', { className: 'cal-thumb' }, [
+      e.series ? seriesPoster(e.series) : el('div', { className: 'poster-missing' }),
+    ]),
+    el('div', { className: 'cal-card-text' }, [
+      el('span', { className: 'cal-line cal-card-time', textContent: airTime(e) }),
+      el('strong', { className: 'cal-line', textContent: e.series ? e.series.title : `Series ${e.seriesId}` }),
+      el('span', { className: 'cal-line', textContent: [episodeCode(e), e.title].filter(Boolean).join(' · ') }),
+      className === 'cal-row' && e.series && e.series.network
+        ? el('span', { className: 'cal-line muted small', textContent: e.series.network })
+        : null,
+    ]),
+    el('span', { className: `cal-state state-${state}`, textContent: EPISODE_STATES[state] }),
+  ]);
+}
+
+/**
+ * The week: a column a day from Monday, each episode with its poster.
+ *
+ * @param {{start: Date}} span the days shown
+ * @param {Map<string, Array<object>>} days the episodes by day
+ * @param {Date} now the time now
+ * @returns {HTMLElement} the week
+ */
+function weekView(span, days, now) {
+  const today = dayKey(now);
+  return el(
+    'div',
+    { className: 'cal-week' },
+    Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(span.start, i);
+      const key = dayKey(d);
+      const episodes = days.get(key) || [];
+      return el('section', { className: `cal-week-day${key === today ? ' today' : key < today ? ' past' : ''}` }, [
+        el('header', {}, [
+          el('span', { className: 'muted small', textContent: d.toLocaleDateString(undefined, { weekday: 'short' }) }),
+          el('strong', { textContent: String(d.getDate()) }),
+        ]),
+        dayPosters(episodes),
+        el(
+          'div',
+          { className: 'cal-week-list' },
+          episodes.length
+            ? episodes.map((e) => episodeCard(e, now, 'cal-card'))
+            : [el('p', { className: 'muted small cal-empty', textContent: 'Nothing airs' })],
+        ),
+      ]);
+    }),
+  );
+}
+
+/**
+ * The agenda: the days with episodes, one after the other.
+ *
+ * @param {Map<string, Array<object>>} days the episodes by day
+ * @param {Date} now the time now
+ * @returns {HTMLElement} the agenda
+ */
+function agendaView(days, now) {
+  const today = dayKey(now);
+  if (!days.size) {
+    return el('p', { className: 'muted cal-empty', textContent: 'Nothing airs in these four weeks.' });
+  }
+  return el(
+    'div',
+    { className: 'cal-agenda' },
+    [...days].map(([key, episodes]) => {
+      const [y, m, d] = key.split('-').map(Number);
+      const date = new Date(y, m - 1, d);
+      return el('section', { className: `cal-agenda-day${key === today ? ' today' : key < today ? ' past' : ''}` }, [
+        el('h3', {}, [
+          date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+          key === today ? el('span', { className: 'cal-today', textContent: 'Today' }) : null,
+        ]),
+        ...episodes.map((e, i) => {
+          const row = episodeCard(e, now, 'cal-row');
+          row.style.setProperty('--i', String(i));
+          return row;
+        }),
+      ]);
+    }),
+  );
+}
+
+/**
+ * The colours' legend.
+ *
+ * @returns {HTMLElement} the legend
+ */
+function calendarLegend() {
+  return el(
+    'div',
+    { className: 'cal-legend' },
+    Object.entries(EPISODE_STATES).map(([state, text]) =>
+      el('span', { className: `state-${state}` }, [el('i', { 'aria-hidden': 'true' }), text]),
+    ),
+  );
+}
+
+/**
+ * The address of the calendar's feed and what to do with it: copy it, open it in the calendar app (webcal), or
+ * renew it, which turns the old address off.
+ */
+async function feedDialog() {
+  let data = await api('GET', '/api/v1/calendar/feed');
+  const full = (path) => `${window.location.origin}${path}`;
+  const field = el('input', {
+    type: 'text',
+    readOnly: true,
+    value: full(data.path),
+    className: 'feed-address',
+    'aria-label': 'The feed’s address',
+    onfocus: (e) => e.target.select(),
+  });
+  const open = el('a', {
+    className: 'button-link',
+    textContent: 'Open in calendar app',
+    tip: 'Subscribe in the computer’s or phone’s calendar app (webcal)',
+  });
+  const show = () => {
+    field.value = full(data.path);
+    open.href = field.value.replace(/^https?:/, 'webcal:');
+  };
+  show();
+  const dialog = modal(
+    'Calendar feed',
+    [
+      el('p', {
+        textContent:
+          'Subscribe to this address in a calendar app (Apple Calendar, Thunderbird, Outlook): the episodes from 7 days ago to 28 days ahead, updated by the app.',
+      }),
+      el('p', {
+        className: 'muted small',
+        textContent:
+          'It only works on the home network, so Google Calendar, which reads it from Google’s servers, cannot use it. The address opens the calendar without a login: keep it to yourself; Renew makes a new one and turns this one off.',
+      }),
+      field,
+      el('div', { className: 'browser-actions' }, [
+        button(
+          'Renew',
+          'A new address: calendars subscribed to this one stop updating',
+          async () => {
+            if (!window.confirm('Make a new address? Calendars subscribed to this one stop updating.')) {
+              return;
+            }
+            try {
+              data = await api('POST', '/api/v1/calendar/feed/renew');
+              show();
+              toast('New feed address made');
+            } catch (e) {
+              toast(e.message, true);
+            }
+          },
+          'danger',
+        ),
+        button('Copy', 'Copy the address to the clipboard', () =>
+          navigator.clipboard.writeText(field.value).then(
+            () => toast('Address copied'),
+            (e) => toast(e.message, true),
+          ),
+        ),
+        open,
+        button('Close', 'Close', () => dialog.close(), 'primary'),
+      ]),
+    ],
+    'feed-dialog',
+  );
+}
+
+/** The calendar: the month, the week or the agenda, with the episodes coloured by state. */
+async function calendarPage() {
+  const choices = calendarChoices();
+  const now = new Date();
+  calendarDay = calendarDay || addDays(now, 0);
+  const span = calendarSpan(choices.view, calendarDay);
+  const query = new URLSearchParams({
+    start: span.start.toISOString(),
+    end: span.end.toISOString(),
+    unmonitored: String(choices.unmonitored),
+    includeSeries: 'true',
+  });
+  const episodes = await api('GET', `/api/v3/calendar?${query}`);
+  const days = byDay(episodes);
+  const go = (day) => {
+    calendarDay = day;
+    route();
+  };
+  const choose = (change) => {
+    keepCalendarChoices({ ...choices, ...change });
+    route();
+  };
+  const views = el(
+    'div',
+    { className: 'segmented', role: 'group', 'aria-label': 'View' },
+    [
+      ['month', 'Month', 'The month, a week a row'],
+      ['week', 'Week', 'The week, a column a day'],
+      ['agenda', 'Agenda', 'The next four weeks, a day after the other'],
+    ].map(([view, text, tip]) =>
+      el('button', {
+        type: 'button',
+        textContent: text,
+        tip,
+        className: view === choices.view ? 'segment active' : 'segment',
+        'aria-pressed': String(view === choices.view),
+        onclick: () => choose({ view }),
+      }),
+    ),
+  );
+  const unmonitored = el('input', { type: 'checkbox', checked: choices.unmonitored, id: 'cal-unmonitored' });
+  unmonitored.addEventListener('change', () => choose({ unmonitored: unmonitored.checked }));
+  const body =
+    choices.view === 'month'
+      ? monthView(calendarDay, span, days, now)
+      : choices.view === 'week'
+        ? weekView(span, days, now)
+        : agendaView(days, now);
+  calendarPeek = el('div', { className: 'cal-peek', 'aria-hidden': 'true' });
+  onChange = (change) => {
+    if (['series', 'episode', 'episodefile', 'import'].includes(change.entity)) {
+      redraw(calendarPage);
+    }
+  };
+  page.replaceChildren(
+    el('div', { className: 'toolbar sticky cal-toolbar' }, [
+      el('div', { className: 'cal-nav' }, [
+        button('‹', 'Back', () => go(calendarStep(choices.view, calendarDay, -1)), 'icon'),
+        button('Today', 'Go to today', () => go(addDays(new Date(), 0))),
+        button('›', 'Forward', () => go(calendarStep(choices.view, calendarDay, 1)), 'icon'),
+      ]),
+      el('h2', { className: 'cal-title', textContent: calendarTitle(choices.view, calendarDay, span) }),
+      views,
+      el(
+        'label',
+        { className: 'cal-check', htmlFor: 'cal-unmonitored', tip: 'Also the episodes and series not monitored' },
+        [unmonitored, 'Unmonitored'],
+      ),
+      button('iCal feed', 'The address to subscribe to in a calendar app', () =>
+        feedDialog().catch((e) => toast(e.message, true)),
+      ),
+    ]),
+    calendarLegend(),
+    el('div', { className: `cal-body cal-${choices.view}-view` }, [body]),
+    calendarPeek,
+  );
+}
 
 // ── Navigation ───────────────────────────────────────────────────────────────
 
@@ -3284,11 +3906,15 @@ async function route() {
   const hash = window.location.hash || '#/';
   const detail = hash.match(/^#\/series\/(\d+)$/);
   const sub = hash.match(/^#\/(activity|settings)(?:\/([a-z]+))?$/);
-  const name = detail ? 'series' : sub ? sub[1] : { '#/add': 'add', '#/import': 'import' }[hash] || 'series';
+  const name = detail
+    ? 'series'
+    : sub
+      ? sub[1]
+      : { '#/add': 'add', '#/import': 'import', '#/calendar': 'calendar' }[hash] || 'series';
   document
     .querySelectorAll('.sidebar-nav a')
     .forEach((a) => a.classList.toggle('active', a.dataset.page === name && !detail));
-  page.replaceChildren(el('p', { className: 'muted', textContent: 'Loading…' }));
+  page.replaceChildren(loadingView(detail ? 'detail' : name));
   try {
     if (detail) {
       await detailPage(Number(detail[1]));
@@ -3300,12 +3926,106 @@ async function route() {
       await settingsPage(sub[2] || 'general');
     } else if (name === 'activity') {
       await activityPage(sub[2] || 'queue');
+    } else if (name === 'calendar') {
+      await calendarPage();
     } else {
       await seriesPage();
     }
   } catch (e) {
     page.replaceChildren(problemCard(e, mine));
   }
+}
+
+/**
+ * What a page shows while it loads (orch.md decision 129): the grid's shape with a shine passing over it where posters
+ * come, the symbol beating softly elsewhere.
+ *
+ * @param {string} name the page: series, add, import, detail, calendar, activity or settings
+ * @returns {HTMLElement} the view
+ */
+function loadingView(name) {
+  if (name === 'series') {
+    return el('div', { className: 'loading', 'aria-label': 'Loading' }, [
+      el('div', { className: 'skeleton skeleton-bar' }),
+      el(
+        'div',
+        { className: 'grid' },
+        Array.from({ length: 18 }, () => el('div', { className: 'skeleton skeleton-card' })),
+      ),
+    ]);
+  }
+  if (name === 'calendar') {
+    return el('div', { className: 'loading', 'aria-label': 'Loading' }, [
+      el('div', { className: 'skeleton skeleton-bar' }),
+      el(
+        'div',
+        { className: 'cal-grid' },
+        Array.from({ length: 35 }, () => el('div', { className: 'skeleton skeleton-day' })),
+      ),
+    ]);
+  }
+  return el('div', { className: 'loading loading-symbol', 'aria-label': 'Loading' }, [
+    el('img', { src: 'catasonarr-icon.svg', alt: '', width: 72, height: 72 }),
+    el('p', { className: 'muted', textContent: 'Loading…' }),
+  ]);
+}
+
+/**
+ * When a call failed, for the logs (orch.md decision 129): the time (here and in UTC), the call, its answer's code
+ * and its trace id, with Copy details and, when there is a trace id, the request in Grafana (Tempo).
+ *
+ * @param {object} request method, path, time, status and traceId of the call
+ * @returns {{list: HTMLElement, actions: HTMLElement}} the details and their buttons
+ */
+function problemDetails(request) {
+  const rows = [
+    ['When', `${request.time.toLocaleString()} (${request.time.toISOString()})`],
+    ['Request', `${request.method} ${request.path}`],
+    ['Answer', request.status ? String(request.status) : 'none'],
+    ['Trace id', request.traceId || '—'],
+  ];
+  const text = rows.map(([k, v]) => `${k}: ${v}`).join('\n');
+  const copy = button('Copy details', 'Copy the time, the request, the answer and the trace id', () =>
+    navigator.clipboard.writeText(text).then(
+      () => toast('Details copied'),
+      (e) => toast(e.message, true),
+    ),
+  );
+  const grafana =
+    request.traceId && versionInfo && versionInfo.grafanaUrl
+      ? el('a', {
+          className: 'button-link',
+          href: traceUrl(versionInfo.grafanaUrl, request.traceId),
+          target: '_blank',
+          rel: 'noopener',
+          textContent: 'Open in Grafana',
+          tip: 'This request in Grafana (Tempo), step by step; from there, its logs in Loki',
+        })
+      : null;
+  return {
+    list: el(
+      'dl',
+      { className: 'problem-details' },
+      rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })]),
+    ),
+    actions: el('span', { className: 'problem-actions' }, [copy, grafana]),
+  };
+}
+
+/**
+ * Grafana's Explore on a trace in Tempo.
+ *
+ * @param {string} grafana Grafana's address
+ * @param {string} traceId the trace id
+ * @returns {string} the address
+ */
+function traceUrl(grafana, traceId) {
+  const pane = {
+    datasource: 'tempo',
+    queries: [{ refId: 'A', datasource: { type: 'tempo', uid: 'tempo' }, queryType: 'traceql', query: traceId }],
+    range: { from: 'now-6h', to: 'now' },
+  };
+  return `${grafana}/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify({ a: pane }))}`;
 }
 
 /**
@@ -3319,6 +4039,7 @@ async function route() {
 function problemCard(e, mine) {
   const down = e.unavailable || e instanceof TypeError;
   const status = el('p', { className: 'muted small' });
+  const details = e.request ? problemDetails(e.request) : null;
   const card = el('div', { className: 'problem' }, [
     el('div', { className: 'problem-icon', textContent: '!', 'aria-hidden': 'true' }),
     el('h2', { textContent: down ? 'Catasonarr is not answering' : 'This page did not load' }),
@@ -3328,7 +4049,11 @@ function problemCard(e, mine) {
         : e.message,
     }),
     status,
-    button('Try again', 'Load this page again now', () => route(), 'primary'),
+    el('div', { className: 'problem-actions' }, [
+      button('Try again', 'Load this page again now', () => route(), 'primary'),
+      details ? details.actions : null,
+    ]),
+    details ? details.list : null,
   ]);
   if (down) {
     let left = 5;

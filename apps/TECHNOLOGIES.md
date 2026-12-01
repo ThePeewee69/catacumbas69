@@ -70,6 +70,7 @@ brackets is the one seen running on the date given.
 | Grafana Tempo | `*` | `microshift/argocd/tempo.yaml` (grafana-community) | The apps' traces, 14 days (decision 104) |
 | Grafana Alloy | `*` (v1.22 on 2026-11-17) | `microshift/argocd/alloy.yaml` | Ships pod logs and the journal to Loki, traces to Tempo |
 | OpenTelemetry Java agent | `2` = newest 2.x (2.34.0 on 2026-11-20) | image tag in each app's Deployment (`autoinstrumentation-java:2`) | Traces of HTTP, MongoDB and Pulsar (OBS-11, decision 105) |
+| OpenTelemetry API | managed by Spring Boot | `apps/catasonarr/pom.xml` | Catasonarr's `X-Trace-Id` on every answer, filled by the agent, for the page's error card (decision 129) |
 
 ## Media apps (meloes)
 

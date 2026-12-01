@@ -13,7 +13,8 @@ folders), 115 (import library), 117 to 119 (paths in any case, live pages, conne
 backup's zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import), 123 (the API key in Settings), 124
 (Prowlarr's app test), 125 (the look, as Seerr's: dark, side bar, posters, fanart, Inter and the round symbol), 126
 (signing in to Plex from Settings → Plex), 127 (a card when Catasonarr is not answering, the version, the filter
-that stays) and 128 (a fast Series page: pictures kept, statistics in one pass, the list kept).
+that stays), 128 (a fast Series page: pictures kept, statistics in one pass, the list kept), 129 (loading and
+error cards, with the trace id and Grafana) and 130 (the calendar and its iCal feed).
 
 ## Status
 
@@ -64,7 +65,10 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v1/apikey` | Catasonarr's own, for Settings → General's *Show* and *Copy* (decision 123): the API key, through the Dex session only (the key itself never reaches `/api/v1`); never cached, each read an event |
 | `GET/PUT /api/v3/catasonarr/settings`, `POST /api/v3/catasonarr/plex/test` | Catasonarr's own: every setting (Plex included, its token never) and the Plex test |
 | `GET /MediaCover/{id}/poster.jpg`, `fanart.jpg` | A series' poster and fanart kept by Catasonarr (decision 128), for the page (Dex session); kept a year by the browser |
-| `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127); not Sonarr's |
+| `GET /api/v3/calendar?start=&end=&unmonitored=&includeSeries=` | The episodes airing between two moments, as Sonarr's calendar (decision 130): only monitored ones unless `unmonitored=true` |
+| `GET /feed/v3/calendar/Catasonarr.ics?token=` | The calendar as an iCal feed (decision 130), from 7 days ago to 28 ahead; no login, its own token |
+| `GET /api/v1/calendar/feed`, `POST /api/v1/calendar/feed/renew` | Catasonarr's own, for the page's *iCal feed* (decision 130): the feed's address with its token, and a new token (the old address stops working); Dex session only |
+| `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127), and Grafana's address, for the error card (decision 129); not Sonarr's version |
 | `POST /api/v1/plex/auth`, `GET /api/v1/plex/auth/{id}` | Catasonarr's own, for Settings → Plex's *Authenticate with Plex.tv* (decision 126): a PIN from plex.tv and its sign-in page, then whether the sign-in ended; through the Dex session only; the token is kept in MongoDB and never in an answer |
 | `POST /api/v3/catasonarr/import/sonarr` | Catasonarr's own: the import from a Sonarr backup (below) |
 | `GET /api/v1/connections`, `GET /api/v1/connections/pulsar/health`, `GET /api/v1/connections/mongodb/health` | Catasonarr's own, for Settings → Connections (decision 119): Pulsar's addresses and MongoDB's connection without its password, and a health check of each; Dex session only |
@@ -78,7 +82,13 @@ the summary in pt-PT. Every series is refreshed every 12 hours (only those TVmaz
 only the pictures that changed; *Force refresh all* deletes them all and downloads them again. The list of series is
 kept in memory, and the page shows the last list the browser kept while Catasonarr answers.
 
-**Live pages** (decision 118): Series, a series' detail, Import library and Settings update themselves when
+**Calendar** (decision 130): Month, Week and Agenda, each episode coloured by its state (downloaded green, missing
+red, on air amber, upcoming purple, unmonitored grey) over its series' posters; with the pointer on a day, its posters
+light up and a card beside it fans them out with the day's episodes. *iCal feed* gives the address to subscribe to
+in a calendar app (Apple Calendar, Thunderbird, Outlook), with its own token: *Renew* turns the old address off.
+The feed answers only on the home network.
+
+**Live pages** (decision 118): Series, the calendar, a series' detail, Import library and Settings update themselves when
 something changes, here, through a client (Seerr) or by Catasonarr itself, and a notice says what changed (those of
 the same 2 s together). Catasonarr's events reach the pages through the system bridge `pages-catasonarr`, the topic
 `catacumbas69/catasonarr/pages` (message TTL 1 h), the subscription `catasonarr-pages-<pod>` of each replica (in
