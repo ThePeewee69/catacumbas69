@@ -811,6 +811,8 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, the history sorts at once** (decision 144): up to 2000 records it is read once and sorted in the
+  browser; the quality column sorts again.
 - **2026-12-01, each episode's Info** (decision 143): its file's full path, size, quality, video, audio, subtitles
   and its history, in a dialog.
 - **2026-12-01, a faster activity, and the indexers' tabs** (decision 142): custom formats kept, lighter history
@@ -2182,3 +2184,15 @@ Catasonarr (2026-11-21):
      frame rate, bitrate, scan, run time) and **Audio and subtitles** (codec and channels, bitrate, languages,
      streams, subtitles), as ffprobe read them; and **History**, the episode's last 10 events
      (`/api/v3/history?episodeId=`), read when the dialog opens.
+
+144. **The history sorts at once.** (a) **Quality did not sort**: Spring Data keeps a nested record's `id` as `_id`,
+     so a history record's quality is `quality.quality._id` in MongoDB; Catasonarr read `quality.quality.id`, found
+     nothing, and every record had the same quality (left newest first). It now reads `_id` (and `id`, should it
+     be there). (b) **Each sort asked Catasonarr again**, which showed as a hitch. While the history (or the event
+     chosen) has **up to 2000 records**, the page reads it once (`pageSize=2000`, newest first) and sorts and pages
+     it in the browser, as the queue: by the same keys as Catasonarr (series by sort title; episode by series, season
+     and number; quality by Sonarr's weight then revision), ties newest first; in the mock a sort takes 20–30 ms. It
+     is read again when the page is opened, the event filter changes, or a grab, an import, a failure or a blocklist
+     change is told. (c) Beyond 2000, Catasonarr sorts over every page as before (decision 139), and the arrow moves
+     at once while the rows shown fade (`reordering`) until the new order comes. (d) *Previous* and *Next* no longer
+     go through the address bar: they draw the page again and go back to the top.

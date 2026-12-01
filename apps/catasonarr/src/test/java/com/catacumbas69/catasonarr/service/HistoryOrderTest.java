@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.catacumbas69.catasonarr.model.Episode;
 import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import org.bson.Document;
 import org.junit.jupiter.api.Test;
 
 /** Decision 139: the history sorts by any column, over the whole history. */
@@ -49,6 +51,17 @@ class HistoryOrderTest {
                 keys(2, 1, 12, "2026-12-01T09:00:00Z", 1), keys(3, 1, 12, "2026-12-01T11:00:00Z", 19));
 
         assertThat(sorted(keys, "quality", false)).containsExactly(3, 1, 2);
+    }
+
+    @Test
+    void keys_readTheQualityWhereMongoDbKeepsIt_asUnderscoreId() {
+        Document stored = new Document("_id", 5).append("seriesId", 7).append("episodeId", 9)
+                .append("date", Date.from(Instant.parse("2026-12-01T21:07:07Z")))
+                .append("quality", new Document("quality", new Document("_id", 9).append("name", "HDTV-1080p"))
+                        .append("revision", new Document("version", 2).append("real", 0)));
+
+        assertThat(HistoryService.keys(stored)).isEqualTo(new HistoryOrder.Keys(5, 7, 9,
+                Instant.parse("2026-12-01T21:07:07Z"), 9, 2, 0));
     }
 
     private static List<Integer> sorted(List<HistoryOrder.Keys> keys, String key, boolean ascending) {

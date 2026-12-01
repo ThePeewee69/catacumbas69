@@ -1123,6 +1123,15 @@ table.activity.sticky-head {
   overflow: visible;
 }
 
+/* The history's rows fade while Catasonarr sorts them (orch.md decision 144) */
+table.activity tbody {
+  transition: opacity 0.15s ease;
+}
+
+table.activity tbody.reordering {
+  opacity: 0.45;
+}
+
 table.activity.sticky-head th {
   position: sticky;
   top: calc(var(--topbar-height) + var(--activity-head-h, 0px));

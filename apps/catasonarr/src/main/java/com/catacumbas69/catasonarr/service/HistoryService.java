@@ -149,7 +149,7 @@ public class HistoryService {
         }
         // The series, the episode and the quality are sorted here: only what they are sorted by is read
         Query keysQuery = filter(eventType, episodeId, downloadId, seriesIds);
-        keysQuery.fields().include("seriesId", "episodeId", "date", "quality.quality.id", "quality.revision");
+        keysQuery.fields().include("seriesId", "episodeId", "date", "quality");
         List<HistoryOrder.Keys> keys = mongo.find(keysQuery, Document.class, COLLECTION).stream()
                 .map(HistoryService::keys).toList();
         // Only each series' titles are read (orch.md decision 142)
@@ -171,13 +171,15 @@ public class HistoryService {
         return ids.stream().map(found::get).filter(Objects::nonNull).toList();
     }
 
-    private static HistoryOrder.Keys keys(Document d) {
+    static HistoryOrder.Keys keys(Document d) {
         Document quality = d.get("quality", Document.class);
         Document q = quality == null ? null : quality.get("quality", Document.class);
         Document revision = quality == null ? null : quality.get("revision", Document.class);
         Date date = d.getDate("date");
+        // Spring Data keeps a nested record's id as _id, so the quality's id is there (orch.md decision 144)
+        int qualityId = q == null ? 0 : number(q.containsKey("_id") ? q.get("_id") : q.get("id"));
         return new HistoryOrder.Keys(number(d.get("_id")), number(d.get("seriesId")), number(d.get("episodeId")),
-                date == null ? null : date.toInstant(), q == null ? 0 : number(q.get("id")),
+                date == null ? null : date.toInstant(), qualityId,
                 revision == null ? 0 : number(revision.get("version")), revision == null ? 0
                 : number(revision.get("real")));
     }

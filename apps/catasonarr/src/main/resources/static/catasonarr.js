@@ -2292,6 +2292,26 @@ const HISTORY_COLUMNS = [
   [null, ''],
 ];
 
+/** The most history records read at once and sorted in the browser (orch.md decision 144). */
+const HISTORY_IN_BROWSER = 2000;
+
+/** The history read whole, with the event filter it was read for; null when it is to be read again. */
+let historyAll = null;
+
+/** What each of the history's columns sorts by in the browser: as Catasonarr does over every page. */
+const HISTORY_SORT = {
+  date: (h) => Date.parse(h.date) || 0,
+  eventType: (h) => h.eventType || '',
+  series: (h) => (h.series ? h.series.sortTitle || h.series.title : ''),
+  episode: (h) => [
+    h.series ? h.series.sortTitle || h.series.title : '',
+    h.episode ? h.episode.seasonNumber : -1,
+    h.episode ? h.episode.episodeNumber : -1,
+  ],
+  sourceTitle: (h) => h.sourceTitle || '',
+  quality: (h) => qualityOrder(h.quality),
+};
+
 /** The blocklist's columns: key, heading, highest first. */
 const BLOCKLIST_COLUMNS = [
   ['date', 'Date', true],
@@ -2328,6 +2348,7 @@ async function activityPage(tab) {
     tab,
   );
   if (tab === 'history') {
+    historyAll = null; // read again each time the page is opened
     await historyView(tabs);
   } else if (tab === 'blocklist') {
     await blocklistView(tabs);
@@ -2497,20 +2518,42 @@ function historyDetail(h) {
  */
 async function historyView(tabs) {
   const pageSize = 50;
-  // Sorted by Catasonarr over the whole history, not only this page (orch.md decision 139)
   const order = activityOrder('history', { sort: 'date', desc: true });
-  const sortQuery = `&sortKey=${order.sort || 'date'}&sortDirection=${order.desc ? 'descending' : 'ascending'}`;
+  const eventQuery = historyEvent ? `&eventType=${historyEvent}` : '';
   // lightSeries: only each series' id and titles, Catasonarr's own (orch.md decision 142)
-  const query = `page=${historyPageNumber}&pageSize=${pageSize}&includeSeries=true&lightSeries=true&includeEpisode=true${sortQuery}`;
-  const data = await api('GET', `/api/v3/history?${query}${historyEvent ? `&eventType=${historyEvent}` : ''}`);
-  const pages = Math.max(1, Math.ceil(data.totalRecords / pageSize));
+  const base = '/api/v3/history?includeSeries=true&lightSeries=true&includeEpisode=true';
+  // Up to HISTORY_IN_BROWSER records the history is read once and sorted and paged here, at once; beyond that
+  // Catasonarr sorts it over every page (orch.md decisions 139 and 144)
+  if (!historyAll || historyAll.event !== historyEvent) {
+    const first = await api(
+      'GET',
+      `${base}&page=1&pageSize=${HISTORY_IN_BROWSER}&sortKey=date&sortDirection=descending${eventQuery}`,
+    );
+    historyAll = {
+      event: historyEvent,
+      records: first.totalRecords <= HISTORY_IN_BROWSER ? first.records : null,
+    };
+  }
+  let records;
+  let total;
+  if (historyAll.records) {
+    const all = sortedRecords(historyAll.records, HISTORY_SORT, order);
+    total = all.length;
+    records = all.slice((historyPageNumber - 1) * pageSize, historyPageNumber * pageSize);
+  } else {
+    const sortQuery = `&sortKey=${order.sort || 'date'}&sortDirection=${order.desc ? 'descending' : 'ascending'}`;
+    const data = await api('GET', `${base}&page=${historyPageNumber}&pageSize=${pageSize}${sortQuery}${eventQuery}`);
+    records = data.records;
+    total = data.totalRecords;
+  }
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const filter = select(HISTORY_EVENTS, historyEvent, { tip: 'Show only one kind of event' });
   filter.addEventListener('change', () => {
     historyEvent = filter.value;
     historyPageNumber = 1;
-    route();
+    historyView(tabs);
   });
-  const rows = data.records.map((h) =>
+  const rows = records.map((h) =>
     el('tr', {}, [
       el('td', { textContent: dateTime(h.date) }),
       el('td', { textContent: h.eventType }),
@@ -2546,36 +2589,45 @@ async function historyView(tabs) {
       ]),
     ]),
   );
-  const go = (n) => {
+  const go = async (n) => {
     historyPageNumber = n;
-    route();
+    await historyView(tabs);
+    window.scrollTo(0, 0);
   };
+  const thead = el('thead');
+  const tbody = el('tbody', {}, rows);
   const sorted = async () => {
     historyPageNumber = 1;
+    if (!historyAll.records) {
+      // Catasonarr sorts it: the arrow moves at once, and the rows shown fade until the new order comes
+      thead.replaceChildren(sortingHeadings(HISTORY_COLUMNS, order, 'history', sorted));
+      tbody.classList.add('reordering');
+    }
     const y = window.scrollY;
     await historyView(tabs);
     window.scrollTo(0, y);
   };
+  thead.append(sortingHeadings(HISTORY_COLUMNS, order, 'history', sorted));
   const toolbar = el('div', { className: 'toolbar' }, [
     filter,
     button('‹ Previous', 'The previous page', () => go(historyPageNumber - 1)),
-    el('span', { className: 'muted', textContent: `Page ${historyPageNumber} of ${pages} (${data.totalRecords})` }),
+    el('span', { className: 'muted', textContent: `Page ${historyPageNumber} of ${pages} (${total})` }),
     button('Next ›', 'The next page', () => go(historyPageNumber + 1)),
   ]);
   page.replaceChildren(
     activityHead(tabs, toolbar),
     rows.length
-      ? el('table', { className: 'activity sticky-head' }, [
-          el('thead', {}, [sortingHeadings(HISTORY_COLUMNS, order, 'history', sorted)]),
-          el('tbody', {}, rows),
-        ])
+      ? el('table', { className: 'activity sticky-head' }, [thead, tbody])
       : el('p', { className: 'empty', textContent: 'No history yet.' }),
   );
   page.querySelectorAll('.toolbar button')[0].disabled = historyPageNumber <= 1;
   page.querySelectorAll('.toolbar button')[1].disabled = historyPageNumber >= pages;
   onChange = (change) => {
-    if (historyPageNumber === 1 && ['download', 'release', 'episodefile', 'blocklist'].includes(change.entity)) {
-      redraw(() => historyView(tabs));
+    if (['download', 'release', 'episodefile', 'blocklist'].includes(change.entity)) {
+      historyAll = null; // read again, with what changed
+      if (historyPageNumber === 1) {
+        redraw(() => historyView(tabs));
+      }
     }
   };
 }

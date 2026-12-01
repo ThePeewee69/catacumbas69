@@ -20,8 +20,8 @@ runs, the calendar's day card), 134 (each indexer's health: its tests kept) and 
 their test are asked), 137 (downloads where they are; the release table sorts and filters) and 138 (one tracking
 id for each flow, from the search to the end of each episode's download), 139 (the activity's lists sort, with their
 tabs, buttons and headings in place), 140 (the indexers in OK, Quarantine and Untested), 141 (*Search missing*
-for a series or a season), 142 (a faster activity; Jackett and RSS in their own tabs) and 143 (each episode's
-*Info*).
+for a series or a season), 142 (a faster activity; Jackett and RSS in their own tabs), 143 (each episode's
+*Info*) and 144 (the history sorted in the browser; its quality column fixed).
 
 ## Status
 
@@ -150,7 +150,8 @@ waiting* decides on what came (decision 133).
 **Activity** (decision 122): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
 release now), the history (a page at a time, by event; mark a grab as failed) and the blocklist. Every column sorts
 (a click, again to reverse; the order is kept in the browser): the queue and the blocklist in the browser, the
-history by Catasonarr over every page; the tabs, the buttons and the headings stay in place while a list scrolls
+history too while it has up to 2000 records (read once, sorted and paged in the browser, decision 144), else by
+Catasonarr over every page; the tabs, the buttons and the headings stay in place while a list scrolls
 (decision 139). A series' page
 shows each episode's file (quality, size, below the cutoff) with *Search* and *Interactive…* per episode and per
 season, *Search monitored* and *Rescan*, and *Search missing* for the series and for each monitored season: only the
