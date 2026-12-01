@@ -80,14 +80,41 @@ public class ReleaseController {
     public List<Map<String, Object>> search(@RequestParam(required = false) Integer episodeId,
                                             @RequestParam(required = false) Integer seriesId,
                                             @RequestParam(required = false) Integer seasonNumber) {
-        List<DownloadDecision> found;
+        return resources(run(episodeId, seriesId, seasonNumber).decisions());
+    }
+
+    /**
+     * The interactive search for the page (orch.md decision 131, Catasonarr's own): the releases as Sonarr's, and how
+     * each indexer answered (found some, failed and why, did not answer in time, or not asked as it failed lately).
+     *
+     * @param episodeId the episode
+     * @param seriesId the series, with {@code seasonNumber}
+     * @param seasonNumber the season
+     * @return {@code releases} and {@code indexers}
+     */
+    @Operation(summary = "Interactive search with each indexer's answer (Catasonarr's own)")
+    @GetMapping("/api/v1/release")
+    public Map<String, Object> searchWithIndexers(@RequestParam(required = false) Integer episodeId,
+                                                  @RequestParam(required = false) Integer seriesId,
+                                                  @RequestParam(required = false) Integer seasonNumber) {
+        ReleaseSearchService.Search found = run(episodeId, seriesId, seasonNumber);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("releases", resources(found.decisions()));
+        out.put("indexers", found.indexers());
+        return out;
+    }
+
+    private ReleaseSearchService.Search run(Integer episodeId, Integer seriesId, Integer seasonNumber) {
         if (episodeId != null) {
-            found = search.episodeSearch(episodeId, true, true);
-        } else if (seriesId != null && seasonNumber != null) {
-            found = search.seasonSearch(seriesId, seasonNumber, false, true, true);
-        } else {
-            throw new BadRequestException("episodeId", "episodeId or seriesId and seasonNumber must be provided");
+            return search.episode(episodeId, true, true);
         }
+        if (seriesId != null && seasonNumber != null) {
+            return search.season(seriesId, seasonNumber, false, true, true);
+        }
+        throw new BadRequestException("episodeId", "episodeId or seriesId and seasonNumber must be provided");
+    }
+
+    private List<Map<String, Object>> resources(List<DownloadDecision> found) {
         Instant now = clock.instant();
         cache.values().removeIf(c -> c.at().plus(KEEP).isBefore(now));
         List<Map<String, Object>> out = new ArrayList<>();

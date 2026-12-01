@@ -26,7 +26,8 @@ import org.springframework.stereotype.Component;
 public class QBittorrentClient implements TorrentClient {
 
     private final ObjectMapper json = new ObjectMapper();
-    private final Map<Integer, String> cookies = new ConcurrentHashMap<>();
+    /** The session cookie (name=value) of each address and user: an unsaved client being tested has no id yet. */
+    private final Map<String, String> cookies = new ConcurrentHashMap<>();
     private final RemotePathMappingService paths;
 
     /**
@@ -177,11 +178,12 @@ public class QBittorrentClient implements TorrentClient {
                                       String contentType) {
         HttpResponse<String> response = once(client, method, path, body, contentType);
         if (response.statusCode() == 403 && ClientHttp.text(client, "apiKey").isBlank()) {
-            cookies.remove(client.id());
+            cookies.remove(sessionKey(client));
             response = once(client, method, path, body, contentType);
         }
         if (response.statusCode() == 403 || response.statusCode() == 401) {
-            throw new ClientException("qBittorrent refused the user and password (or API key)");
+            throw new ClientException("qBittorrent refused the session (HTTP " + response.statusCode()
+                    + shortly(response.body()) + ")");
         }
         if (response.statusCode() >= 400) {
             throw new ClientException("qBittorrent answered HTTP " + response.statusCode() + " to " + path);
@@ -197,7 +199,7 @@ public class QBittorrentClient implements TorrentClient {
         if (!apiKey.isBlank()) {
             b.header("Authorization", "Bearer " + apiKey);
         } else {
-            b.header("Cookie", "SID=" + cookies.computeIfAbsent(client.id(), id -> login(client, base)));
+            b.header("Cookie", cookies.computeIfAbsent(sessionKey(client), key -> login(client, base)));
         }
         if ("POST".equals(method)) {
             b.header("Content-Type", contentType);
@@ -209,22 +211,55 @@ public class QBittorrentClient implements TorrentClient {
         return ClientHttp.send(b.build());
     }
 
+    private static String sessionKey(DownloadClient client) {
+        return ClientHttp.base(client, "") + "|" + ClientHttp.text(client, "username");
+    }
+
+    /**
+     * Logs in and gives the session cookie as {@code name=value} ({@code SID}, or the name newer versions give it).
+     * Each refusal says why: the address banned after failed logins (403), the request refused before the login
+     * (401: host header validation or CSRF protection), or the wrong user or password ({@code Fails.}).
+     */
     private String login(DownloadClient client, String base) {
         HttpRequest request = ClientHttp.request(base + "/api/v2/auth/login").header("Referer", base)
+                .header("Origin", base)
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(ClientHttp.form(Map.of("username",
                         ClientHttp.text(client, "username"), "password", ClientHttp.text(client, "password")))))
                 .build();
         HttpResponse<String> response = ClientHttp.send(request);
-        if (response.statusCode() == 403 || !response.body().strip().startsWith("Ok")) {
-            throw new ClientException("qBittorrent refused the user and password");
+        String answer = shortly(response.body());
+        if (response.statusCode() == 403) {
+            throw new ClientException("qBittorrent refused to log in from Catasonarr's address (HTTP 403" + answer
+                    + "): after too many failed logins it bans the address for a while");
+        }
+        if (response.statusCode() == 401) {
+            throw new ClientException("qBittorrent refused the request before the login (HTTP 401" + answer
+                    + "): check Web UI → Security, host header validation and CSRF protection");
+        }
+        if (response.statusCode() >= 400) {
+            throw new ClientException("qBittorrent answered HTTP " + response.statusCode() + answer
+                    + " to the login");
+        }
+        if (!response.body().strip().startsWith("Ok")) {
+            throw new ClientException("qBittorrent refused the user and password" + answer);
         }
         for (String cookie : response.headers().allValues("Set-Cookie")) {
-            if (cookie.startsWith("SID=")) {
-                return cookie.substring(4, cookie.contains(";") ? cookie.indexOf(';') : cookie.length());
+            String pair = cookie.contains(";") ? cookie.substring(0, cookie.indexOf(';')) : cookie;
+            if (pair.contains("SID=")) {
+                return pair.strip();
             }
         }
-        return "";
+        throw new ClientException("qBittorrent accepted the login but gave no session cookie");
+    }
+
+    /** A short piece of an answer, for an error: {@code : <text>}, or nothing. */
+    static String shortly(String body) {
+        String text = body == null ? "" : body.strip().replaceAll("\\s+", " ");
+        if (text.isEmpty()) {
+            return "";
+        }
+        return ": " + (text.length() > 160 ? text.substring(0, 160) + "…" : text);
     }
 
     private JsonNode read(String body) {

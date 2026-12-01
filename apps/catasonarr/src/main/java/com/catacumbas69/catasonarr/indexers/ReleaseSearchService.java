@@ -6,28 +6,40 @@ import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.decision.SearchCriteria;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.Indexer;
+import com.catacumbas69.catasonarr.model.IndexerStatus;
 import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.service.NotFoundException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
  * Searches the indexers, as Sonarr's {@code ReleaseSearchService} and {@code NewznabRequestGenerator} (GPL-3.0,
  * orch.md decision 122): a single episode ({@code season} and {@code ep}), a season, a daily episode (the date as
  * season and month/day), an anime episode (its absolute number) or a special (its title); by TheTVDB's, IMDb's and
- * TVmaze's ids when the feed supports them, else by title. Every indexer at once, each on a virtual thread.
+ * TVmaze's ids when the feed supports them, else by title. Every indexer at once, each on a virtual thread; those
+ * that failed lately are not asked, and the interactive search waits for the others at most 45 s (decision 131).
  */
 @Service
 public class ReleaseSearchService implements AutoCloseable {
@@ -39,8 +51,36 @@ public class ReleaseSearchService implements AutoCloseable {
     private final TorznabClient torznab;
     private final DownloadDecisionMaker decisions;
     private final Library library;
+    private final IndexerStatusService status;
+    private final Duration interactiveLimit;
     private final ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
-    private final Map<Integer, String> lastErrors = new ConcurrentHashMap<>();
+
+    /**
+     * How an indexer answered a search (orch.md decision 131).
+     *
+     * @param indexerId the indexer
+     * @param name its name
+     * @param state {@code ok}, {@code failed}, {@code timedOut} (the interactive search did not wait longer) or
+     *              {@code disabled} (not asked: it failed lately)
+     * @param releases releases it gave
+     * @param message why it failed or was not asked
+     * @param disabledTill when it is asked again, when it is kept out
+     */
+    public record IndexerOutcome(int indexerId, String name, String state, int releases, String message,
+                                 Instant disabledTill) {
+    }
+
+    /**
+     * A search's decisions, and how each indexer answered.
+     *
+     * @param decisions the decisions
+     * @param indexers each indexer's answer
+     */
+    public record Search(List<DownloadDecision> decisions, List<IndexerOutcome> indexers) {
+    }
+
+    private record Fetched(List<ReleaseInfo> releases, IndexerOutcome outcome) {
+    }
 
     /**
      * Creates the service.
@@ -49,13 +89,18 @@ public class ReleaseSearchService implements AutoCloseable {
      * @param torznab the feeds
      * @param decisions the decision maker
      * @param library the series and episodes
+     * @param status the indexers that failed lately
+     * @param interactiveLimit how long the interactive search waits for the indexers, in all
      */
     public ReleaseSearchService(IndexerService indexers, TorznabClient torznab, DownloadDecisionMaker decisions,
-                                Library library) {
+                                Library library, IndexerStatusService status,
+                                @Value("${catasonarr.search.interactive-limit:45s}") Duration interactiveLimit) {
         this.indexers = indexers;
         this.torznab = torznab;
         this.decisions = decisions;
         this.library = library;
+        this.status = status;
+        this.interactiveLimit = interactiveLimit;
     }
 
     /**
@@ -67,6 +112,18 @@ public class ReleaseSearchService implements AutoCloseable {
      * @return the decisions
      */
     public List<DownloadDecision> episodeSearch(int episodeId, boolean userInvoked, boolean interactive) {
+        return episode(episodeId, userInvoked, interactive).decisions();
+    }
+
+    /**
+     * Searches for one episode, saying how each indexer answered.
+     *
+     * @param episodeId the episode
+     * @param userInvoked asked by someone
+     * @param interactive the interactive search
+     * @return the decisions and the indexers' answers
+     */
+    public Search episode(int episodeId, boolean userInvoked, boolean interactive) {
         Episode episode = library.episodes(List.of(episodeId)).stream().findFirst()
                 .orElseThrow(() -> new NotFoundException("Episode " + episodeId));
         Series series = library.series(episode.seriesId()).orElseThrow(() -> new NotFoundException("Series "
@@ -77,7 +134,7 @@ public class ReleaseSearchService implements AutoCloseable {
         SearchCriteria c = new SearchCriteria(series, List.of(episode), kind, episode.seasonNumber(),
                 episode.episodeNumber(), episode.airDate(), episode.absoluteEpisodeNumber(), userInvoked, interactive,
                 !userInvoked);
-        return search(c);
+        return run(c);
     }
 
     /**
@@ -92,21 +149,39 @@ public class ReleaseSearchService implements AutoCloseable {
      */
     public List<DownloadDecision> seasonSearch(int seriesId, int seasonNumber, boolean monitoredOnly,
                                                boolean userInvoked, boolean interactive) {
+        return season(seriesId, seasonNumber, monitoredOnly, userInvoked, interactive).decisions();
+    }
+
+    /**
+     * Searches for a season, saying how each indexer answered.
+     *
+     * @param seriesId the series
+     * @param seasonNumber the season
+     * @param monitoredOnly only its monitored episodes are wanted
+     * @param userInvoked asked by someone
+     * @param interactive the interactive search
+     * @return the decisions and the indexers' answers (of the last episode, for a daily series)
+     */
+    public Search season(int seriesId, int seasonNumber, boolean monitoredOnly, boolean userInvoked,
+                         boolean interactive) {
         Series series = library.series(seriesId).orElseThrow(() -> new NotFoundException("Series " + seriesId));
         List<Episode> episodes = library.season(seriesId, seasonNumber).stream()
                 .filter(e -> !monitoredOnly || e.monitored()).toList();
         if (episodes.isEmpty()) {
-            return List.of();
+            return new Search(List.of(), List.of());
         }
         if ("daily".equals(series.seriesType())) {
             List<DownloadDecision> all = new ArrayList<>();
+            List<IndexerOutcome> answers = List.of();
             for (Episode e : episodes) {
-                all.addAll(episodeSearch(e.id(), userInvoked, interactive));
+                Search one = episode(e.id(), userInvoked, interactive);
+                all.addAll(one.decisions());
+                answers = one.indexers();
             }
-            return all;
+            return new Search(all, answers);
         }
         String kind = "anime".equals(series.seriesType()) ? "animeSeason" : "season";
-        return search(new SearchCriteria(series, episodes, kind, seasonNumber, 0, null, null, userInvoked,
+        return run(new SearchCriteria(series, episodes, kind, seasonNumber, 0, null, null, userInvoked,
                 interactive, monitoredOnly));
     }
 
@@ -117,42 +192,69 @@ public class ReleaseSearchService implements AutoCloseable {
      * @return the decisions
      */
     public List<DownloadDecision> search(SearchCriteria c) {
-        List<Indexer> usable = indexers.all().stream()
+        return run(c).decisions();
+    }
+
+    /**
+     * Runs a search on every indexer it may use (orch.md decision 131): those that failed lately are not asked; the
+     * interactive search waits for the others at most {@code catasonarr.search.interactive-limit} in all, and
+     * decides on what came by then.
+     *
+     * @param c what to search
+     * @return the decisions and how each indexer answered
+     */
+    public Search run(SearchCriteria c) {
+        List<Indexer> wanted = indexers.all().stream()
                 .filter(i -> c.interactiveSearch() ? i.enableInteractiveSearch() : i.enableAutomaticSearch())
                 .filter(i -> i.tags() == null || i.tags().isEmpty() || c.series().tags() != null
                         && i.tags().stream().anyMatch(c.series().tags()::contains))
                 .toList();
-        List<Future<List<ReleaseInfo>>> futures = new ArrayList<>();
-        for (Indexer indexer : usable) {
-            futures.add(pool.submit(() -> fetch(indexer, c)));
+        List<IndexerOutcome> answers = new ArrayList<>();
+        Map<Indexer, Future<Fetched>> futures = new LinkedHashMap<>();
+        for (Indexer indexer : wanted) {
+            Optional<IndexerStatus> off = status.disabled(indexer.id());
+            if (off.isPresent()) {
+                answers.add(new IndexerOutcome(indexer.id(), indexer.name(), "disabled", 0, off.get().lastError(),
+                        off.get().disabledTill()));
+            } else {
+                futures.put(indexer, pool.submit(() -> fetch(indexer, c)));
+            }
         }
+        long deadline = System.nanoTime() + interactiveLimit.toNanos();
         List<ReleaseInfo> releases = new ArrayList<>();
-        for (Future<List<ReleaseInfo>> f : futures) {
+        for (Map.Entry<Indexer, Future<Fetched>> f : futures.entrySet()) {
+            Indexer indexer = f.getKey();
             try {
-                releases.addAll(f.get());
+                Fetched got = c.interactiveSearch()
+                        ? f.getValue().get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
+                        : f.getValue().get();
+                releases.addAll(got.releases());
+                if (got.outcome() != null) {
+                    answers.add(got.outcome());
+                }
+            } catch (TimeoutException e) {
+                f.getValue().cancel(true);
+                answers.add(new IndexerOutcome(indexer.id(), indexer.name(), "timedOut", 0, "No answer within "
+                        + interactiveLimit.toSeconds() + " s", null));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
-            } catch (java.util.concurrent.ExecutionException e) {
-                LOG.warn("Search failed: {}", e.getCause().toString());
+            } catch (ExecutionException e) {
+                answers.add(new IndexerOutcome(indexer.id(), indexer.name(), "failed", 0,
+                        String.valueOf(e.getCause()), null));
             }
         }
-        LOG.info("Search for {} {} found {} releases on {} indexers", c.series().title(), describe(c),
-                releases.size(), usable.size());
-        return decisions.search(releases, c);
+        Map<String, Long> count = answers.stream()
+                .collect(Collectors.groupingBy(IndexerOutcome::state, TreeMap::new, Collectors.counting()));
+        LOG.info("Search for {} {} found {} releases on {} indexers {}", c.series().title(), describe(c),
+                releases.size(), wanted.size(), count);
+        answers.sort(Comparator.comparing((IndexerOutcome o) -> !"ok".equals(o.state()))
+                .thenComparing(IndexerOutcome::name, String.CASE_INSENSITIVE_ORDER));
+        return new Search(decisions.search(releases, c), answers);
     }
 
-    /**
-     * The last error of each indexer, for the page.
-     *
-     * @return indexer id to message
-     */
-    public Map<Integer, String> lastErrors() {
-        return Map.copyOf(lastErrors);
-    }
-
-    /** One indexer's releases: by ids when it can, by title when ids find nothing. */
-    private List<ReleaseInfo> fetch(Indexer indexer, SearchCriteria c) {
+    /** One indexer's releases: by ids when it can, by title when ids find nothing; its success or failure kept. */
+    private Fetched fetch(Indexer indexer, SearchCriteria c) {
         try {
             TorznabClient.Capabilities caps = torznab.capabilities(indexer);
             Set<String> p = caps.tvSearchParameters();
@@ -169,12 +271,17 @@ public class ReleaseSearchService implements AutoCloseable {
                 found.addAll(torznab.search(indexer, "&q=" + query(c) + ("special".equals(c.kind()) ? "" : params),
                         anime, MAX_PAGES));
             }
-            lastErrors.remove(indexer.id());
-            return found;
+            status.success(indexer.id());
+            return new Fetched(found, new IndexerOutcome(indexer.id(), indexer.name(), "ok", found.size(), null,
+                    null));
         } catch (RuntimeException e) {
-            lastErrors.put(indexer.id(), e.getMessage());
+            if (Thread.currentThread().isInterrupted()) {
+                return new Fetched(List.of(), null); // the interactive search stopped waiting: not a failure
+            }
+            IndexerStatus s = status.failure(indexer.id(), e.getMessage());
             LOG.warn("Indexer {} failed: {}", indexer.name(), e.getMessage());
-            return List.of();
+            return new Fetched(List.of(), new IndexerOutcome(indexer.id(), indexer.name(), "failed", 0,
+                    e.getMessage(), s.disabledTill()));
         }
     }
 

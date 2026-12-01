@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.controller;
 
 import com.catacumbas69.catasonarr.indexers.IndexerService;
+import com.catacumbas69.catasonarr.indexers.IndexerStatusService;
 import com.catacumbas69.catasonarr.model.Indexer;
 import com.catacumbas69.catasonarr.providers.ProviderResources;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,14 +34,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class IndexerController {
 
     private final IndexerService indexers;
+    private final IndexerStatusService status;
 
     /**
      * Creates the controller.
      *
      * @param indexers the indexers
+     * @param status the indexers that failed lately
      */
-    public IndexerController(IndexerService indexers) {
+    public IndexerController(IndexerService indexers, IndexerStatusService status) {
         this.indexers = indexers;
+        this.status = status;
     }
 
     /**
@@ -139,6 +143,9 @@ public class IndexerController {
     @PostMapping("/test")
     public Map<String, Object> test(@RequestBody Map<String, Object> body) {
         indexers.test(body);
+        if (body.get("id") instanceof Number n && n.intValue() > 0) {
+            status.success(n.intValue()); // a test that passes forgets its failures, as in Sonarr
+        }
         return Map.of();
     }
 
@@ -156,6 +163,7 @@ public class IndexerController {
             r.put("id", each.id());
             try {
                 indexers.test(each);
+                status.success(each.id());
                 r.put("isValid", true);
                 r.put("validationFailures", List.of());
             } catch (RuntimeException e) {

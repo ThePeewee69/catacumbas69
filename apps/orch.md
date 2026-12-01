@@ -799,6 +799,9 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, searches that end, and indexers that failed** (decision 131): the interactive search waits at most
+  45 s and says how each indexer answered; an indexer that failed is left out for a while, as in Sonarr, and at
+  least as long as Prowlarr disabled it; the router waits 5 min; qBittorrent's login errors say why.
 - **2026-12-01, Catasonarr's calendar** (decision 130): Month, Week and Agenda, the episodes coloured by state over
   their series' posters, a hover card where the day's posters fan out, Sonarr's `/api/v3/calendar`, and an iCal feed
   with its own token.
@@ -1967,3 +1970,22 @@ Catasonarr (2026-11-21):
      (`GET /api/v1/calendar/feed`, Dex session) with *Copy*, *Open in calendar app* (`webcal:`) and *Renew*
      (`POST /api/v1/calendar/feed/renew`, an event), which turns the old address off. It answers only on the home
      network, so Google Calendar (which reads it from Google's servers) cannot use it.
+
+131. **Searches that end, and indexers that failed.** (a) **The router waited 30 s** (its default) while the
+     interactive search waited for every indexer (up to 100 s a page): with one slow indexer the page never got
+     its answer. The Route now waits **5 min** (`haproxy.router.openshift.io/timeout`). (b) **The interactive search
+     waits at most 45 s** in all (`catasonarr.search.interactive-limit`), decides on what came by then and, through
+     Catasonarr's own `GET /api/v1/release` (the releases as Sonarr's, and `indexers`), says how each indexer
+     answered: how many releases, failed and why, did not answer in time, or not asked. The page counts the seconds
+     while it waits. An indexer cut off by the limit is not counted as a failure. (c) **An indexer that fails is left
+     out** of the searches and the RSS sync for a while that grows with each failure in a row, as Sonarr's
+     `IndexerStatus` (1 min, 5, 10, 15, 30 min, 1 h, 2, 4, 8, 12 h, then a day); when Prowlarr answers "Indexer is
+     disabled till …" (in its pod's time zone, `catasonarr.indexers.prowlarr-time-zone`), at least that long, at most
+     a day. A success, or a test that passes (*Test*, *Test all*), forgets it. Kept in `catasonarr_indexerstatus` and
+     in Sonarr's `GET /api/v3/indexerstatus`; Settings → Indexers says which are left out, until when and why. (d)
+     **qBittorrent's login** says why it was refused: wrong user or password (`Fails.`), the address banned after
+     failed logins (403), or the request refused before the login (401: host header validation or CSRF protection),
+     with qBittorrent's own words; the session cookie is taken whatever its name (`SID`, or newer versions' name), per
+     address and user (a client being tested has no id yet). (e) A **toast** is a popover, in the top layer, so it
+     shows above a dialog; a provider's dialog also shows its test's answer next to its buttons. (f) On the
+     calendar, only a day with episodes makes the others step back.

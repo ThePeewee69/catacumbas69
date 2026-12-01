@@ -691,6 +691,12 @@ input[type='checkbox'] {
   border-color: transparent;
 }
 
+.indexer-off {
+  max-width: 520px;
+  margin-top: 0.2rem;
+  color: var(--warning);
+}
+
 /* ══ Add series ══ */
 .results {
   display: flex;
@@ -1714,8 +1720,9 @@ section h2 {
 }
 
 @media (hover: hover) {
-  .cal-grid:hover .cal-day:not(:hover),
-  .cal-week:hover .cal-week-day:not(:hover) {
+  /* Only a day with episodes makes the others step back */
+  .cal-grid:has(.cal-day.busy:hover) .cal-day:not(:hover),
+  .cal-week:has(.cal-week-day.busy:hover) .cal-week-day:not(:hover) {
     opacity: 0.55;
   }
 
@@ -1793,13 +1800,79 @@ section h2 {
   }
 }
 
+/* How the indexers answered an interactive search (decision 131) */
+.indexer-answers {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.indexer-answers.with-problems {
+  border-left: 3px solid var(--warning);
+}
+
+.indexer-answers summary {
+  cursor: pointer;
+}
+
+.indexer-answers ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.4rem 1rem;
+  align-items: start;
+  max-height: 260px;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.indexer-answer {
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--border-strong);
+}
+
+.indexer-answer.answer-ok {
+  border-left-color: var(--success);
+}
+
+.indexer-answer.answer-failed {
+  border-left-color: var(--danger);
+}
+
+.indexer-answer.answer-timed-out,
+.indexer-answer.answer-disabled {
+  border-left-color: var(--warning);
+}
+
+/* A provider's test, in its dialog */
+.test-result {
+  margin: 0.75rem 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.test-result:empty {
+  display: none;
+}
+
+.test-result.passed {
+  color: var(--success);
+}
+
+.test-result.failed {
+  color: var(--danger);
+}
+
 /* ══ Messages and footer ══ */
 .toast {
   position: fixed;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  z-index: 30;
+  inset: auto 1.25rem 1.25rem auto;
   max-width: 480px;
+  margin: 0;
+  color: var(--text);
   padding: 0.8rem 1.1rem;
   background: var(--panel);
   border: 1px solid var(--border-strong);

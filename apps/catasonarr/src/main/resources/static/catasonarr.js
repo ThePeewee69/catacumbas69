@@ -133,7 +133,7 @@ function el(tag, props = {}, children = []) {
 }
 
 /**
- * Shows a short message at the bottom right.
+ * Shows a short message at the bottom right, above any dialog.
  *
  * @param {string} text the message
  * @param {boolean} [error] whether it is an error
@@ -142,10 +142,16 @@ function toast(text, error = false) {
   const box = document.getElementById('toast');
   box.textContent = text;
   box.classList.toggle('error', error);
-  box.hidden = false;
+  // A popover, in the top layer: shown again, it comes above a dialog opened since (a test's result, say)
+  if (box.matches(':popover-open')) {
+    box.hidePopover();
+  }
+  box.showPopover();
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => {
-    box.hidden = true;
+    if (box.matches(':popover-open')) {
+      box.hidePopover();
+    }
   }, 6000);
 }
 
@@ -2097,31 +2103,88 @@ async function blocklistView(tabs) {
 
 // ── Interactive search (orch.md decision 122) ───────────────────────────────
 
+/** What each state of an indexer's answer says (orch.md decision 131). */
+const INDEXER_ANSWERS = {
+  ok: 'answered',
+  failed: 'failed',
+  timedOut: 'did not answer in time',
+  disabled: 'not asked: it failed lately',
+};
+
+/**
+ * How the indexers answered a search: a line with the count, and the list (those with a problem first) behind it.
+ *
+ * @param {Array<object>} indexers each indexer's answer: name, state, releases, message, disabledTill
+ * @param {number} releases releases found
+ * @returns {HTMLElement} the summary
+ */
+function indexerAnswers(indexers, releases) {
+  const count = (state) => indexers.filter((i) => i.state === state).length;
+  const problems = [
+    count('failed') && `${count('failed')} failed`,
+    count('timedOut') && `${count('timedOut')} did not answer in time`,
+    count('disabled') && `${count('disabled')} not asked (failed lately)`,
+  ].filter(Boolean);
+  const line = `${releases} release${releases === 1 ? '' : 's'} from ${count('ok')} of ${indexers.length} indexers${
+    problems.length ? ` · ${problems.join(' · ')}` : ''
+  }`;
+  return el('details', { className: `indexer-answers${problems.length ? ' with-problems' : ''}` }, [
+    el('summary', { textContent: line, tip: 'Show how each indexer answered' }),
+    el(
+      'ul',
+      {},
+      indexers.map((i) =>
+        el('li', { className: `indexer-answer answer-${i.state.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}` }, [
+          el('strong', { textContent: i.name }),
+          ` ${INDEXER_ANSWERS[i.state] || i.state}`,
+          i.state === 'ok' ? ` (${i.releases})` : '',
+          i.message ? el('div', { className: 'muted small', textContent: i.message }) : null,
+          i.disabledTill
+            ? el('div', {
+                className: 'muted small',
+                textContent: `Asked again after ${new Date(i.disabledTill).toLocaleString()}`,
+              })
+            : null,
+        ]),
+      ),
+    ),
+  ]);
+}
+
 /**
  * Searches every indexer with interactive search on and shows every release found, best first, with why a release
- * was rejected; any can be grabbed.
+ * was rejected; any can be grabbed. It waits at most 45 s for the indexers, and says how each one answered
+ * (orch.md decision 131).
  *
  * @param {string} query episodeId=… or seriesId=…&seasonNumber=…
  * @param {string} label what is searched, for the title
  */
 async function interactiveSearch(query, label) {
-  const body = el('div', { className: 'search-results' }, [
-    el('p', { className: 'muted', textContent: 'Searching the indexers…' }),
-  ]);
+  const waiting = el('p', { className: 'muted', textContent: 'Searching the indexers…' });
+  const body = el('div', { className: 'search-results' }, [waiting]);
   const dialog = modal(
     `Interactive search: ${label}`,
     [body, el('div', { className: 'browser-actions' }, [button('Close', 'Close the search', () => dialog.close())])],
     'wide',
   );
-  let releases;
+  const started = Date.now();
+  const clock = setInterval(() => {
+    waiting.textContent = `Searching the indexers… ${Math.round((Date.now() - started) / 1000)} s (at most 45 s)`;
+  }, 1000);
+  let found;
   try {
-    releases = await api('GET', `/api/v3/release?${query}`);
+    found = await api('GET', `/api/v1/release?${query}`);
   } catch (e) {
     body.replaceChildren(el('p', { className: 'empty', textContent: `Search failed: ${e.message}` }));
     return;
+  } finally {
+    clearInterval(clock);
   }
+  const releases = found.releases;
+  const answers = indexerAnswers(found.indexers, releases.length);
   if (!releases.length) {
-    body.replaceChildren(el('p', { className: 'empty', textContent: 'No releases found.' }));
+    answers.open = true;
+    body.replaceChildren(el('p', { className: 'empty', textContent: 'No releases found.' }), answers);
     return;
   }
   const grab = async (r, row) => {
@@ -2165,6 +2228,7 @@ async function interactiveSearch(query, label) {
     return row;
   });
   body.replaceChildren(
+    answers,
     el('table', { className: 'activity' }, [
       el('thead', {}, [
         el(
@@ -2371,11 +2435,19 @@ function providerDialog(kind, resource, tags, clients) {
     toast(`${body().name} saved`);
     route();
   };
+  // The test's answer also stays in the dialog, next to its buttons
+  const result = el('p', { className: 'test-result', role: 'status' });
   const test = async () => {
+    result.className = 'test-result';
+    result.textContent = 'Testing…';
     try {
       await api('POST', `/api/v3/${kind}/test`, body());
+      result.className = 'test-result passed';
+      result.textContent = 'The test passed';
       toast('The test passed');
     } catch (e) {
+      result.className = 'test-result failed';
+      result.textContent = `The test failed: ${e.message}`;
       toast(`The test failed: ${e.message}`, true);
     }
   };
@@ -2391,6 +2463,7 @@ function providerDialog(kind, resource, tags, clients) {
         el('span', { textContent: 'Tags' }),
         picker.node,
       ]),
+      result,
       el('div', { className: 'browser-actions' }, [
         button('Cancel', 'Close without saving', () => dialog.close()),
         button('Test', 'Check that it answers, without saving', test),
@@ -2426,15 +2499,29 @@ async function deleteAfterAsking(path, what) {
  * @param {HTMLElement} tabs the tabs
  */
 async function indexersSettings(tabs) {
-  const [indexers, schema, tags, clients] = await Promise.all([
+  const [indexers, schema, tags, clients, statuses] = await Promise.all([
     api('GET', '/api/v3/indexer'),
     api('GET', '/api/v3/indexer/schema'),
     api('GET', '/api/v3/tag'),
     api('GET', '/api/v3/downloadclient'),
+    api('GET', '/api/v3/indexerstatus'),
   ]);
+  // An indexer that failed lately is left out of searches until its time (orch.md decision 131)
+  const now = new Date();
+  const off = new Map(statuses.filter((s) => new Date(s.disabledTill) > now).map((s) => [s.indexerId, s]));
   const rows = indexers.map((i) =>
     el('tr', {}, [
-      el('td', { textContent: i.name }),
+      el('td', {}, [
+        i.name,
+        off.has(i.id)
+          ? el('div', {
+              className: 'indexer-off small',
+              textContent: `Left out until ${new Date(off.get(i.id).disabledTill).toLocaleString()}: ${
+                off.get(i.id).lastError || 'it failed'
+              }`,
+            })
+          : null,
+      ]),
       el(
         'td',
         {},
@@ -2466,6 +2553,7 @@ async function indexersSettings(tabs) {
           : 'Every indexer works',
         bad.length > 0,
       );
+      route(); // those that passed are no longer left out
     } catch (e) {
       toast(e.message, true);
     }
@@ -3681,7 +3769,8 @@ function weekView(span, days, now) {
       const d = addDays(span.start, i);
       const key = dayKey(d);
       const episodes = days.get(key) || [];
-      return el('section', { className: `cal-week-day${key === today ? ' today' : key < today ? ' past' : ''}` }, [
+      const when = key === today ? ' today' : key < today ? ' past' : '';
+      return el('section', { className: `cal-week-day${when}${episodes.length ? ' busy' : ''}` }, [
         el('header', {}, [
           el('span', { className: 'muted small', textContent: d.toLocaleDateString(undefined, { weekday: 'short' }) }),
           el('strong', { textContent: String(d.getDate()) }),

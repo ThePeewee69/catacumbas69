@@ -6,6 +6,9 @@ metadata:
     # The pages' WebSocket (/api/v1/updates, orch.md decision 118) stays open while a page is: up to an hour
     # without traffic through the router (Catasonarr pings every 25 s), instead of the default
     haproxy.router.openshift.io/timeout-tunnel: 1h
+    # An answer may take longer than the router's default 30 s: the interactive search waits up to 45 s for the
+    # indexers, and a season's search or Sonarr's commands can take a few minutes (orch.md decision 131)
+    haproxy.router.openshift.io/timeout: 5m
 spec:
   host: catasonarr.catacumbas69.com
   tls:

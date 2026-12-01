@@ -79,6 +79,7 @@ public class AutomaticSearch {
     private final SettingsService settings;
     private final CatasonarrEvents events;
     private final Clock clock;
+    private final IndexerStatusService status;
     private final AtomicBoolean syncing = new AtomicBoolean();
     private volatile Instant lastSync = Instant.EPOCH;
 
@@ -97,11 +98,14 @@ public class AutomaticSearch {
      * @param settings the settings
      * @param events events
      * @param clock the time
+     * @param status the indexers that failed lately
      */
     public AutomaticSearch(IndexerService indexers, TorznabClient torznab, ReleaseSearchService search,
                            DownloadDecisionMaker decisions, DecisionProcessor processor, PendingReleaseService pending,
                            Library library, EpisodeFileService files, CustomFormatCalculator formats,
-                           SettingsService settings, CatasonarrEvents events, Clock clock) {
+                           SettingsService settings, CatasonarrEvents events, Clock clock,
+                           IndexerStatusService status) {
+        this.status = status;
         this.indexers = indexers;
         this.torznab = torznab;
         this.search = search;
@@ -142,10 +146,14 @@ public class AutomaticSearch {
         try {
             lastSync = clock.instant();
             List<ReleaseInfo> releases = new ArrayList<>();
-            for (Indexer indexer : indexers.all().stream().filter(Indexer::enableRss).toList()) {
+            // An indexer that failed lately is left out until its time (decision 131)
+            for (Indexer indexer : indexers.all().stream().filter(Indexer::enableRss)
+                    .filter(i -> status.disabled(i.id()).isEmpty()).toList()) {
                 try {
                     releases.addAll(torznab.rss(indexer));
+                    status.success(indexer.id());
                 } catch (RuntimeException e) {
+                    status.failure(indexer.id(), e.getMessage());
                     LOG.warn("RSS of {} failed: {}", indexer.name(), e.getMessage());
                 }
             }

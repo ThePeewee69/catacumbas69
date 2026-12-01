@@ -14,7 +14,8 @@ backup's zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import), 1
 (Prowlarr's app test), 125 (the look, as Seerr's: dark, side bar, posters, fanart, Inter and the round symbol), 126
 (signing in to Plex from Settings → Plex), 127 (a card when Catasonarr is not answering, the version, the filter
 that stays), 128 (a fast Series page: pictures kept, statistics in one pass, the list kept), 129 (loading and
-error cards, with the trace id and Grafana) and 130 (the calendar and its iCal feed).
+error cards, with the trace id and Grafana), 130 (the calendar and its iCal feed) and 131 (searches that end, indexers
+that failed left out for a while).
 
 ## Status
 
@@ -55,7 +56,9 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `/api/v3/indexer` (+ `schema`, `test`, `testall`, `?forceSave=true`) | Torznab indexers; Prowlarr adds and updates them. The API key shows as `********`. The schema also lists Newznab and `test` passes a Newznab one untested, for Prowlarr's app test; a Newznab indexer is never kept (decision 124) |
 | `/api/v3/downloadclient` (+ `schema`, `test`, `testall`) | qBittorrent and Transmission, each with the category `catasonarr`; passwords show as `********` |
 | `/api/v3/releaseprofile`, `/api/v3/delayprofile` (+ `PUT reorder/{id}?after=`), `/api/v3/remotepathmapping` | Release and delay profiles, remote path mappings |
-| `GET /api/v3/release?episodeId=` or `?seriesId=&seasonNumber=`, `POST /api/v3/release` | The interactive search: every release with its decision and rejections; grab one (kept 30 min) |
+| `GET /api/v3/release?episodeId=` or `?seriesId=&seasonNumber=`, `POST /api/v3/release` | The interactive search: every release with its decision and rejections; grab one (kept 30 min). It waits at most 45 s for the indexers (decision 131) |
+| `GET /api/v1/release?episodeId=` or `?seriesId=&seasonNumber=` | Catasonarr's own, for the page (decision 131): the same releases, and how each indexer answered (`ok`, `failed`, `timedOut`, `disabled`, with the message and until when) |
+| `GET /api/v3/indexerstatus` | The indexers left out after failing (decision 131): until when, since when, and the last error |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now |
 | `GET /api/v3/history` (paged), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files; mark a grab as failed |
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
@@ -103,6 +106,11 @@ folder that are no series yet, matched in TVmaze by name and year (`The Office (
 (`{tvdb-79168}`); check the matches, change the wrong ones, set monitoring and profile, and import. Nothing is
 searched for when importing. **Refresh** reads the NAS again: what was imported leaves, new folders come in, and
 the rows already there keep their choices.
+
+**Indexers that fail** (decision 131): an indexer that fails is left out of the searches and the RSS sync for a
+while that grows with each failure in a row (1 minute up to a day, as Sonarr), and at least as long as Prowlarr
+disabled it ("Indexer is disabled till …"). Settings → Indexers says which are left out and why; *Test all* brings
+back those that work again. The interactive search waits at most 45 s and says how each indexer answered.
 
 **Activity** (decision 122): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
 release now), the history (a page at a time, by event; mark a grab as failed) and the blocklist. A series' page
