@@ -799,6 +799,8 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, why no download client** (decision 135): a grab with no client says why (none on, the indexer's
+  client off, or tags the series does not have).
 - **2026-12-01, each indexer's health** (decision 134): every test kept (result, time, when the indexer may be
   asked, Prowlarr's date respected), new indexers tested within a minute, shown in the list; Jackett's errors
   shown; the release table's headings stay at the top.
@@ -2042,3 +2044,9 @@ Catasonarr (2026-11-21):
      carries the test's fields. (d) **Jackett's errors**: its controller was outside the package the error handler
      covers, so a refusal (no API key, Jackett unreachable) showed as "500 Internal Server Error"; it is now in
      `controller` and says why. (e) **The release table's headings** stay at the top while its releases scroll.
+
+135. **Why no download client.** A grab picks the client as Sonarr (the indexer's own client if it has one, else
+     the enabled clients whose tags fit the series, else those without tags, by priority). When none fits, the
+     answer said only "No download client is available"; it now says why: no client is on; the indexer's own
+     client is off or gone; or the enabled clients have tags the series does not have (give the series one of
+     them, or take the tags off a client).

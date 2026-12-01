@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -97,6 +98,29 @@ public class DownloadClientService {
                 ? enabled.stream().filter(c -> c.tags() == null || c.tags().isEmpty()).toList() : tagged;
         return candidates.stream().min(Comparator.comparingInt(DownloadClient::priority)
                 .thenComparingInt(DownloadClient::id));
+    }
+
+    /**
+     * Why {@link #pick} found no client, as a person reads it (orch.md decision 135).
+     *
+     * @param seriesTags the series' tags
+     * @param indexerClientId the indexer's client, or 0
+     * @return why
+     */
+    public String whyNone(Set<Integer> seriesTags, int indexerClientId) {
+        List<DownloadClient> enabled = all().stream().filter(DownloadClient::enable).toList();
+        if (enabled.isEmpty()) {
+            return "No download client is enabled: turn one on in Settings → Download clients";
+        }
+        if (indexerClientId > 0) {
+            return "The release's indexer sends to download client " + find(indexerClientId)
+                    .map(DownloadClient::name).orElse(String.valueOf(indexerClientId))
+                    + ", which is off or gone: change the indexer's download client, or turn that client on";
+        }
+        String names = enabled.stream().map(DownloadClient::name).collect(Collectors.joining(", "));
+        return "No download client takes this series: the enabled ones (" + names + ") have tags the series does"
+                + " not have. Give the series one of their tags, or take the tags off a client (as in Sonarr, a"
+                + " client with tags only takes the series with one of them)";
     }
 
     /**

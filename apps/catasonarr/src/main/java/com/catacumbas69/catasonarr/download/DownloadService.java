@@ -91,8 +91,9 @@ public class DownloadService {
         ReleaseInfo release = remote.release;
         Optional<Indexer> indexer = release.indexerId() == 0 ? Optional.empty() : indexers.find(release.indexerId());
         int indexerClient = indexer.map(Indexer::downloadClientId).orElse(0);
-        DownloadClient client = clients.pick(remote.series.tags() == null ? java.util.Set.of() : remote.series.tags(),
-                indexerClient).orElseThrow(() -> new NoClientException("No download client is available"));
+        java.util.Set<Integer> seriesTags = remote.series.tags() == null ? java.util.Set.of() : remote.series.tags();
+        DownloadClient client = clients.pick(seriesTags, indexerClient)
+                .orElseThrow(() -> new NoClientException(clients.whyNone(seriesTags, indexerClient)));
         TorrentClient impl = clients.implementation(client);
 
         Torrent torrent = fetch(release);
