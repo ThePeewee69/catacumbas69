@@ -1983,9 +1983,10 @@ Catasonarr (2026-11-21):
      disabled till …" (in its pod's time zone, `catasonarr.indexers.prowlarr-time-zone`), at least that long, at most
      a day. A success, or a test that passes (*Test*, *Test all*), forgets it. Kept in `catasonarr_indexerstatus` and
      in Sonarr's `GET /api/v3/indexerstatus`; Settings → Indexers says which are left out, until when and why. (d)
-     **qBittorrent's login** says why it was refused: wrong user or password (`Fails.`), the address banned after
-     failed logins (403), or the request refused before the login (401: host header validation or CSRF protection),
-     with qBittorrent's own words; the session cookie is taken whatever its name (`SID`, or newer versions' name), per
-     address and user (a client being tested has no id yet). (e) A **toast** is a popover, in the top layer, so it
+     **qBittorrent's login**: qBittorrent 5 answers `204` without a body (not `Ok.`) and names its cookie
+     `QBT_SID_<port>`, so every login was refused; both are now accepted, and a refusal says why: wrong user or
+     password (`Fails.`), the address banned after failed logins (403), or the request refused before the login
+     (401: host header validation or CSRF protection), with qBittorrent's own words. The session is kept per address
+     and user (a client being tested has no id yet), and logged in again once on a 401 or 403. (e) A **toast** is a popover, in the top layer, so it
      shows above a dialog; a provider's dialog also shows its test's answer next to its buttons. (f) On the
      calendar, only a day with episodes makes the others step back.

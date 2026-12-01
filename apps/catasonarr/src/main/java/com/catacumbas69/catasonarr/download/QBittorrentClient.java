@@ -177,7 +177,9 @@ public class QBittorrentClient implements TorrentClient {
     private HttpResponse<String> call(DownloadClient client, String method, String path, Object body,
                                       String contentType) {
         HttpResponse<String> response = once(client, method, path, body, contentType);
-        if (response.statusCode() == 403 && ClientHttp.text(client, "apiKey").isBlank()) {
+        // An expired session: log in again once (qBittorrent 4 answers 403, newer versions may answer 401)
+        if ((response.statusCode() == 403 || response.statusCode() == 401)
+                && ClientHttp.text(client, "apiKey").isBlank()) {
             cookies.remove(sessionKey(client));
             response = once(client, method, path, body, contentType);
         }
@@ -216,9 +218,10 @@ public class QBittorrentClient implements TorrentClient {
     }
 
     /**
-     * Logs in and gives the session cookie as {@code name=value} ({@code SID}, or the name newer versions give it).
-     * Each refusal says why: the address banned after failed logins (403), the request refused before the login
-     * (401: host header validation or CSRF protection), or the wrong user or password ({@code Fails.}).
+     * Logs in and gives the session cookie as {@code name=value} ({@code SID}, or {@code QBT_SID_<port>} from
+     * qBittorrent 5). Accepted: {@code 200 Ok.} (qBittorrent 4) or {@code 204} without a body (qBittorrent 5). Each
+     * refusal says why: the wrong user or password ({@code Fails.}), the address banned after failed logins (403),
+     * or the request refused before the login (401: host header validation or CSRF protection).
      */
     private String login(DownloadClient client, String base) {
         HttpRequest request = ClientHttp.request(base + "/api/v2/auth/login").header("Referer", base)
@@ -229,6 +232,10 @@ public class QBittorrentClient implements TorrentClient {
                 .build();
         HttpResponse<String> response = ClientHttp.send(request);
         String answer = shortly(response.body());
+        String body = response.body() == null ? "" : response.body().strip();
+        if (body.startsWith("Fails")) {
+            throw new ClientException("qBittorrent refused the user and password");
+        }
         if (response.statusCode() == 403) {
             throw new ClientException("qBittorrent refused to log in from Catasonarr's address (HTTP 403" + answer
                     + "): after too many failed logins it bans the address for a while");
@@ -241,8 +248,9 @@ public class QBittorrentClient implements TorrentClient {
             throw new ClientException("qBittorrent answered HTTP " + response.statusCode() + answer
                     + " to the login");
         }
-        if (!response.body().strip().startsWith("Ok")) {
-            throw new ClientException("qBittorrent refused the user and password" + answer);
+        if (response.statusCode() != 204 && !body.startsWith("Ok")) {
+            throw new ClientException("qBittorrent did not accept the login (HTTP " + response.statusCode() + answer
+                    + ")");
         }
         for (String cookie : response.headers().allValues("Set-Cookie")) {
             String pair = cookie.contains(";") ? cookie.substring(0, cookie.indexOf(';')) : cookie;
