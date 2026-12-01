@@ -22,12 +22,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,9 +64,25 @@ public class ReleaseSearchService implements AutoCloseable {
      * @param releases releases it gave
      * @param message why it failed or was not asked
      * @param disabledTill when it is asked again, when it is kept out
+     * @param millis how long it took to answer or fail, when it did
      */
     public record IndexerOutcome(int indexerId, String name, String state, int releases, String message,
-                                 Instant disabledTill) {
+                                 Instant disabledTill, Long millis) {
+
+        /**
+         * An answer without its time.
+         *
+         * @param indexerId the indexer
+         * @param name its name
+         * @param state its state
+         * @param releases releases it gave
+         * @param message why it failed or was not asked
+         * @param disabledTill when it is asked again
+         */
+        public IndexerOutcome(int indexerId, String name, String state, int releases, String message,
+                              Instant disabledTill) {
+            this(indexerId, name, state, releases, message, disabledTill, null);
+        }
     }
 
     /**
@@ -80,6 +95,39 @@ public class ReleaseSearchService implements AutoCloseable {
     }
 
     private record Fetched(List<ReleaseInfo> releases, IndexerOutcome outcome) {
+    }
+
+    /** Follows a search while it runs (orch.md decision 133): the page shows each indexer as it answers. */
+    public interface Progress {
+
+        /** No one follows. */
+        Progress NONE = new Progress() {
+        };
+
+        /**
+         * The indexers asked (state {@code searching}) and those not asked ({@code disabled}).
+         *
+         * @param indexers each indexer
+         */
+        default void started(List<IndexerOutcome> indexers) {
+        }
+
+        /**
+         * An indexer answered, failed or was given up.
+         *
+         * @param answer its answer
+         */
+        default void answered(IndexerOutcome answer) {
+        }
+
+        /**
+         * Whether the person asked to stop waiting: the search decides on what came.
+         *
+         * @return whether to stop
+         */
+        default boolean stopped() {
+            return false;
+        }
     }
 
     /**
@@ -124,6 +172,19 @@ public class ReleaseSearchService implements AutoCloseable {
      * @return the decisions and the indexers' answers
      */
     public Search episode(int episodeId, boolean userInvoked, boolean interactive) {
+        return episode(episodeId, userInvoked, interactive, Progress.NONE);
+    }
+
+    /**
+     * Searches for one episode, followed while it runs.
+     *
+     * @param episodeId the episode
+     * @param userInvoked asked by someone
+     * @param interactive the interactive search
+     * @param progress who follows it
+     * @return the decisions and the indexers' answers
+     */
+    public Search episode(int episodeId, boolean userInvoked, boolean interactive, Progress progress) {
         Episode episode = library.episodes(List.of(episodeId)).stream().findFirst()
                 .orElseThrow(() -> new NotFoundException("Episode " + episodeId));
         Series series = library.series(episode.seriesId()).orElseThrow(() -> new NotFoundException("Series "
@@ -134,7 +195,7 @@ public class ReleaseSearchService implements AutoCloseable {
         SearchCriteria c = new SearchCriteria(series, List.of(episode), kind, episode.seasonNumber(),
                 episode.episodeNumber(), episode.airDate(), episode.absoluteEpisodeNumber(), userInvoked, interactive,
                 !userInvoked);
-        return run(c);
+        return run(c, progress);
     }
 
     /**
@@ -164,6 +225,22 @@ public class ReleaseSearchService implements AutoCloseable {
      */
     public Search season(int seriesId, int seasonNumber, boolean monitoredOnly, boolean userInvoked,
                          boolean interactive) {
+        return season(seriesId, seasonNumber, monitoredOnly, userInvoked, interactive, Progress.NONE);
+    }
+
+    /**
+     * Searches for a season, followed while it runs.
+     *
+     * @param seriesId the series
+     * @param seasonNumber the season
+     * @param monitoredOnly only its monitored episodes are wanted
+     * @param userInvoked asked by someone
+     * @param interactive the interactive search
+     * @param progress who follows it
+     * @return the decisions and the indexers' answers
+     */
+    public Search season(int seriesId, int seasonNumber, boolean monitoredOnly, boolean userInvoked,
+                         boolean interactive, Progress progress) {
         Series series = library.series(seriesId).orElseThrow(() -> new NotFoundException("Series " + seriesId));
         List<Episode> episodes = library.season(seriesId, seasonNumber).stream()
                 .filter(e -> !monitoredOnly || e.monitored()).toList();
@@ -174,7 +251,7 @@ public class ReleaseSearchService implements AutoCloseable {
             List<DownloadDecision> all = new ArrayList<>();
             List<IndexerOutcome> answers = List.of();
             for (Episode e : episodes) {
-                Search one = episode(e.id(), userInvoked, interactive);
+                Search one = episode(e.id(), userInvoked, interactive, progress);
                 all.addAll(one.decisions());
                 answers = one.indexers();
             }
@@ -182,7 +259,7 @@ public class ReleaseSearchService implements AutoCloseable {
         }
         String kind = "anime".equals(series.seriesType()) ? "animeSeason" : "season";
         return run(new SearchCriteria(series, episodes, kind, seasonNumber, 0, null, null, userInvoked,
-                interactive, monitoredOnly));
+                interactive, monitoredOnly), progress);
     }
 
     /**
@@ -204,6 +281,17 @@ public class ReleaseSearchService implements AutoCloseable {
      * @return the decisions and how each indexer answered
      */
     public Search run(SearchCriteria c) {
+        return run(c, Progress.NONE);
+    }
+
+    /**
+     * Runs a search, followed while it runs: the interactive search stops waiting when the person asks.
+     *
+     * @param c what to search
+     * @param progress who follows it
+     * @return the decisions and how each indexer answered
+     */
+    public Search run(SearchCriteria c, Progress progress) {
         List<Indexer> wanted = indexers.all().stream()
                 .filter(i -> c.interactiveSearch() ? i.enableInteractiveSearch() : i.enableAutomaticSearch())
                 .filter(i -> i.tags() == null || i.tags().isEmpty() || c.series().tags() != null
@@ -220,28 +308,47 @@ public class ReleaseSearchService implements AutoCloseable {
                 futures.put(indexer, pool.submit(() -> fetch(indexer, c)));
             }
         }
+        List<IndexerOutcome> waiting = new ArrayList<>(answers);
+        futures.keySet().forEach(i -> waiting.add(new IndexerOutcome(i.id(), i.name(), "searching", 0, null, null)));
+        progress.started(waiting);
+        answers.forEach(progress::answered);
         long deadline = System.nanoTime() + interactiveLimit.toNanos();
         List<ReleaseInfo> releases = new ArrayList<>();
-        for (Map.Entry<Indexer, Future<Fetched>> f : futures.entrySet()) {
-            Indexer indexer = f.getKey();
-            try {
-                Fetched got = c.interactiveSearch()
-                        ? f.getValue().get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
-                        : f.getValue().get();
-                releases.addAll(got.releases());
-                if (got.outcome() != null) {
-                    answers.add(got.outcome());
+        Map<Indexer, Future<Fetched>> pending = new LinkedHashMap<>(futures);
+        while (!pending.isEmpty()) {
+            for (var it = pending.entrySet().iterator(); it.hasNext();) {
+                Map.Entry<Indexer, Future<Fetched>> f = it.next();
+                if (!f.getValue().isDone()) {
+                    continue;
                 }
-            } catch (TimeoutException e) {
-                f.getValue().cancel(true);
-                answers.add(new IndexerOutcome(indexer.id(), indexer.name(), "timedOut", 0, "No answer within "
-                        + interactiveLimit.toSeconds() + " s", null));
+                it.remove();
+                IndexerOutcome answer = collect(f.getKey(), f.getValue(), releases);
+                if (answer != null) {
+                    answers.add(answer);
+                    progress.answered(answer);
+                }
+            }
+            if (pending.isEmpty()) {
+                break;
+            }
+            boolean stop = progress.stopped();
+            if (c.interactiveSearch() && (stop || System.nanoTime() >= deadline)) {
+                // Given up: decided on what came; not counted as failures
+                String why = stop ? "Stopped waiting" : "No answer within " + interactiveLimit.toSeconds() + " s";
+                pending.forEach((indexer, f) -> {
+                    f.cancel(true);
+                    IndexerOutcome answer = new IndexerOutcome(indexer.id(), indexer.name(), "timedOut", 0, why, null);
+                    answers.add(answer);
+                    progress.answered(answer);
+                });
+                break;
+            }
+            try {
+                Thread.sleep(100);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+                pending.values().forEach(f -> f.cancel(true));
                 break;
-            } catch (ExecutionException e) {
-                answers.add(new IndexerOutcome(indexer.id(), indexer.name(), "failed", 0,
-                        String.valueOf(e.getCause()), null));
             }
         }
         Map<String, Long> count = answers.stream()
@@ -253,8 +360,23 @@ public class ReleaseSearchService implements AutoCloseable {
         return new Search(decisions.search(releases, c), answers);
     }
 
+    /** A finished indexer's releases, added to the others, and its answer. */
+    private static IndexerOutcome collect(Indexer indexer, Future<Fetched> f, List<ReleaseInfo> releases) {
+        try {
+            Fetched got = f.get();
+            releases.addAll(got.releases());
+            return got.outcome();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (ExecutionException | CancellationException e) {
+            return new IndexerOutcome(indexer.id(), indexer.name(), "failed", 0, String.valueOf(e.getCause()), null);
+        }
+    }
+
     /** One indexer's releases: by ids when it can, by title when ids find nothing; its success or failure kept. */
     private Fetched fetch(Indexer indexer, SearchCriteria c) {
+        long start = System.nanoTime();
         try {
             TorznabClient.Capabilities caps = torznab.capabilities(indexer);
             Set<String> p = caps.tvSearchParameters();
@@ -273,7 +395,7 @@ public class ReleaseSearchService implements AutoCloseable {
             }
             status.success(indexer.id());
             return new Fetched(found, new IndexerOutcome(indexer.id(), indexer.name(), "ok", found.size(), null,
-                    null));
+                    null, (System.nanoTime() - start) / 1_000_000));
         } catch (RuntimeException e) {
             if (Thread.currentThread().isInterrupted()) {
                 return new Fetched(List.of(), null); // the interactive search stopped waiting: not a failure
@@ -281,7 +403,7 @@ public class ReleaseSearchService implements AutoCloseable {
             IndexerStatus s = status.failure(indexer.id(), e.getMessage());
             LOG.warn("Indexer {} failed: {}", indexer.name(), e.getMessage());
             return new Fetched(List.of(), new IndexerOutcome(indexer.id(), indexer.name(), "failed", 0,
-                    e.getMessage(), s.disabledTill()));
+                    e.getMessage(), s.disabledTill(), (System.nanoTime() - start) / 1_000_000));
         }
     }
 

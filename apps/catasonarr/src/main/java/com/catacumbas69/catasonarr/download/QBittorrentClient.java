@@ -254,12 +254,18 @@ public class QBittorrentClient implements TorrentClient {
                     + ")");
         }
         for (String cookie : response.headers().allValues("Set-Cookie")) {
-            String pair = cookie.contains(";") ? cookie.substring(0, cookie.indexOf(';')) : cookie;
-            if (pair.contains("SID=")) {
-                return pair.strip();
+            String pair = (cookie.contains(";") ? cookie.substring(0, cookie.indexOf(';')) : cookie).strip();
+            String name = pair.contains("=") ? pair.substring(0, pair.indexOf('=')) : "";
+            if (sessionCookie(name)) {
+                return pair;
             }
         }
         throw new ClientException("qBittorrent accepted the login but gave no session cookie");
+    }
+
+    /** Whether a cookie is qBittorrent's session: {@code SID} (qBittorrent 4) or {@code QBT_SID_<port>} (5). */
+    static boolean sessionCookie(String name) {
+        return name.equals("SID") || name.startsWith("QBT_SID");
     }
 
     /** A short piece of an answer, for an error: {@code : <text>}, or nothing. */

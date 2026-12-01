@@ -111,10 +111,23 @@ public class IndexerStatusService {
      * @return its status now
      */
     public IndexerStatus failure(int indexerId, String message) {
+        return failure(indexerId, message, Duration.ZERO);
+    }
+
+    /**
+     * An indexer failed a test: it is kept out at least {@code atLeast} (decision 133: the searches ask only those
+     * that work; a test that passes, or the time, brings it back).
+     *
+     * @param indexerId the indexer
+     * @param message why
+     * @param atLeast kept out at least this long
+     * @return its status now
+     */
+    public IndexerStatus failure(int indexerId, String message, Duration atLeast) {
         Instant now = clock.instant();
         IndexerStatus old = statuses().get(indexerId);
         int level = old == null ? 1 : Math.min(old.escalationLevel() + 1, PERIODS.length - 1);
-        Instant till = now.plusSeconds(PERIODS[level]);
+        Instant till = now.plusSeconds(Math.max(PERIODS[level], atLeast.toSeconds()));
         Instant prowlarr = prowlarrTill(message, now);
         if (prowlarr != null && prowlarr.isAfter(till)) {
             till = prowlarr;

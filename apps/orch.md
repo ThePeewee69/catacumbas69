@@ -799,6 +799,9 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, a search followed while it runs, and the day card** (decision 133): each indexer shown as it
+  answers, with *Stop waiting*; only the indexers that work are asked; a click on a day shows all its episodes over
+  the month; qBittorrent 5's session cookie.
 - **2026-12-01, Jackett read by Catasonarr** (decision 132): Settings → Indexers → Jackett (address, API key read
   from Jackett, Test, Sync now); each of Jackett's indexers kept as "<name> (Jackett)", as Prowlarr's full sync.
 - **2026-12-01, searches that end, and indexers that failed** (decision 131): the interactive search waits at most
@@ -2008,3 +2011,18 @@ Catasonarr (2026-11-21):
      `catasonarr_jackett`; Catasonarr's own `/api/v1/jackett` (`GET`, `PUT`, `POST /apikey`, `/test`, `/sync`),
      through the Dex session only. The key is never in an answer, a log or an event (an invalid address is not
      echoed, as it may carry the key). Prowlarr's "Jackett all" indexer is to be deleted in Prowlarr.
+
+133. **A search followed while it runs, and the day card.** (a) The page starts the interactive search with
+     `POST /api/v1/release/search` (Catasonarr's own; it answers at once with the search's `id`) and reads it every
+     0.7 s with `GET /api/v1/release/search/{id}`: each indexer **searching**, answered (how many releases, in how
+     many seconds), failed (why) or not asked, the seconds gone, and the releases once done. **Stop waiting**
+     (`POST …/{id}/stop`, also sent when the dialog is closed) decides on what came. The searches are kept 30 min.
+     Each indexer's answer carries how long it took (`millis`), here and in the summary. (b) **Only the indexers
+     that work are asked**: one whose test fails (*Test*, *Test all*) is left out at least an hour, as one that
+     failed in a search (decision 131); a test that passes brings it back. (c) **The day card**: a click on a day
+     of the month that has episodes (or on its "+N more") opens, beside it and without leaving the month, a card
+     with all of them (poster, time, series, number and title, network, state); a click on one opens its series;
+     it closes with a click elsewhere, Esc or a scroll, and the hover card is not shown while it is open. (d)
+     **qBittorrent 5's session cookie** is `QBT_SID_<port>`: Catasonarr looked for `SID=` in it and found none
+     ("accepted the login but gave no session cookie"); a cookie named `SID` or starting with `QBT_SID` is now the
+     session.

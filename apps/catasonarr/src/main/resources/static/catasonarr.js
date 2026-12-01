@@ -2130,55 +2130,99 @@ function indexerAnswers(indexers, releases) {
   }`;
   return el('details', { className: `indexer-answers${problems.length ? ' with-problems' : ''}` }, [
     el('summary', { textContent: line, tip: 'Show how each indexer answered' }),
-    el(
-      'ul',
-      {},
-      indexers.map((i) =>
-        el('li', { className: `indexer-answer answer-${i.state.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}` }, [
-          el('strong', { textContent: i.name }),
-          ` ${INDEXER_ANSWERS[i.state] || i.state}`,
-          i.state === 'ok' ? ` (${i.releases})` : '',
-          i.message ? el('div', { className: 'muted small', textContent: i.message }) : null,
-          i.disabledTill
-            ? el('div', {
-                className: 'muted small',
-                textContent: `Asked again after ${new Date(i.disabledTill).toLocaleString()}`,
-              })
-            : null,
-        ]),
-      ),
-    ),
+    el('ul', {}, indexers.map(indexerAnswer)),
   ]);
 }
 
 /**
+ * An indexer's answer, as one line: what it did, how many releases, how long it took, or why not.
+ *
+ * @param {object} i the answer: name, state, releases, message, disabledTill, millis
+ * @returns {HTMLElement} the line
+ */
+function indexerAnswer(i) {
+  const state = i.state.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  const took = i.millis != null ? ` in ${(i.millis / 1000).toFixed(1)} s` : '';
+  return el('li', { className: `indexer-answer answer-${state}` }, [
+    el('strong', { textContent: i.name }),
+    i.state === 'searching'
+      ? el('span', { className: 'searching-dots', textContent: ' searching' })
+      : ` ${INDEXER_ANSWERS[i.state] || i.state}${i.state === 'ok' ? ` (${i.releases})` : ''}${took}`,
+    i.message ? el('div', { className: 'muted small', textContent: i.message }) : null,
+    i.disabledTill
+      ? el('div', {
+          className: 'muted small',
+          textContent: `Asked again after ${new Date(i.disabledTill).toLocaleString()}`,
+        })
+      : null,
+  ]);
+}
+
+/** The order of the answers while a search runs: those still searching first, those not asked last. */
+const ANSWER_ORDER = { searching: 0, ok: 1, failed: 2, timedOut: 3, disabled: 4 };
+
+/**
  * Searches every indexer with interactive search on and shows every release found, best first, with why a release
- * was rejected; any can be grabbed. It waits at most 45 s for the indexers, and says how each one answered
- * (orch.md decision 131).
+ * was rejected; any can be grabbed. While it runs, each indexer is shown as it answers, with Stop waiting; it waits
+ * at most 45 s (orch.md decisions 131 and 133). Only the indexers that work are asked: those that failed lately, or
+ * whose test failed, are left out.
  *
  * @param {string} query episodeId=… or seriesId=…&seasonNumber=…
  * @param {string} label what is searched, for the title
  */
 async function interactiveSearch(query, label) {
-  const waiting = el('p', { className: 'muted', textContent: 'Searching the indexers…' });
-  const body = el('div', { className: 'search-results' }, [waiting]);
+  let searchId = null;
+  let closed = false;
+  const status = el('p', { className: 'muted', textContent: 'Searching the indexers…' });
+  const list = el('ul', { className: 'indexer-progress' });
+  const stop = button('Stop waiting', 'Decide on the releases found so far, without waiting for the others', () =>
+    searchId ? api('POST', `/api/v1/release/search/${searchId}/stop`).catch(() => {}) : null,
+  );
+  const body = el('div', { className: 'search-results' }, [
+    el('div', { className: 'search-status' }, [status, stop]),
+    list,
+  ]);
   const dialog = modal(
     `Interactive search: ${label}`,
     [body, el('div', { className: 'browser-actions' }, [button('Close', 'Close the search', () => dialog.close())])],
     'wide',
   );
-  const started = Date.now();
-  const clock = setInterval(() => {
-    waiting.textContent = `Searching the indexers… ${Math.round((Date.now() - started) / 1000)} s (at most 45 s)`;
-  }, 1000);
+  dialog.addEventListener('close', () => {
+    closed = true;
+    if (searchId) {
+      api('POST', `/api/v1/release/search/${searchId}/stop`).catch(() => {});
+    }
+  });
   let found;
   try {
-    found = await api('GET', `/api/v1/release?${query}`);
+    searchId = (await api('POST', `/api/v1/release/search?${query}`)).id;
+    for (;;) {
+      found = await api('GET', `/api/v1/release/search/${searchId}`);
+      if (found.done || closed) {
+        break;
+      }
+      const answered = found.indexers.filter((i) => i.state !== 'searching' && i.state !== 'disabled').length;
+      const asked = found.indexers.filter((i) => i.state !== 'disabled').length;
+      status.textContent = `Searching ${asked} indexers… ${answered} answered · ${found.seconds} s (at most 45 s)`;
+      list.replaceChildren(
+        ...[...found.indexers]
+          .sort((a, b) => ANSWER_ORDER[a.state] - ANSWER_ORDER[b.state] || a.name.localeCompare(b.name))
+          .map(indexerAnswer),
+      );
+      await new Promise((resolve) => {
+        setTimeout(resolve, 700);
+      });
+    }
   } catch (e) {
     body.replaceChildren(el('p', { className: 'empty', textContent: `Search failed: ${e.message}` }));
     return;
-  } finally {
-    clearInterval(clock);
+  }
+  if (closed) {
+    return;
+  }
+  if (found.error) {
+    body.replaceChildren(el('p', { className: 'empty', textContent: `Search failed: ${found.error}` }));
+    return;
   }
   const releases = found.releases;
   const answers = indexerAnswers(found.indexers, releases.length);
@@ -3488,7 +3532,16 @@ document.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('scroll', hideTip, true);
-window.addEventListener('scroll', () => hidePeek(), true);
+window.addEventListener(
+  'scroll',
+  (e) => {
+    hidePeek();
+    if (calendarDayCard && !calendarDayCard.contains(e.target)) {
+      closeDayCard();
+    }
+  },
+  true,
+);
 
 // ── Calendar (orch.md decision 130) ─────────────────────────────────────────
 
@@ -3500,6 +3553,68 @@ let calendarDay = null;
 
 /** The calendar's hover card, one for the page. */
 let calendarPeek = null;
+
+/** The day card opened by a click on a day, over the month (orch.md decision 133), or null. */
+let calendarDayCard = null;
+
+/** Closes the day card. */
+function closeDayCard() {
+  if (calendarDayCard) {
+    calendarDayCard.remove();
+    calendarDayCard = null;
+  }
+}
+
+/**
+ * Opens a card beside a day with all its episodes, without leaving the month: poster, time, network and state;
+ * a click on one opens its series. Closes with a click elsewhere, Esc or a scroll.
+ *
+ * @param {HTMLElement} cell the day
+ * @param {Date} day the day's date
+ * @param {Array<object>} episodes its episodes
+ * @param {Date} now the time now
+ */
+function openDayCard(cell, day, episodes, now) {
+  closeDayCard();
+  hidePeek();
+  const title = day.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const card = el('div', { className: 'cal-day-card', role: 'dialog', 'aria-label': title }, [
+    el('header', {}, [
+      el('h3', { className: 'cal-day-card-title', textContent: title }),
+      button('×', 'Close', closeDayCard, 'icon'),
+    ]),
+    el(
+      'div',
+      { className: 'cal-day-card-list' },
+      episodes.map((e, i) => {
+        const row = episodeCard(e, now, 'cal-row');
+        row.style.setProperty('--i', String(i));
+        return row;
+      }),
+    ),
+  ]);
+  page.append(card);
+  calendarDayCard = card;
+  const box = cell.getBoundingClientRect();
+  const width = Math.min(400, window.innerWidth - 16);
+  const right = box.right + 12 + width <= window.innerWidth;
+  const left = right ? box.right + 12 : box.left - 12 - width;
+  card.style.width = `${width}px`;
+  card.style.left = `${Math.max(8, left)}px`;
+  card.style.top = `${Math.max(8, Math.min(box.top - 8, window.innerHeight - card.offsetHeight - 8))}px`;
+  card.querySelector('button').focus();
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (calendarDayCard && !calendarDayCard.contains(e.target) && !e.target.closest('.cal-day.busy')) {
+    closeDayCard();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeDayCard();
+  }
+});
 
 /**
  * The calendar's view and unmonitored choice; a phone starts on the agenda, a computer on the month.
@@ -3725,7 +3840,7 @@ function monthEvent(e, now) {
  * @param {Date} now the time now
  */
 function showPeek(cell, day, episodes, now) {
-  if (!calendarPeek || !episodes.length || window.matchMedia('(hover: none)').matches) {
+  if (!calendarPeek || !episodes.length || calendarDayCard || window.matchMedia('(hover: none)').matches) {
     return;
   }
   const series = seriesOf(episodes).slice(0, 5);
@@ -3834,11 +3949,24 @@ function monthView(day, span, days, now) {
       el('div', { className: 'cal-events' }, [
         ...shown.map((e) => monthEvent(e, now)),
         episodes.length > shown.length
-          ? el('span', { className: 'cal-more', textContent: `+${episodes.length - shown.length} more` })
+          ? el('button', {
+              type: 'button',
+              className: 'cal-more',
+              textContent: `+${episodes.length - shown.length} more`,
+              tip: 'Show every episode of this day',
+            })
           : null,
       ]),
     ]);
     peekOn(cell, d, episodes, now);
+    if (episodes.length) {
+      // A click on the day, away from an episode, shows all of them over the month
+      cell.addEventListener('click', (e) => {
+        if (!e.target.closest('a')) {
+          openDayCard(cell, d, episodes, now);
+        }
+      });
+    }
     return cell;
   });
   return el('div', { className: 'cal-month' }, [
@@ -4113,6 +4241,7 @@ async function route() {
   const mine = generation;
   onChange = null;
   hideTip();
+  closeDayCard();
   const hash = window.location.hash || '#/';
   const detail = hash.match(/^#\/series\/(\d+)$/);
   const sub = hash.match(/^#\/(activity|settings)(?:\/([a-z]+))?$/);

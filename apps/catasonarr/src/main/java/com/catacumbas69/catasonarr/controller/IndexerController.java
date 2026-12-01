@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,6 +37,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v3/indexer")
 public class IndexerController {
+
+    /** How long an indexer whose test failed is left out of the searches, at least (decision 133). */
+    private static final Duration TEST_FAILED = Duration.ofHours(1);
 
     private final IndexerService indexers;
     private final IndexerStatusService status;
@@ -146,9 +150,18 @@ public class IndexerController {
     @Operation(summary = "Test one, not saved")
     @PostMapping("/test")
     public Map<String, Object> test(@RequestBody Map<String, Object> body) {
-        indexers.test(body);
-        if (body.get("id") instanceof Number n && n.intValue() > 0) {
-            status.success(n.intValue()); // a test that passes forgets its failures, as in Sonarr
+        int id = body.get("id") instanceof Number n ? n.intValue() : 0;
+        try {
+            indexers.test(body);
+        } catch (RuntimeException e) {
+            if (id > 0) {
+                // A saved one that fails is left out of the searches
+                status.failure(id, e.getMessage(), TEST_FAILED);
+            }
+            throw e;
+        }
+        if (id > 0) {
+            status.success(id); // a test that passes forgets its failures, as in Sonarr
         }
         return Map.of();
     }
@@ -189,6 +202,8 @@ public class IndexerController {
             r.put("isValid", true);
             r.put("validationFailures", List.of());
         } catch (RuntimeException e) {
+            // Left out of the searches until it works again (decision 133): only those that work are asked
+            status.failure(each.id(), e.getMessage(), TEST_FAILED);
             r.put("isValid", false);
             r.put("validationFailures", List.of(Map.of("propertyName", "", "errorMessage",
                     String.valueOf(e.getMessage()), "severity", "error")));

@@ -15,7 +15,8 @@ backup's zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import), 1
 (signing in to Plex from Settings → Plex), 127 (a card when Catasonarr is not answering, the version, the filter
 that stays), 128 (a fast Series page: pictures kept, statistics in one pass, the list kept), 129 (loading and
 error cards, with the trace id and Grafana), 130 (the calendar and its iCal feed), 131 (searches that end, indexers
-that failed left out for a while) and 132 (Jackett read by Catasonarr itself).
+that failed left out for a while), 132 (Jackett read by Catasonarr itself) and 133 (a search followed while it
+runs, the calendar's day card).
 
 ## Status
 
@@ -59,6 +60,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/release?episodeId=` or `?seriesId=&seasonNumber=`, `POST /api/v3/release` | The interactive search: every release with its decision and rejections; grab one (kept 30 min). It waits at most 45 s for the indexers (decision 131) |
 | `GET /api/v1/release?episodeId=` or `?seriesId=&seasonNumber=` | Catasonarr's own, for the page (decision 131): the same releases, and how each indexer answered (`ok`, `failed`, `timedOut`, `disabled`, with the message and until when) |
 | `GET/PUT /api/v1/jackett`, `POST /api/v1/jackett/apikey`, `/test`, `/sync` | Catasonarr's own, for Settings → Indexers → Jackett (decision 132): the address, the API key (`********`, never shown; read from Jackett), whether its indexers are kept, the last sync; Dex session only |
+| `POST /api/v1/release/search?episodeId=` or `?seriesId=&seasonNumber=`, `GET /api/v1/release/search/{id}`, `POST …/{id}/stop` | Catasonarr's own, for the page (decision 133): start an interactive search, read it while it runs (each indexer as it answers, the releases once done), stop waiting |
 | `GET /api/v3/indexerstatus` | The indexers left out after failing (decision 131): until when, since when, and the last error |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now |
 | `GET /api/v3/history` (paged), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files; mark a grab as failed |
@@ -88,7 +90,8 @@ kept in memory, and the page shows the last list the browser kept while Catasona
 
 **Calendar** (decision 130): Month, Week and Agenda, each episode coloured by its state (downloaded green, missing
 red, on air amber, upcoming purple, unmonitored grey) over its series' posters; with the pointer on a day, its posters
-light up and a card beside it fans them out with the day's episodes. *iCal feed* gives the address to subscribe to
+light up and a card beside it fans them out with the day's episodes; a click on the day (or its "+N more") keeps a
+card open with all of them, without leaving the month (decision 133). *iCal feed* gives the address to subscribe to
 in a calendar app (Apple Calendar, Thunderbird, Outlook), with its own token: *Renew* turns the old address off.
 The feed answers only on the home network.
 
@@ -116,7 +119,9 @@ tick **Keep its indexers** and **Save**: each indexer configured in Jackett that
 **Indexers that fail** (decision 131): an indexer that fails is left out of the searches and the RSS sync for a
 while that grows with each failure in a row (1 minute up to a day, as Sonarr), and at least as long as Prowlarr
 disabled it ("Indexer is disabled till …"). Settings → Indexers says which are left out and why; *Test all* brings
-back those that work again. The interactive search waits at most 45 s and says how each indexer answered.
+back those that work again; one whose test fails is left out at least an hour, so only those that work are asked.
+The interactive search shows each indexer as it answers (and how long it took), waits at most 45 s, and *Stop
+waiting* decides on what came (decision 133).
 
 **Activity** (decision 122): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
 release now), the history (a page at a time, by event; mark a grab as failed) and the blocklist. A series' page

@@ -38,6 +38,12 @@ class IndexerStatusServiceTest {
     }
 
     @Test
+    void aFailedTest_keepsItOutAtLeastAnHour() {
+        assertThat(status.failure(4, "Unable to connect", java.time.Duration.ofHours(1)).disabledTill())
+                .isEqualTo(NOW.plusSeconds(3600));
+    }
+
+    @Test
     void prowlarrsDisabledTill_isWaitedFor_inItsTimeZone_atMostADay() {
         IndexerStatus s = status.failure(3,
                 "Torznab error detected: Indexer is disabled till 12/01/2026 16:28:45 due to recent failures.");

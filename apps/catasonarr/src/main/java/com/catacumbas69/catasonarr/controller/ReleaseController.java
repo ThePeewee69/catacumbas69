@@ -21,11 +21,16 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -50,6 +55,8 @@ public class ReleaseController {
     private final DownloadService downloads;
     private final Clock clock;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
+    private final Map<String, Live> running = new ConcurrentHashMap<>();
+    private final ExecutorService runner = Executors.newVirtualThreadPerTaskExecutor();
 
     /**
      * Creates the controller.
@@ -104,14 +111,127 @@ public class ReleaseController {
         return out;
     }
 
+    /**
+     * Starts the interactive search for the page and answers at once (orch.md decision 133, Catasonarr's own): the
+     * page then reads it while it runs, each indexer as it answers.
+     *
+     * @param episodeId the episode
+     * @param seriesId the series, with {@code seasonNumber}
+     * @param seasonNumber the season
+     * @return {@code id} of the search
+     */
+    @Operation(summary = "Start an interactive search followed while it runs (Catasonarr's own)")
+    @PostMapping("/api/v1/release/search")
+    public Map<String, Object> start(@RequestParam(required = false) Integer episodeId,
+                                     @RequestParam(required = false) Integer seriesId,
+                                     @RequestParam(required = false) Integer seasonNumber) {
+        check(episodeId, seriesId, seasonNumber);
+        Instant now = clock.instant();
+        running.values().removeIf(l -> l.started.plus(KEEP).isBefore(now));
+        String id = UUID.randomUUID().toString();
+        Live l = new Live(now);
+        running.put(id, l);
+        runner.submit(() -> {
+            try {
+                ReleaseSearchService.Search found = run(episodeId, seriesId, seasonNumber, l);
+                found.indexers().forEach(l::answered);
+                l.releases = resources(found.decisions());
+            } catch (RuntimeException e) {
+                l.error = String.valueOf(e.getMessage());
+            } finally {
+                l.done = true;
+            }
+        });
+        return Map.of("id", id);
+    }
+
+    /**
+     * A search started by the page: each indexer's answer so far (or {@code searching}), and the releases once done.
+     *
+     * @param id the search
+     * @return {@code done}, {@code error}, {@code indexers}, {@code releases}
+     */
+    @Operation(summary = "An interactive search while it runs (Catasonarr's own)")
+    @GetMapping("/api/v1/release/search/{id}")
+    public Map<String, Object> progress(@PathVariable String id) {
+        Live l = live(id);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("done", l.done);
+        out.put("error", l.error);
+        out.put("seconds", Duration.between(l.started, clock.instant()).toSeconds());
+        out.put("indexers", l.indexers.values().stream()
+                .sorted(Comparator.comparing(ReleaseSearchService.IndexerOutcome::name, String.CASE_INSENSITIVE_ORDER))
+                .toList());
+        out.put("releases", l.done ? l.releases : null);
+        return out;
+    }
+
+    /**
+     * Stops waiting for the indexers that have not answered: the search decides on what came.
+     *
+     * @param id the search
+     */
+    @Operation(summary = "Stop waiting for the indexers (Catasonarr's own)")
+    @PostMapping("/api/v1/release/search/{id}/stop")
+    public void stop(@PathVariable String id) {
+        live(id).stop = true;
+    }
+
+    private Live live(String id) {
+        Live l = running.get(id);
+        if (l == null) {
+            throw new NotFoundException("Search " + id);
+        }
+        return l;
+    }
+
+    /** A search followed by the page. */
+    private static final class Live implements ReleaseSearchService.Progress {
+
+        private final Instant started;
+        private final Map<Integer, ReleaseSearchService.IndexerOutcome> indexers = new ConcurrentHashMap<>();
+        private volatile boolean stop;
+        private volatile boolean done;
+        private volatile List<Map<String, Object>> releases;
+        private volatile String error;
+
+        Live(Instant started) {
+            this.started = started;
+        }
+
+        @Override
+        public void started(List<ReleaseSearchService.IndexerOutcome> all) {
+            all.forEach(this::answered);
+        }
+
+        @Override
+        public void answered(ReleaseSearchService.IndexerOutcome answer) {
+            indexers.put(answer.indexerId(), answer);
+        }
+
+        @Override
+        public boolean stopped() {
+            return stop;
+        }
+    }
+
+    private static void check(Integer episodeId, Integer seriesId, Integer seasonNumber) {
+        if (episodeId == null && (seriesId == null || seasonNumber == null)) {
+            throw new BadRequestException("episodeId", "episodeId or seriesId and seasonNumber must be provided");
+        }
+    }
+
     private ReleaseSearchService.Search run(Integer episodeId, Integer seriesId, Integer seasonNumber) {
+        return run(episodeId, seriesId, seasonNumber, ReleaseSearchService.Progress.NONE);
+    }
+
+    private ReleaseSearchService.Search run(Integer episodeId, Integer seriesId, Integer seasonNumber,
+                                            ReleaseSearchService.Progress progress) {
+        check(episodeId, seriesId, seasonNumber);
         if (episodeId != null) {
-            return search.episode(episodeId, true, true);
+            return search.episode(episodeId, true, true, progress);
         }
-        if (seriesId != null && seasonNumber != null) {
-            return search.season(seriesId, seasonNumber, false, true, true);
-        }
-        throw new BadRequestException("episodeId", "episodeId or seriesId and seasonNumber must be provided");
+        return search.season(seriesId, seasonNumber, false, true, true, progress);
     }
 
     private List<Map<String, Object>> resources(List<DownloadDecision> found) {
