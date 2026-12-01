@@ -94,6 +94,11 @@ public class CatasonarrSetup implements ApplicationListener<ApplicationReadyEven
         mongo.indexOps(History.class).createIndex(asc("seriesId").named("history_series"));
         mongo.indexOps(History.class).createIndex(asc("episodeId").named("history_episode"));
         mongo.indexOps(History.class).createIndex(asc("downloadId").named("history_download"));
+        // The history sorted by its event or its release's name, newest first among equals (orch.md decision 142)
+        mongo.indexOps(History.class).createIndex(new Index().on("eventType", Sort.Direction.ASC)
+                .on("date", Sort.Direction.DESC).on("_id", Sort.Direction.DESC).named("history_event"));
+        mongo.indexOps(History.class).createIndex(new Index().on("sourceTitle", Sort.Direction.ASC)
+                .on("date", Sort.Direction.DESC).on("_id", Sort.Direction.DESC).named("history_source"));
         mongo.indexOps(Blocklist.class).createIndex(asc("seriesId").named("blocklist_series"));
         mongo.indexOps(Blocklist.class).createIndex(asc("torrentInfoHash").named("blocklist_hash"));
         mongo.indexOps(PendingRelease.class).createIndex(asc("seriesId").named("pending_series"));

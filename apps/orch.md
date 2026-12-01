@@ -279,6 +279,9 @@ Standard: **W3C CSS** specs, **stylelint-config-standard**, Prettier formatting.
 - **CSS-5 [MUST]** Visible keyboard focus (`:focus-visible`) on every interactive element; text contrast
   ≥ 4.5:1 (WCAG AA).
 - **CSS-6 [MUST]** Enforced with **Stylelint** (`stylelint-config-standard`).
+- **CSS-7 [MUST]** The look stays: the blur of the bars and fixed heads (`backdrop-filter`) and the animations
+  and transitions are kept, so the apps stay attractive; a speed problem is solved another way, never by taking
+  them out.
 
 ### 3.6 Documentation
 
@@ -808,6 +811,10 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, each episode's Info** (decision 143): its file's full path, size, quality, video, audio, subtitles
+  and its history, in a dialog.
+- **2026-12-01, a faster activity, and the indexers' tabs** (decision 142): custom formats kept, lighter history
+  pages, indexes to sort; Settings → Indexers with Jackett and RSS in their own tabs and a fixed head.
 - **2026-12-01, Search missing** (decision 141): a series' page searches only what is missing, of the series or of
   one season, never an upgrade.
 - **2026-12-01, the indexers in quarantine** (decision 140): Settings → Indexers in tabs OK, Quarantine and Untested,
@@ -2149,3 +2156,29 @@ Catasonarr (2026-11-21):
      only when every episode in it is missing, so a season pack that would also replace a file on disk (an upgrade)
      is left out, and the missing episodes no approved release covers are then searched one by one. Nothing is
      searched on a schedule: the RSS sync stays the only automatic way in (as Sonarr).
+
+142. **A faster activity, and the indexers' tabs.** (a) **Custom formats**: the formats were read from MongoDB for
+     every record of every list (a page of 50 history records was 50 reads, the blocklist up to 500).
+     `CustomFormatCalculator` now keeps them: read again after a change to a format (`customformat` events) and at
+     most every minute in case one was changed another way (the names' formats are then forgotten if they differ).
+     The formats of each name (history and blocklist records: title, quality, revision, languages, size and series)
+     are kept too, the last 10 000, forgotten when a format or a series changes. (b) **The history's page** asks for
+     `lightSeries=true` (Catasonarr's own): each series as `id`, `title` and `sortTitle` only, not Sonarr's whole
+     series; each series' profile is read once per page; sorting by series reads only the series' titles. Sonarr's
+     clients get the same answer as before. (c) **Indexes** `history_event` (`eventType`, `date` desc, `_id` desc)
+     and `history_source` (`sourceTitle`, …) for those sorts. (d) **The queue and the blocklist** make each row once:
+     a new order only moves them; their fixed head keeps the blur of the top bar (the look and the animations stay,
+     whatever they cost). In the mock a sort of the queue takes 15–25 ms. (e) **Settings → Indexers** has
+     the tabs OK, Quarantine, Untested, **Jackett** and **RSS and releases**; the tabs and the indexers' buttons
+     (*Add Torznab*, *Test all*, *Test quarantined* while any is in quarantine, on every indexers' tab) stay under the
+     top bar while the page scrolls; Jackett and the RSS settings are read only when their tab is opened.
+
+143. **Each episode's Info.** In a series' page each episode has *Info* (before *Search*), a dialog with: **Episode**
+     (number and title, absolute number, air date, run time, monitored, overview); **File**, when there is one (full
+     path as Catasonarr sees it, with *Copy*; size, also in bytes; quality and whether it is below the profile's
+     cutoff; languages; release group; release (scene) name; original name in the download, now also in
+     `/api/v3/episodefile` as Catasonarr's own `originalFilePath`; custom formats with the score; release type; the
+     episodes in a multi-episode file; when it was added); **Video** (codec, resolution, bit depth, dynamic range,
+     frame rate, bitrate, scan, run time) and **Audio and subtitles** (codec and channels, bitrate, languages,
+     streams, subtitles), as ffprobe read them; and **History**, the episode's last 10 events
+     (`/api/v3/history?episodeId=`), read when the dialog opens.

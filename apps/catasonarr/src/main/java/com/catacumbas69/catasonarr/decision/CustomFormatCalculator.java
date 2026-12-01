@@ -11,12 +11,16 @@ import com.catacumbas69.catasonarr.parser.Parser;
 import com.catacumbas69.catasonarr.parser.ParserText;
 import com.catacumbas69.catasonarr.quality.QualityModel;
 import com.catacumbas69.catasonarr.quality.QualitySource;
+import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +29,11 @@ import org.springframework.stereotype.Service;
  * its specifications (GPL-3.0, orch.md decision 122): release title, release group, language, source, resolution,
  * size, release type and indexer flags. A format applies when, for each kind of condition it has, every required
  * one matches and at least one matches.
+ *
+ * <p>The formats are read from MongoDB once and kept (orch.md decision 142): again after a change to a format, and
+ * at most every minute in case one was changed another way. The formats of a name (the history's and the
+ * blocklist's records, {@link #forTitle}) are kept too, the last {@value #KEPT_TITLES}, and thrown away when a format
+ * or a series changes.
  */
 @Service
 public class CustomFormatCalculator {
@@ -48,7 +57,29 @@ public class CustomFormatCalculator {
 
     private static final Map<String, NetRegex> REGEXES = new ConcurrentHashMap<>();
 
+    /** How many names' formats are kept. */
+    static final int KEPT_TITLES = 10_000;
+
+    /** How long the formats read are trusted without a change being told. */
+    private static final long KEEP_NANOS = Duration.ofMinutes(1).toNanos();
+
+    /** What a name's formats depend on. */
+    private record TitleKey(String title, int quality, int version, int real, List<Integer> languages, long size,
+                            int seriesId) {
+    }
+
     private final MongoTemplate mongo;
+    private final Map<TitleKey, List<CustomFormat>> titles = Collections.synchronizedMap(
+            new LinkedHashMap<>(256, 0.75f, true) {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<TitleKey, List<CustomFormat>> eldest) {
+                    return size() > KEPT_TITLES;
+                }
+            });
+    private volatile List<CustomFormat> kept;
+    private volatile long keptAt;
 
     /**
      * Creates the calculator.
@@ -99,8 +130,51 @@ public class CustomFormatCalculator {
      */
     public List<CustomFormat> forTitle(String sourceTitle, QualityModel quality, List<Language> languages, long size,
                                        Series series) {
+        TitleKey key = new TitleKey(sourceTitle, quality == null || quality.quality == null ? -1
+                : quality.quality.id(), quality == null || quality.revision == null ? 0 : quality.revision.version,
+                quality == null || quality.revision == null ? 0 : quality.revision.real,
+                languages == null ? List.of() : languages.stream().map(Language::id).toList(), size,
+                series == null ? 0 : series.id());
+        List<CustomFormat> known = titles.get(key);
+        if (known != null) {
+            return known;
+        }
         String group = Parser.parseReleaseGroup(sourceTitle == null ? "" : sourceTitle);
-        return formats(new Input(sourceTitle, null, group, quality, languages, size, 0, 0, series));
+        List<CustomFormat> found = List.copyOf(formats(new Input(sourceTitle, null, group, quality, languages, size, 0,
+                0, series)));
+        titles.put(key, found);
+        return found;
+    }
+
+    /**
+     * Forgets what was kept when a format or a series changes (decision 142).
+     *
+     * @param changed what changed
+     */
+    @EventListener
+    public void changed(CatasonarrEvents.Changed changed) {
+        if ("customformat".equals(changed.entity())) {
+            kept = null;
+            titles.clear();
+        } else if ("series".equals(changed.entity())) {
+            titles.clear();
+        }
+    }
+
+    /** The formats, as kept; read again after a change, or when a minute has passed. */
+    private List<CustomFormat> all() {
+        List<CustomFormat> now = kept;
+        long at = System.nanoTime();
+        if (now == null || at - keptAt > KEEP_NANOS) {
+            List<CustomFormat> read = List.copyOf(mongo.findAll(CustomFormat.class));
+            if (now != null && !now.equals(read)) {
+                titles.clear(); // changed another way: the names' formats may be wrong now
+            }
+            kept = read;
+            keptAt = at;
+            now = read;
+        }
+        return now;
     }
 
     /**
@@ -111,7 +185,7 @@ public class CustomFormatCalculator {
      */
     public List<CustomFormat> formats(Input input) {
         List<CustomFormat> matches = new ArrayList<>();
-        for (CustomFormat format : mongo.findAll(CustomFormat.class)) {
+        for (CustomFormat format : all()) {
             Map<String, List<Boolean[]>> byType = new LinkedHashMap<>();
             for (Specification spec : format.specifications()) {
                 boolean match = satisfied(spec, input);

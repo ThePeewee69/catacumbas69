@@ -71,7 +71,23 @@ public class ActivityResources {
      * @return the resources
      */
     public List<Map<String, Object>> history(List<History> records, boolean includeSeries, boolean includeEpisode) {
+        return history(records, includeSeries, includeEpisode, false);
+    }
+
+    /**
+     * History records, with the series as Sonarr writes it or, for Catasonarr's page, only its id and titles
+     * (orch.md decision 142).
+     *
+     * @param records the records
+     * @param includeSeries add each record's series
+     * @param includeEpisode add each record's episode
+     * @param lightSeries the series as {@code id}, {@code title} and {@code sortTitle} only
+     * @return the resources
+     */
+    public List<Map<String, Object>> history(List<History> records, boolean includeSeries, boolean includeEpisode,
+                                             boolean lightSeries) {
         Map<Integer, Optional<Series>> series = new HashMap<>();
+        Map<Integer, QualityProfile> profiles = new HashMap<>();
         Map<Integer, Episode> episodes = new HashMap<>();
         if (includeEpisode) {
             library.episodes(records.stream().map(History::episodeId).distinct().toList())
@@ -86,13 +102,13 @@ public class ActivityResources {
             m.put("sourceTitle", h.sourceTitle());
             m.put("languages", h.languages());
             m.put("quality", QueueService.quality(h.quality()));
-            formats(m, s, h.sourceTitle(), h);
+            formats(m, s, h.sourceTitle(), h, profiles);
             m.put("date", h.date());
             m.put("downloadId", h.downloadId());
             m.put("eventType", h.eventType());
             m.put("data", h.data() == null ? Map.of() : h.data());
             if (includeSeries) {
-                s.ifPresent(x -> m.put("series", SonarrResources.series(x, null)));
+                s.ifPresent(x -> m.put("series", lightSeries ? light(x) : SonarrResources.series(x, null)));
             }
             if (includeEpisode && episodes.containsKey(h.episodeId())) {
                 m.put("episode", SonarrResources.episode(episodes.get(h.episodeId()), null));
@@ -150,6 +166,8 @@ public class ActivityResources {
         m.put("size", f.size());
         m.put("dateAdded", f.dateAdded());
         m.put("sceneName", f.sceneName());
+        // Catasonarr's own: the name it had in the download, for the episode's Info (orch.md decision 143)
+        m.put("originalFilePath", f.originalFilePath());
         m.put("releaseGroup", f.releaseGroup());
         m.put("languages", f.languages());
         m.put("quality", QueueService.quality(f.quality()));
@@ -165,7 +183,18 @@ public class ActivityResources {
         return m;
     }
 
-    private void formats(Map<String, Object> m, Optional<Series> s, String title, History h) {
+    /** A series as Catasonarr's page needs it in a list: its id and titles. */
+    private static Map<String, Object> light(Series x) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", x.id());
+        m.put("title", x.title());
+        m.put("sortTitle", x.sortTitle());
+        return m;
+    }
+
+    /** The record's formats; each series' profile is read once per list (decision 142). */
+    private void formats(Map<String, Object> m, Optional<Series> s, String title, History h,
+                         Map<Integer, QualityProfile> profiles) {
         if (s.isEmpty() || h.quality() == null) {
             m.put("customFormats", List.of());
             m.put("customFormatScore", 0);
@@ -175,7 +204,7 @@ public class ActivityResources {
         long size = h.data() == null ? 0 : Optional.ofNullable(ParserText.tryParseInt(h.data().get("size")))
                 .orElse(0);
         List<CustomFormat> cfs = formats.forTitle(title, h.quality(), h.languages(), size, s.get());
-        QualityProfile profile = library.profile(s.get());
+        QualityProfile profile = profiles.computeIfAbsent(s.get().qualityProfileId(), k -> library.profile(s.get()));
         m.put("customFormats", cfs.stream().map(c -> Map.of("id", c.id(), "name", c.name())).toList());
         m.put("customFormatScore", profile == null ? 0 : ProfileQualities.score(profile, cfs));
         m.put("qualityCutoffNotMet", profile != null && Upgradable.qualityCutoffNotMet(profile, h.quality(), null));

@@ -63,6 +63,7 @@ public class HistoryController {
      * @param seriesIds only these series
      * @param includeSeries add each record's series
      * @param includeEpisode add each record's episode
+     * @param lightSeries Catasonarr's own: the series as its id and titles only, for its page (decision 142)
      * @return the page
      */
     @Operation(summary = "A page of the history")
@@ -78,14 +79,15 @@ public class HistoryController {
             @RequestParam(required = false) String downloadId,
             @RequestParam(required = false) List<Integer> seriesIds,
             @RequestParam(defaultValue = "false") boolean includeSeries,
-            @RequestParam(defaultValue = "false") boolean includeEpisode) {
+            @RequestParam(defaultValue = "false") boolean includeEpisode,
+            @RequestParam(defaultValue = "false") boolean lightSeries) {
         String type = ActivityResources.eventType(eventType);
         List<Integer> series = seriesIds == null || seriesIds.isEmpty() ? null : seriesIds;
         List<History> records = history.page(page, Math.max(1, pageSize), type, episodeId, downloadId, series,
                 sortKey, "ascending".equalsIgnoreCase(sortDirection));
         long total = history.count(type, episodeId, downloadId, series);
         return new PagingResource<>(page, pageSize, sortKey, sortDirection, (int) total,
-                resources.history(records, includeSeries, includeEpisode));
+                resources.history(records, includeSeries, includeEpisode, lightSeries));
     }
 
     /**

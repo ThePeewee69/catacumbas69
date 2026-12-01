@@ -4,7 +4,6 @@ import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.History;
 import com.catacumbas69.catasonarr.model.Language;
-import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.time.Clock;
 import java.time.Instant;
@@ -38,6 +37,9 @@ public class HistoryService {
 
     /** Its MongoDB collection. */
     private static final String COLLECTION = "catasonarr_history";
+
+    /** The series' collection, for their titles. */
+    private static final String SERIES = "catasonarr_series";
 
     /** Grabbed by Catasonarr. */
     public static final String GRABBED = "grabbed";
@@ -150,9 +152,13 @@ public class HistoryService {
         keysQuery.fields().include("seriesId", "episodeId", "date", "quality.quality.id", "quality.revision");
         List<HistoryOrder.Keys> keys = mongo.find(keysQuery, Document.class, COLLECTION).stream()
                 .map(HistoryService::keys).toList();
-        Map<Integer, String> titles = library.allSeries().stream().collect(Collectors.toMap(
-                Series::id,
-                x -> (x.sortTitle() == null ? x.title() : x.sortTitle()).toLowerCase(Locale.ROOT),
+        // Only each series' titles are read (orch.md decision 142)
+        Query titlesQuery = new Query();
+        titlesQuery.fields().include("title", "sortTitle");
+        Map<Integer, String> titles = mongo.find(titlesQuery, Document.class, SERIES).stream().collect(Collectors.toMap(
+                d -> number(d.get("_id")),
+                d -> Objects.toString(d.get("sortTitle") != null ? d.get("sortTitle") : d.get("title"), "")
+                        .toLowerCase(Locale.ROOT),
                 (a, b) -> a));
         Map<Integer, Episode> episodes = "episode".equals(key)
                 ? library.episodes(keys.stream().map(HistoryOrder.Keys::episodeId).distinct().toList()).stream()

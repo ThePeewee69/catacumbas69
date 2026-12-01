@@ -19,8 +19,9 @@ that failed left out for a while), 132 (Jackett read by Catasonarr itself), 133 
 runs, the calendar's day card), 134 (each indexer's health: its tests kept) and 136 (only the indexers that passed
 their test are asked), 137 (downloads where they are; the release table sorts and filters) and 138 (one tracking
 id for each flow, from the search to the end of each episode's download), 139 (the activity's lists sort, with their
-tabs, buttons and headings in place), 140 (the indexers in OK, Quarantine and Untested) and 141 (*Search missing*
-for a series or a season).
+tabs, buttons and headings in place), 140 (the indexers in OK, Quarantine and Untested), 141 (*Search missing*
+for a series or a season), 142 (a faster activity; Jackett and RSS in their own tabs) and 143 (each episode's
+*Info*).
 
 ## Status
 
@@ -75,7 +76,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `POST /api/v1/release/search?episodeId=` or `?seriesId=&seasonNumber=`, `GET /api/v1/release/search/{id}`, `POST …/{id}/stop` | Catasonarr's own, for the page (decision 133): start an interactive search, read it while it runs (each indexer as it answers, the releases once done), stop waiting |
 | `GET /api/v3/indexerstatus` | Each indexer's health (decisions 131 and 134): until when it is left out and why, and its last test (when, passed, why not) |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now |
-| `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
+| `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`; Catasonarr's own `lightSeries=true`: the series as id and titles only, decision 142), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
 | `GET /api/v3/episodefile?seriesId=`, `GET/DELETE /api/v3/episodefile/{id}`, `DELETE /episodefile/bulk` | The episodes' files with quality, custom formats and MediaInfo; delete sends to the recycle bin |
 | `/api/v3/config/naming`, `/config/mediamanagement`, `/config/indexer`, `/config/downloadclient` | Sonarr's settings pages, each a view of Catasonarr's settings |
@@ -141,7 +142,8 @@ indexer is tested within a minute, and one whose test failed is tested again whe
 last test passed are asked (decision 136). The list is in three tabs with their counts (decision 140): **OK** (asked),
 **Quarantine** (last test failed, or left out after a failure in a search) with *Test* on each and *Test
 quarantined*, and **Untested** (new ones); each indexer moves by itself to the tab its health says. The page opens on
-OK.
+OK. Jackett and *RSS and releases* have their own tabs next to them; the tabs and the buttons (*Add Torznab*, *Test
+all*, *Test quarantined*) stay at the top while the page scrolls (decision 142).
 The interactive search shows each indexer as it answers (and how long it took), waits at most 45 s, and *Stop
 waiting* decides on what came (decision 133).
 
@@ -153,7 +155,9 @@ history by Catasonarr over every page; the tabs, the buttons and the headings st
 shows each episode's file (quality, size, below the cutoff) with *Search* and *Interactive…* per episode and per
 season, *Search monitored* and *Rescan*, and *Search missing* for the series and for each monitored season: only the
 monitored episodes already aired and without a file, never an upgrade; a season pack only when every episode in it
-is missing, else episode by episode (decision 141). The interactive search lists every release found, best first, with its
+is missing, else episode by episode (decision 141). Each episode has *Info* (decision 143): the episode, its file's
+full path (with *Copy*), size, quality, languages, release group, release and original name, custom formats, the
+video, audio and subtitles ffprobe read, and its last 10 events in the history. The interactive search lists every release found, best first, with its
 score and why it was rejected; any can be grabbed. **Settings** are in sections: General, Indexers (and RSS),
 Download clients (and finished or failed downloads), Profiles, Media management (episode naming, recycle bin,
 extras) and Plex.

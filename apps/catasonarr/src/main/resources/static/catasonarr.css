@@ -807,6 +807,47 @@ input[type='checkbox'] {
   margin-bottom: 0.75rem;
 }
 
+/* An episode's information (orch.md decision 143) */
+dialog.episode-info-dialog {
+  width: min(760px, 94vw);
+}
+
+.episode-info {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.episode-info h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.fact-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0;
+}
+
+.fact-list dt {
+  color: var(--muted);
+}
+
+.fact-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.path-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .overview {
   max-width: 60rem;
   color: #d1d5db;
@@ -1072,6 +1113,10 @@ table.activity.releases th {
 
 .activity-head .toolbar {
   margin-bottom: 0;
+}
+
+.activity-head .indexer-groups {
+  margin-bottom: 0.75rem;
 }
 
 table.activity.sticky-head {

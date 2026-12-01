@@ -1142,6 +1142,9 @@ function seasonBlock(s, season, episodes, fileById) {
       el('td', { textContent: date(e.airDateUtc) }),
       episodeFileCell(s, e, fileById.get(e.episodeFileId)),
       el('td', { className: 'actions' }, [
+        button('Info', 'The episode, its file (full path, size, video, audio, subtitles) and its history', () =>
+          episodeInfo(s, e, fileById.get(e.episodeFileId)),
+        ),
         button('Search', 'Search the indexers for this episode and grab the best release', () =>
           command({ name: 'EpisodeSearch', episodeIds: [e.id] }, `Search for ${episodeCode(e)}`),
         ),
@@ -1195,6 +1198,153 @@ function seasonBlock(s, season, episodes, fileById) {
       el('tbody', {}, rows),
     ]),
   ]);
+}
+
+/**
+ * A list of facts, one per line: a name and its value; those without a value are left out.
+ *
+ * @param {Array<Array>} facts each fact's name and value (text or an element)
+ * @returns {HTMLElement} the list
+ */
+function factList(facts) {
+  return el(
+    'dl',
+    { className: 'fact-list' },
+    facts
+      .filter(([, v]) => v !== null && v !== undefined && v !== '')
+      .flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, [v])]),
+  );
+}
+
+/**
+ * Bits per second as a person reads them.
+ *
+ * @param {number} [bps] the bitrate
+ * @returns {string} e.g. 6.2 Mb/s, or empty when unknown
+ */
+function bitrate(bps) {
+  if (!bps) {
+    return '';
+  }
+  return bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} Mb/s` : `${Math.round(bps / 1e3)} kb/s`;
+}
+
+/**
+ * An episode's information (orch.md decision 143): the episode; its file (full path with Copy, size, quality,
+ * languages, release group, scene and original name, custom formats and score); the video (codec, resolution, bit
+ * depth, dynamic range, frame rate, bitrate, scan, run time), the audio and the subtitles, as ffprobe read them; and
+ * its last events in the history (grabs, imports, failures).
+ *
+ * @param {object} s the series
+ * @param {object} e the episode
+ * @param {object} [f] its file
+ */
+async function episodeInfo(s, e, f) {
+  const historyQuery = `episodeId=${e.id}&page=1&pageSize=10&sortKey=date&sortDirection=descending`;
+  const historyBox = el('div', { className: 'muted small', textContent: 'Reading its history…' });
+  const parts = [
+    el('h3', { textContent: 'Episode' }),
+    factList([
+      ['Episode', `${episodeCode(e)} ${e.title || 'TBA'}`],
+      ['Absolute', e.absoluteEpisodeNumber || ''],
+      ['Aired', e.airDateUtc ? dateTime(e.airDateUtc) : ''],
+      ['Run time', e.runtime ? `${e.runtime} min` : ''],
+      ['Monitored', e.monitored ? 'Yes' : 'No'],
+      ['Overview', e.overview || ''],
+    ]),
+  ];
+  if (!f) {
+    parts.push(el('h3', { textContent: 'File' }), el('p', { className: 'muted', textContent: 'No file yet.' }));
+  } else {
+    const mi = f.mediaInfo || {};
+    const copy = button('Copy', 'Copy the full path to the clipboard', () =>
+      navigator.clipboard.writeText(f.path || f.relativePath).then(
+        () => toast('Path copied'),
+        (err) => toast(err.message, true),
+      ),
+    );
+    const formats = (f.customFormats || []).map((c) => c.name).join(', ');
+    parts.push(
+      el('h3', { textContent: 'File' }),
+      factList([
+        [
+          'Full path',
+          el('span', { className: 'path-line' }, [el('code', { textContent: f.path || f.relativePath }), copy]),
+        ],
+        ['Size', `${bytes(f.size)} (${Number(f.size).toLocaleString()} bytes)`],
+        ['Quality', `${qualityName(f.quality)}${f.qualityCutoffNotMet ? ' · below the profile’s cutoff' : ''}`],
+        ['Languages', (f.languages || []).map((l) => l.name).join(', ')],
+        ['Release group', f.releaseGroup || ''],
+        ['Release', f.sceneName || ''],
+        ['Original name', f.originalFilePath || ''],
+        ['Custom formats', formats ? `${formats} (score ${f.customFormatScore})` : ''],
+        ['Release type', f.releaseType && f.releaseType !== 'unknown' ? f.releaseType : ''],
+        ['Episodes in it', (f.episodeIds || []).length > 1 ? `${f.episodeIds.length} episodes` : ''],
+        ['Added', f.dateAdded ? dateTime(f.dateAdded) : ''],
+      ]),
+      el('h3', { textContent: 'Video' }),
+      f.mediaInfo
+        ? factList([
+            ['Codec', mi.videoCodec],
+            ['Resolution', mi.resolution],
+            ['Bit depth', mi.videoBitDepth ? `${mi.videoBitDepth}-bit` : ''],
+            ['Dynamic range', mi.videoDynamicRangeType || mi.videoDynamicRange || 'SDR'],
+            [
+              'Frame rate',
+              mi.videoFps
+                ? `${Number(mi.videoFps)
+                    .toFixed(3)
+                    .replace(/\.?0+$/, '')} fps`
+                : '',
+            ],
+            ['Bitrate', bitrate(mi.videoBitrate)],
+            ['Scan', mi.scanType],
+            ['Run time', mi.runTime],
+          ])
+        : el('p', { className: 'muted', textContent: 'Not read yet (ffprobe reads it at the next rescan).' }),
+      el('h3', { textContent: 'Audio and subtitles' }),
+      f.mediaInfo
+        ? factList([
+            ['Audio', [mi.audioCodec, mi.audioChannels ? `${mi.audioChannels} ch` : ''].filter(Boolean).join(' · ')],
+            ['Audio bitrate', bitrate(mi.audioBitrate)],
+            ['Audio languages', mi.audioLanguages],
+            ['Audio streams', mi.audioStreamCount > 1 ? mi.audioStreamCount : ''],
+            ['Subtitles', mi.subtitles || 'None'],
+          ])
+        : el('p', { className: 'muted', textContent: 'Not read yet.' }),
+    );
+  }
+  parts.push(el('h3', { textContent: 'History' }), historyBox);
+  const dialog = modal(
+    `${s.title} ${episodeCode(e)}`,
+    [
+      el('div', { className: 'episode-info' }, parts),
+      el('div', { className: 'browser-actions' }, [button('Close', 'Close', () => dialog.close())]),
+    ],
+    'episode-info-dialog',
+  );
+  try {
+    const history = await api('GET', `/api/v3/history?${historyQuery}`);
+    historyBox.className = '';
+    historyBox.replaceChildren(
+      history.records.length
+        ? el('table', { className: 'activity' }, [
+            el('tbody', {}, [
+              ...history.records.map((h) =>
+                el('tr', {}, [
+                  el('td', { textContent: dateTime(h.date) }),
+                  el('td', { textContent: h.eventType }),
+                  el('td', { className: 'release-title', textContent: h.sourceTitle }),
+                  el('td', { className: 'muted small', textContent: historyDetail(h) }),
+                ]),
+              ),
+            ]),
+          ])
+        : el('p', { className: 'muted', textContent: 'Nothing in its history yet.' }),
+    );
+  } catch (err) {
+    historyBox.textContent = `History not read: ${err.message}`;
+  }
 }
 
 /**
@@ -2245,9 +2395,11 @@ async function queueView(tabs) {
   const order = activityOrder('queue', { sort: null, desc: false });
   const thead = el('thead');
   const tbody = el('tbody');
+  // Each row is made once: a new order only moves them (orch.md decision 142)
+  const made = new Map(data.records.map((q) => [q, rowOf(q)]));
   const draw = () => {
     thead.replaceChildren(sortingHeadings(QUEUE_COLUMNS, order, 'queue', draw));
-    tbody.replaceChildren(...sortedRecords(data.records, QUEUE_SORT, order).map(rowOf));
+    tbody.replaceChildren(...sortedRecords(data.records, QUEUE_SORT, order).map((q) => made.get(q)));
   };
   draw();
   const toolbar = el('div', { className: 'toolbar' }, [
@@ -2348,7 +2500,8 @@ async function historyView(tabs) {
   // Sorted by Catasonarr over the whole history, not only this page (orch.md decision 139)
   const order = activityOrder('history', { sort: 'date', desc: true });
   const sortQuery = `&sortKey=${order.sort || 'date'}&sortDirection=${order.desc ? 'descending' : 'ascending'}`;
-  const query = `page=${historyPageNumber}&pageSize=${pageSize}&includeSeries=true&includeEpisode=true${sortQuery}`;
+  // lightSeries: only each series' id and titles, Catasonarr's own (orch.md decision 142)
+  const query = `page=${historyPageNumber}&pageSize=${pageSize}&includeSeries=true&lightSeries=true&includeEpisode=true${sortQuery}`;
   const data = await api('GET', `/api/v3/history?${query}${historyEvent ? `&eventType=${historyEvent}` : ''}`);
   const pages = Math.max(1, Math.ceil(data.totalRecords / pageSize));
   const filter = select(HISTORY_EVENTS, historyEvent, { tip: 'Show only one kind of event' });
@@ -2461,9 +2614,10 @@ async function blocklistView(tabs) {
   const order = activityOrder('blocklist', { sort: 'date', desc: true });
   const thead = el('thead');
   const tbody = el('tbody');
+  const made = new Map(data.records.map((b) => [b, rowOf(b)]));
   const draw = () => {
     thead.replaceChildren(sortingHeadings(BLOCKLIST_COLUMNS, order, 'blocklist', draw));
-    tbody.replaceChildren(...sortedRecords(data.records, BLOCKLIST_SORT, order).map(rowOf));
+    tbody.replaceChildren(...sortedRecords(data.records, BLOCKLIST_SORT, order).map((b) => made.get(b)));
   };
   draw();
   const toolbar = el('div', { className: 'toolbar' }, [
@@ -3076,6 +3230,12 @@ const INDEXER_GROUPS = [
   ['untested', 'Untested', 'New ones, tested within a minute: not asked until their test passes'],
 ];
 
+/** The other tabs of Settings → Indexers (orch.md decision 142): key, heading and what it holds. */
+const INDEXER_PAGES = [
+  ['jackett', 'Jackett', 'Jackett read by Catasonarr itself: its address, API key and sync'],
+  ['rss', 'RSS and releases', 'How often the RSS sync runs, and which releases are too new or too big'],
+];
+
 /**
  * Which group an indexer is in (orch.md decision 140), as the searches decide whom to ask (decision 136).
  *
@@ -3091,10 +3251,11 @@ function indexerGroup(h) {
 }
 
 /**
- * The indexers, in three groups (OK, Quarantine, Untested), and the RSS sync's settings.
+ * The indexers, in three groups (OK, Quarantine, Untested), Jackett and the RSS sync's settings, each in its tab; the
+ * tabs and the indexers' buttons stay under the top bar while the page scrolls (orch.md decisions 140 and 142).
  *
  * @param {HTMLElement} tabs the tabs
- * @param {string} [group] the group shown: OK when the page is opened, the same one when it is drawn again
+ * @param {string} [group] the tab shown: OK when the page is opened, the same one when it is drawn again
  */
 async function indexersSettings(tabs, group = 'ok') {
   const [indexers, schema, tags, clients, statuses] = await Promise.all([
@@ -3125,7 +3286,7 @@ async function indexersSettings(tabs, group = 'ok') {
     }
     await again(); // its test, as kept, decides its group
   };
-  const rows = groups[group].map((i) =>
+  const rows = (groups[group] || []).map((i) =>
     el('tr', {}, [
       el('td', {}, [i.name, marks.get(i.id), ...indexerHealth(health.get(i.id))]),
       el(
@@ -3193,12 +3354,12 @@ async function indexersSettings(tabs, group = 'ok') {
   const groupTabs = el(
     'div',
     { className: 'indexer-groups', role: 'tablist', 'aria-label': 'Indexers by health' },
-    INDEXER_GROUPS.map(([key, label, tip]) => {
+    [...INDEXER_GROUPS, ...INDEXER_PAGES].map(([key, label, tip]) => {
       const tab = el('button', {
         type: 'button',
         role: 'tab',
         className: key === group ? 'tab active' : 'tab',
-        textContent: `${label} (${groups[key].length})`,
+        textContent: groups[key] ? `${label} (${groups[key].length})` : label,
         tip,
       });
       tab.setAttribute('aria-selected', String(key === group));
@@ -3211,38 +3372,28 @@ async function indexersSettings(tabs, group = 'ok') {
     quarantine: 'None in quarantine: every tested indexer works.',
     untested: 'None waiting for its first test.',
   };
-  page.replaceChildren(
-    tabs,
-    el('section', {}, [
-      el('h2', { textContent: 'Indexers' }),
-      el('p', {
-        className: 'muted',
-        textContent:
-          'Torznab only. Prowlarr adds and updates them here as it does in Sonarr (Prowlarr → Apps → Sonarr, with Catasonarr’s address and API key).',
-      }),
-      groupTabs,
-      rows.length
-        ? el('table', {}, [el('tbody', {}, rows)])
-        : el('p', { className: 'empty', textContent: none[group] }),
-      el('div', { className: 'toolbar' }, [
-        button(
-          'Add Torznab',
-          'Add a Torznab indexer by hand',
-          () => providerDialog('indexer', { ...schema[0], name: '' }, tags, clients),
-          'primary',
-        ),
-        indexers.length ? button('Test all', 'Check that every indexer answers', testAll) : null,
-        group === 'quarantine' && rows.length
-          ? button(
-              'Test quarantined',
-              'Test only the indexers in quarantine; those that pass go back to OK',
-              testQuarantined,
-            )
-          : null,
-      ]),
-    ]),
-    await jackettSection(),
-    await settingsForm(
+  const isGroup = Boolean(groups[group]);
+  const toolbar = el('div', { className: 'toolbar' }, [
+    button(
+      'Add Torznab',
+      'Add a Torznab indexer by hand',
+      () => providerDialog('indexer', { ...schema[0], name: '' }, tags, clients),
+      'primary',
+    ),
+    indexers.length ? button('Test all', 'Check that every indexer answers', testAll) : null,
+    groups.quarantine.length
+      ? button(
+          'Test quarantined',
+          'Test only the indexers in quarantine; those that pass go back to OK',
+          testQuarantined,
+        )
+      : null,
+  ]);
+  let body;
+  if (group === 'jackett') {
+    body = await jackettSection();
+  } else if (group === 'rss') {
+    body = await settingsForm(
       'RSS and releases',
       'How often the indexers’ newest releases are read, and which are too new or too big.',
       '/api/v3/config/indexer',
@@ -3266,10 +3417,26 @@ async function indexersSettings(tabs, group = 'ok') {
           tip: 'Never grab a release bigger than this; 0 for no limit',
         },
       ],
-    ),
-  );
+    );
+  } else {
+    body = el('section', {}, [
+      el('h2', { textContent: 'Indexers' }),
+      el('p', {
+        className: 'muted',
+        textContent:
+          'Torznab only. Prowlarr adds and updates them here as it does in Sonarr (Prowlarr → Apps → Sonarr, with Catasonarr’s address and API key).',
+      }),
+      rows.length
+        ? el('table', {}, [el('tbody', {}, rows)])
+        : el('p', { className: 'empty', textContent: none[group] }),
+    ]);
+  }
+  // The tabs, and the indexers' buttons, stay in place while the page scrolls (orch.md decision 142)
+  page.replaceChildren(activityHead(tabs, el('div', {}, [groupTabs, isGroup ? toolbar : null])), body);
   onChange = (change) => {
-    const editing = document.activeElement && document.activeElement.closest('.jackett');
+    // Not while something is being typed in Jackett's or the RSS sync's settings
+    const typing = document.activeElement && page.contains(document.activeElement);
+    const editing = typing && document.activeElement.matches('input, select, textarea');
     if (['indexer', 'settings'].includes(change.entity) && !document.querySelector('dialog[open]') && !editing) {
       redraw(() => indexersSettings(tabs, group));
     }
