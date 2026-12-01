@@ -1907,7 +1907,8 @@ Catasonarr (2026-11-21):
      in the tooltip) at the **bottom of the side bar**, as Seerr's, and in Settings → General → About on a phone,
      from `GET /api/v1/version` (the jar's `build-info`; `dev` from the IDE). Not Sonarr's version, which
      `/api/v3/system/status` reports to Sonarr's clients. (c) **The filter stays**: the filter of Series, the search
-     of Add series and the bar of Import library stay under the top bar while the page scrolls.
+     of Add series, the bar of Import library and the tabs of Settings and Activity stay under the top bar while the
+     page scrolls.
 
 128. **A fast Series page.** With 565 series the page was slow for three reasons, each answered: (a) **Pictures**: TMDB's
      posters came at their original size (often 1 to 3 MB each). Catasonarr now **keeps each series' poster

@@ -709,11 +709,17 @@ tbody tr:hover {
 
 /* ══ Activity, interactive search and the settings' sections (orch.md decision 122) ══ */
 .tabs {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
-  margin-bottom: 1.25rem;
+  margin: 0 -1.75rem 1.25rem;
+  padding: 0 1.75rem;
+  background: var(--bar);
   border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(12px);
 }
 
 .tab {
@@ -1120,6 +1126,11 @@ section h2 {
   .toolbar.sticky {
     margin: 0 -1rem 1rem;
     padding: 0.6rem 1rem;
+  }
+
+  .tabs {
+    margin: 0 -1rem 1rem;
+    padding: 0 1rem;
   }
 
   .topbar-user [data-testid='user-name'] {
