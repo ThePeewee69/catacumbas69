@@ -257,7 +257,8 @@ public class CommandService implements AutoCloseable {
                 }
                 return search.episodeSearch(episodeIds, actor).message();
             case "missingepisodesearch":
-                return search.missingSearch(seriesId, actor).message();
+                // seasonNumber is Catasonarr's own: the Search missing of one season (orch.md decision 141)
+                return search.missingSearch(seriesId, number(body.get("seasonNumber")), actor).message();
             case "cutoffunmetepisodesearch":
                 return search.cutoffUnmetSearch(seriesId, actor).message();
             default:

@@ -47,7 +47,7 @@ class TrackedDownloadFlowTest {
     private static final String RELEASE = "Animal.Control.S05E09.1080p.WEB.h264-GRP";
 
     /** One event told, with the flow it was told in. */
-    private record Told(String type, String subject, String trackingId, Map<String, ?> details) {
+    private record Told(String type, String subject, String trackingId, Map<String, Object> details) {
     }
 
     @TempDir

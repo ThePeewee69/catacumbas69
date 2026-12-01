@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -219,14 +220,29 @@ public class AutomaticSearch {
     }
 
     /**
-     * Searches the monitored, aired episodes without a file, of a series or of all: a season search where two or
-     * more of a season are missing, else an episode search.
+     * Searches the monitored, aired episodes without a file, of a series or of all, as Sonarr's
+     * {@code MissingEpisodeSearch}: a season search where two or more of a season are missing, else an episode
+     * search. Only what is missing is grabbed (orch.md decision 141): a release is taken only when every episode it
+     * holds is missing, so a season pack that would also replace files already there is left out, and the missing
+     * episodes no release found covers are then searched one by one.
      *
      * @param seriesId the series, or {@code null} for all
      * @param actor who asked
      * @return what it did
      */
     public Result missingSearch(Integer seriesId, String actor) {
+        return missingSearch(seriesId, null, actor);
+    }
+
+    /**
+     * Searches the missing episodes of a series, or of one of its seasons (orch.md decision 141).
+     *
+     * @param seriesId the series, or {@code null} for all
+     * @param seasonNumber only this season (with a series), or {@code null}
+     * @param actor who asked
+     * @return what it did
+     */
+    public Result missingSearch(Integer seriesId, Integer seasonNumber, String actor) {
         List<Series> series = seriesId == null ? library.allSeries()
                 : List.of(library.series(seriesId).orElseThrow(() -> new NotFoundException("Series " + seriesId)));
         Instant now = clock.instant();
@@ -236,18 +252,35 @@ public class AutomaticSearch {
             Map<Integer, List<Episode>> missing = library.episodes(s.id()).stream()
                     .filter(Episode::monitored).filter(e -> e.airDateUtc() != null && e.airDateUtc().isBefore(now))
                     .filter(e -> !withFiles.containsKey(e.id()))
+                    .filter(e -> seasonNumber == null || e.seasonNumber() == seasonNumber)
                     .filter(e -> s.seasons().stream().anyMatch(x -> x.seasonNumber() == e.seasonNumber()
                             && x.monitored()))
                     .collect(Collectors.groupingBy(Episode::seasonNumber, LinkedHashMap::new, Collectors.toList()));
-            missing.forEach((season, episodes) -> {
-                if (episodes.size() > 1 && !"daily".equals(s.seriesType())) {
-                    all.addAll(search.seasonSearch(s.id(), season, true, false, false));
-                } else {
-                    episodes.forEach(e -> all.addAll(search.episodeSearch(e.id(), false, false)));
-                }
-            });
+            missing.forEach((season, episodes) -> all.addAll(missingOfSeason(s, season, episodes)));
         }
         return process(all, all.size(), actor);
+    }
+
+    /** A season's missing episodes: its pack when every episode in it is missing, else each episode by itself. */
+    private List<DownloadDecision> missingOfSeason(Series s, int season, List<Episode> episodes) {
+        Set<Integer> wanted = episodes.stream().map(Episode::id).collect(Collectors.toSet());
+        List<DownloadDecision> found = new ArrayList<>();
+        if (episodes.size() > 1 && !"daily".equals(s.seriesType())) {
+            found.addAll(onlyMissing(search.seasonSearch(s.id(), season, true, false, false), wanted));
+        }
+        Set<Integer> covered = found.stream().filter(DownloadDecision::approved)
+                .flatMap(d -> d.remoteEpisode().episodeIds().stream()).collect(Collectors.toSet());
+        episodes.stream().filter(e -> !covered.contains(e.id()))
+                .forEach(e -> found.addAll(onlyMissing(search.episodeSearch(e.id(), false, false), wanted)));
+        return found;
+    }
+
+    /** The releases whose every episode is missing: nothing already on disk is replaced. */
+    private static List<DownloadDecision> onlyMissing(List<DownloadDecision> found, Set<Integer> wanted) {
+        return found.stream().filter(d -> {
+            List<Integer> ids = d.remoteEpisode().episodeIds();
+            return !ids.isEmpty() && wanted.containsAll(ids);
+        }).toList();
     }
 
     /**

@@ -19,7 +19,8 @@ that failed left out for a while), 132 (Jackett read by Catasonarr itself), 133 
 runs, the calendar's day card), 134 (each indexer's health: its tests kept) and 136 (only the indexers that passed
 their test are asked), 137 (downloads where they are; the release table sorts and filters) and 138 (one tracking
 id for each flow, from the search to the end of each episode's download), 139 (the activity's lists sort, with their
-tabs, buttons and headings in place) and 140 (the indexers in OK, Quarantine and Untested).
+tabs, buttons and headings in place), 140 (the indexers in OK, Quarantine and Untested) and 141 (*Search missing*
+for a series or a season).
 
 ## Status
 
@@ -78,7 +79,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
 | `GET /api/v3/episodefile?seriesId=`, `GET/DELETE /api/v3/episodefile/{id}`, `DELETE /episodefile/bulk` | The episodes' files with quality, custom formats and MediaInfo; delete sends to the recycle bin |
 | `/api/v3/config/naming`, `/config/mediamanagement`, `/config/indexer`, `/config/downloadclient` | Sonarr's settings pages, each a view of Catasonarr's settings |
-| `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch`, `CutoffUnmetEpisodeSearch`, `RssSync`, `RefreshMonitoredDownloads` |
+| `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch` (with Catasonarr's own `seasonNumber` for one season; only what is missing is grabbed, decision 141), `CutoffUnmetEpisodeSearch`, `RssSync`, `RefreshMonitoredDownloads` |
 | `GET /api/v1/apikey` | Catasonarr's own, for Settings → General's *Show* and *Copy* (decision 123): the API key, through the Dex session only (the key itself never reaches `/api/v1`); never cached, each read an event |
 | `GET/PUT /api/v3/catasonarr/settings`, `POST /api/v3/catasonarr/plex/test` | Catasonarr's own: every setting (Plex included, its token never) and the Plex test |
 | `GET /MediaCover/{id}/poster.jpg`, `fanart.jpg` | A series' poster and fanart kept by Catasonarr (decision 128), for the page (Dex session); kept a year by the browser |
@@ -150,7 +151,9 @@ release now), the history (a page at a time, by event; mark a grab as failed) an
 history by Catasonarr over every page; the tabs, the buttons and the headings stay in place while a list scrolls
 (decision 139). A series' page
 shows each episode's file (quality, size, below the cutoff) with *Search* and *Interactive…* per episode and per
-season, *Search monitored* and *Rescan*. The interactive search lists every release found, best first, with its
+season, *Search monitored* and *Rescan*, and *Search missing* for the series and for each monitored season: only the
+monitored episodes already aired and without a file, never an upgrade; a season pack only when every episode in it
+is missing, else episode by episode (decision 141). The interactive search lists every release found, best first, with its
 score and why it was rejected; any can be grabbed. **Settings** are in sections: General, Indexers (and RSS),
 Download clients (and finished or failed downloads), Profiles, Media management (episode naming, recycle bin,
 extras) and Plex.

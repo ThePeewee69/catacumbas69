@@ -808,6 +808,8 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, Search missing** (decision 141): a series' page searches only what is missing, of the series or of
+  one season, never an upgrade.
 - **2026-12-01, the indexers in quarantine** (decision 140): Settings → Indexers in tabs OK, Quarantine and Untested,
   with counts, *Test* on each indexer in quarantine and *Test quarantined*.
 - **2026-12-01, the activity sorts** (decision 139): every column of the queue, the history (over every page) and the
@@ -2138,3 +2140,12 @@ Catasonarr (2026-11-21):
      (after a test, a change, or when the page is opened). In Quarantine each indexer has *Test* and the list has *Test
      quarantined* (each test kept by Catasonarr, `POST /api/v3/indexer/test`); one that passes goes back to OK. The
      page always opens on OK; a test or a change keeps the tab shown.
+
+141. **Search missing.** A series' page has *Search missing* next to *Search monitored*, and in each monitored season
+     next to *Search season*: `MissingEpisodeSearch` with `seriesId` and, for a season, Catasonarr's own
+     `seasonNumber`. It searches the monitored episodes of monitored seasons already aired and without a file, as
+     Sonarr (a season search where two or more of a season are missing, else an episode search), but **only what is
+     missing is grabbed**, for every `MissingEpisodeSearch` (also the one after adding a series): a release is taken
+     only when every episode in it is missing, so a season pack that would also replace a file on disk (an upgrade)
+     is left out, and the missing episodes no approved release covers are then searched one by one. Nothing is
+     searched on a schedule: the RSS sync stays the only automatic way in (as Sonarr).

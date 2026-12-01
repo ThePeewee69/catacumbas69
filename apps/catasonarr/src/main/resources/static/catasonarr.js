@@ -954,6 +954,11 @@ async function detailPage(id) {
         button('Search monitored', 'Search the indexers for every monitored episode missing or below the cutoff', () =>
           command({ name: 'SeriesSearch', seriesId: s.id }, `Search for ${s.title}`),
         ),
+        button(
+          'Search missing',
+          'Search only the monitored episodes already aired and without a file; nothing on disk is replaced',
+          () => command({ name: 'MissingEpisodeSearch', seriesId: s.id }, `Search for what ${s.title} is missing`),
+        ),
         button('Rescan', "Read the series' folder again: new, changed and missing files", () =>
           command({ name: 'RescanSeries', seriesId: s.id }, `Rescan of ${s.title}`),
         ),
@@ -1160,6 +1165,18 @@ function seasonBlock(s, season, episodes, fileById) {
           `Search for season ${season.seasonNumber}`,
         ),
       ),
+      // Only what is missing, never an upgrade (orch.md decision 141); a season not monitored is not searched
+      season.monitored
+        ? button(
+            'Search missing',
+            'Search only this season’s monitored episodes already aired and without a file; nothing on disk is replaced',
+            () =>
+              command(
+                { name: 'MissingEpisodeSearch', seriesId: s.id, seasonNumber: season.seasonNumber },
+                `Search for what season ${season.seasonNumber} is missing`,
+              ),
+          )
+        : null,
       button('Interactive…', 'See every release the indexers have for this season, and pick one', () =>
         interactiveSearch(
           `seriesId=${s.id}&seasonNumber=${season.seasonNumber}`,
