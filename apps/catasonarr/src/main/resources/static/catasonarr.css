@@ -691,6 +691,10 @@ input[type='checkbox'] {
   border-color: transparent;
 }
 
+.form-note {
+  margin: -0.4rem 0 0;
+}
+
 .indexer-test {
   max-width: 520px;
   margin-top: 0.2rem;

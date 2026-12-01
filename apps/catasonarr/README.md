@@ -114,7 +114,7 @@ the rows already there keep their choices.
 
 **Jackett** (decision 132): in Settings → Indexers → Jackett, give Jackett's address (with its base path, e.g.
 `http://jackett.catacumbas69.com:8080/jackett`), **Get API key from Jackett** (when Jackett has no admin password),
-tick **Keep its indexers** and **Save**: each indexer configured in Jackett that searches TV becomes "<name>
+tick **Sync Jackett's indexers** and **Save**: each indexer configured in Jackett that searches TV becomes "<name>
 (Jackett)" here, kept in step every hour, as Prowlarr's full sync. Delete Prowlarr's "Jackett all" indexer then.
 
 **Indexers that fail** (decision 131): an indexer that fails is left out of the searches and the RSS sync for a

@@ -2715,7 +2715,11 @@ async function jackettSection() {
     'aria-label': 'Jackett’s API key',
     tip: 'Kept by Catasonarr and never shown; ******** keeps the one kept',
   });
-  const enabled = el('input', { type: 'checkbox', checked: jackett.enabled });
+  const enabled = el('input', {
+    type: 'checkbox',
+    checked: jackett.enabled,
+    tip: 'Keep a “<name> (Jackett)” indexer for each of Jackett’s, in step every hour and on save',
+  });
   const result = el('p', { className: 'test-result', role: 'status' });
   const last = el('p', { className: 'muted small' });
   const showLast = (j) => {
@@ -2781,7 +2785,13 @@ async function jackettSection() {
     el('div', { className: 'form' }, [
       ...formRow('Address', url),
       ...formRow('API key', apiKey),
-      ...formRow('Keep its indexers', enabled),
+      ...formRow('Sync Jackett’s indexers', enabled),
+      el('span'),
+      el('p', {
+        className: 'muted small form-note',
+        textContent:
+          'Unticked and saved, every “(Jackett)” indexer is deleted here; the address and the API key are kept, so ticking it again brings them back.',
+      }),
     ]),
     result,
     last,

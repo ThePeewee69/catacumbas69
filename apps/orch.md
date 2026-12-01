@@ -2013,7 +2013,7 @@ Catasonarr (2026-11-21):
      Jackett are deleted and changes made to them here are put back, every hour and on each save; turning it off
      deletes them. Settings → Indexers → **Jackett**: the address (with Jackett's base path; not filled in by
      default), the API key (never shown, `********` keeps it; **Get API key from Jackett** reads it from
-     `/api/v2.0/server/config` when Jackett has no admin password, and keeps it at once), **Keep its indexers**,
+     `/api/v2.0/server/config` when Jackett has no admin password, and keeps it at once), **Sync Jackett's indexers**,
      **Test** (how many of Jackett's indexers search TV), **Sync now**, and the last sync's time and result. Kept in
      `catasonarr_jackett`; Catasonarr's own `/api/v1/jackett` (`GET`, `PUT`, `POST /apikey`, `/test`, `/sync`),
      through the Dex session only. The key is never in an answer, a log or an event (an invalid address is not
