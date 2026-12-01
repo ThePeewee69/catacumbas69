@@ -799,6 +799,8 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-01, only the indexers that passed their test** (decision 136): searches and the RSS sync ask only them;
+  a failed one is tested again when its time comes; the search dialog lists only those asked.
 - **2026-12-01, why no download client** (decision 135): a grab with no client says why (none on, the indexer's
   client off, or tags the series does not have).
 - **2026-12-01, each indexer's health** (decision 134): every test kept (result, time, when the indexer may be
@@ -2050,3 +2052,10 @@ Catasonarr (2026-11-21):
      answer said only "No download client is available"; it now says why: no client is on; the indexer's own
      client is off or gone; or the enabled clients have tags the series does not have (give the series one of
      them, or take the tags off a client).
+
+136. **Only the indexers that passed their test.** The searches (interactive and automatic) and the RSS sync ask
+     only the indexers whose **last test passed** and that no failure in a search keeps out
+     (`IndexerStatusService.usable`). A new indexer is tested within a minute (decision 134); one whose test failed
+     is **tested again when its time comes** (Prowlarr's "disabled till", or an hour), every minute's check, so it
+     comes back by itself when it works again. The search dialog lists only the indexers asked; those not asked are
+     counted ("N not asked, see Settings → Indexers"), where each one's last test says why.

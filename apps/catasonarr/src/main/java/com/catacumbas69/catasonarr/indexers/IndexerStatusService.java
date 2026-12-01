@@ -76,6 +76,39 @@ public class IndexerStatusService {
     }
 
     /**
+     * An indexer's health.
+     *
+     * @param indexerId the indexer
+     * @return its status, if it has one
+     */
+    public Optional<IndexerStatus> get(int indexerId) {
+        return Optional.ofNullable(statuses().get(indexerId));
+    }
+
+    /**
+     * Whether an indexer may be asked (decision 136): its last test passed and no search failure keeps it out.
+     *
+     * @param indexerId the indexer
+     * @return whether it may
+     */
+    public boolean usable(int indexerId) {
+        IndexerStatus s = statuses().get(indexerId);
+        return s != null && Boolean.TRUE.equals(s.lastTestPassed()) && disabled(indexerId).isEmpty();
+    }
+
+    /**
+     * Whether an indexer's test failed and its time to be tried again has come (decision 136).
+     *
+     * @param indexerId the indexer
+     * @return whether to test it again
+     */
+    public boolean dueForRetest(int indexerId) {
+        IndexerStatus s = statuses().get(indexerId);
+        return s != null && Boolean.FALSE.equals(s.lastTestPassed())
+                && (s.disabledTill() == null || !s.disabledTill().isAfter(clock.instant()));
+    }
+
+    /**
      * Whether an indexer was ever tested (a new one is tested within a minute, decision 134).
      *
      * @param indexerId the indexer

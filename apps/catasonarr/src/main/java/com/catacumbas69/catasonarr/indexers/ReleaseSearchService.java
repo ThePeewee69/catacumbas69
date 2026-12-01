@@ -299,13 +299,19 @@ public class ReleaseSearchService implements AutoCloseable {
                 .toList();
         List<IndexerOutcome> answers = new ArrayList<>();
         Map<Indexer, Future<Fetched>> futures = new LinkedHashMap<>();
+        // Only the indexers whose last test passed, and that no failure keeps out, are asked (decision 136)
         for (Indexer indexer : wanted) {
-            Optional<IndexerStatus> off = status.disabled(indexer.id());
-            if (off.isPresent()) {
-                answers.add(new IndexerOutcome(indexer.id(), indexer.name(), "disabled", 0, off.get().lastError(),
-                        off.get().disabledTill()));
-            } else {
+            Optional<IndexerStatus> st = status.get(indexer.id());
+            if (status.usable(indexer.id())) {
                 futures.put(indexer, pool.submit(() -> fetch(indexer, c)));
+            } else if (st.isEmpty() || st.get().lastTest() == null) {
+                answers.add(new IndexerOutcome(indexer.id(), indexer.name(), "disabled", 0, "Not tested yet", null));
+            } else if (!Boolean.TRUE.equals(st.get().lastTestPassed())) {
+                answers.add(new IndexerOutcome(indexer.id(), indexer.name(), "disabled", 0, "Its last test failed: "
+                        + st.get().lastTestMessage(), st.get().disabledTill()));
+            } else {
+                answers.add(new IndexerOutcome(indexer.id(), indexer.name(), "disabled", 0, st.get().lastError(),
+                        st.get().disabledTill()));
             }
         }
         List<IndexerOutcome> waiting = new ArrayList<>(answers);

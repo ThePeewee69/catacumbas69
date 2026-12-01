@@ -56,6 +56,19 @@ class IndexerStatusServiceTest {
     }
 
     @Test
+    void onlyAPassedTest_makesItUsable_andAFailedOneIsTestedAgainWhenItsTimeComes() {
+        assertThat(status.usable(20)).isFalse();
+        status.tested(20, true, null, java.time.Duration.ofHours(1));
+        assertThat(status.usable(20)).isTrue();
+
+        status.tested(21, false, "Unable to connect", java.time.Duration.ofHours(1));
+        assertThat(status.usable(21)).isFalse();
+        assertThat(status.dueForRetest(21)).isFalse();
+        status.tested(22, false, "Indexer is disabled till 11/30/2026 10:00:00 due to", java.time.Duration.ZERO);
+        assertThat(status.dueForRetest(22)).isTrue();
+    }
+
+    @Test
     void aSuccessInASearch_keepsTheLastTest() {
         status.tested(9, true, null, java.time.Duration.ofHours(1));
         status.failure(9, "The indexer answered HTTP 500");

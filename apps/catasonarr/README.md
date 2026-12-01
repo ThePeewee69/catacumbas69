@@ -16,7 +16,8 @@ backup's zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import), 1
 that stays), 128 (a fast Series page: pictures kept, statistics in one pass, the list kept), 129 (loading and
 error cards, with the trace id and Grafana), 130 (the calendar and its iCal feed), 131 (searches that end, indexers
 that failed left out for a while), 132 (Jackett read by Catasonarr itself), 133 (a search followed while it
-runs, the calendar's day card) and 134 (each indexer's health: its tests kept).
+runs, the calendar's day card), 134 (each indexer's health: its tests kept) and 136 (only the indexers that passed
+their test are asked).
 
 ## Status
 
@@ -121,7 +122,8 @@ while that grows with each failure in a row (1 minute up to a day, as Sonarr), a
 disabled it ("Indexer is disabled till …"). Settings → Indexers says which are left out and why; *Test all* brings
 back those that work again. Each test is kept (decision 134): its result, its time and when the indexer may be asked
 (at once when it passed; when it failed, Prowlarr's "disabled till", else an hour), shown under each name; a new
-indexer is tested within a minute, so only those that work are asked.
+indexer is tested within a minute, and one whose test failed is tested again when its time comes. Only those whose
+last test passed are asked (decision 136).
 The interactive search shows each indexer as it answers (and how long it took), waits at most 45 s, and *Stop
 waiting* decides on what came (decision 133).
 

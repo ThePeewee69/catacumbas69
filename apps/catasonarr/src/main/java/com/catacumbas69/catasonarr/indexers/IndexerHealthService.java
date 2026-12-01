@@ -16,9 +16,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
- * The indexers' tests (orch.md decision 134): each test's result and time are kept, and decide when the indexer is
- * asked (at once when it passed; when it failed, when Prowlarr said it disabled it, else in an hour). A new indexer
- * (added by Prowlarr, by the Jackett sync or by hand) is tested within a minute, so its health is known.
+ * The indexers' tests (orch.md decisions 134 and 136): each test's result and time are kept; only the indexers whose
+ * last test passed are asked. A new indexer (added by Prowlarr, by the Jackett sync or by hand) is tested within a
+ * minute, and one whose test failed is tested again when its time comes (Prowlarr's date, or an hour).
  */
 @Service
 public class IndexerHealthService {
@@ -99,14 +99,18 @@ public class IndexerHealthService {
         return test(indexers.all());
     }
 
-    /** Tests the indexers never tested (the new ones), every minute. */
+    /**
+     * Every minute, tests the indexers never tested (the new ones) and those whose test failed once their time has
+     * come (Prowlarr's date, or an hour): only those whose last test passed are asked (decision 136).
+     */
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1M")
     public void testNew() {
         try {
-            List<Indexer> untested = indexers.all().stream().filter(i -> !status.tested(i.id())).toList();
-            if (!untested.isEmpty()) {
-                long failed = test(untested).stream().filter(r -> !Boolean.TRUE.equals(r.get("isValid"))).count();
-                LOG.info("Tested {} new indexers: {} failed", untested.size(), failed);
+            List<Indexer> due = indexers.all().stream()
+                    .filter(i -> !status.tested(i.id()) || status.dueForRetest(i.id())).toList();
+            if (!due.isEmpty()) {
+                long failed = test(due).stream().filter(r -> !Boolean.TRUE.equals(r.get("isValid"))).count();
+                LOG.info("Tested {} new or due indexers: {} failed", due.size(), failed);
             }
         } catch (RuntimeException e) {
             LOG.warn("New indexers not tested, tried again in a minute: {}", e.getMessage());

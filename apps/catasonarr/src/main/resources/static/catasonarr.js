@@ -2120,17 +2120,19 @@ const INDEXER_ANSWERS = {
  */
 function indexerAnswers(indexers, releases) {
   const count = (state) => indexers.filter((i) => i.state === state).length;
+  // Only the indexers asked are listed: those not asked (not tested, test failed) are in Settings → Indexers
+  const asked = indexers.filter((i) => i.state !== 'disabled');
   const problems = [
     count('failed') && `${count('failed')} failed`,
     count('timedOut') && `${count('timedOut')} did not answer in time`,
-    count('disabled') && `${count('disabled')} not asked (failed lately)`,
   ].filter(Boolean);
-  const line = `${releases} release${releases === 1 ? '' : 's'} from ${count('ok')} of ${indexers.length} indexers${
+  const left = count('disabled') ? ` · ${count('disabled')} not asked (see Settings → Indexers)` : '';
+  const line = `${releases} release${releases === 1 ? '' : 's'} from ${count('ok')} of ${asked.length} indexers${
     problems.length ? ` · ${problems.join(' · ')}` : ''
-  }`;
+  }${left}`;
   return el('details', { className: `indexer-answers${problems.length ? ' with-problems' : ''}` }, [
-    el('summary', { textContent: line, tip: 'Show how each indexer answered' }),
-    el('ul', {}, indexers.map(indexerAnswer)),
+    el('summary', { textContent: line, tip: 'Show how each indexer asked answered' }),
+    el('ul', {}, asked.map(indexerAnswer)),
   ]);
 }
 
@@ -2201,11 +2203,12 @@ async function interactiveSearch(query, label) {
       if (found.done || closed) {
         break;
       }
-      const answered = found.indexers.filter((i) => i.state !== 'searching' && i.state !== 'disabled').length;
-      const asked = found.indexers.filter((i) => i.state !== 'disabled').length;
-      status.textContent = `Searching ${asked} indexers… ${answered} answered · ${found.seconds} s (at most 45 s)`;
+      // Only the indexers asked: those whose last test passed (orch.md decision 136)
+      const asked = found.indexers.filter((i) => i.state !== 'disabled');
+      const answered = asked.filter((i) => i.state !== 'searching').length;
+      status.textContent = `Searching ${asked.length} indexers… ${answered} answered · ${found.seconds} s (at most 45 s)`;
       list.replaceChildren(
-        ...[...found.indexers]
+        ...asked
           .sort((a, b) => ANSWER_ORDER[a.state] - ANSWER_ORDER[b.state] || a.name.localeCompare(b.name))
           .map(indexerAnswer),
       );

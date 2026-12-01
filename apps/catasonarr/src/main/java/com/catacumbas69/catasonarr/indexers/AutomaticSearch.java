@@ -146,9 +146,9 @@ public class AutomaticSearch {
         try {
             lastSync = clock.instant();
             List<ReleaseInfo> releases = new ArrayList<>();
-            // An indexer that failed lately is left out until its time (decision 131)
+            // Only the indexers whose last test passed, and that no failure keeps out (decisions 131 and 136)
             for (Indexer indexer : indexers.all().stream().filter(Indexer::enableRss)
-                    .filter(i -> status.disabled(i.id()).isEmpty()).toList()) {
+                    .filter(i -> status.usable(i.id())).toList()) {
                 try {
                     releases.addAll(torznab.rss(indexer));
                     status.success(indexer.id());
