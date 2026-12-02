@@ -64,7 +64,7 @@ spec:
             - configMapRef:
                 name: catasonarr-config
           env:
-            # Heap up to 50 % of the memory limit (~320 Mi), leaving room for metaspace, code cache, Netty buffers and
+            # Heap up to 50 % of the memory limit (~512 Mi), leaving room for metaspace, code cache, Netty buffers and
             # thread stacks; exit on OutOfMemoryError so the pod restarts (orch.md decision 89).
             # The truststore: the public CAs plus ours, to reach Dex at https://auth.catacumbas69.com (decision 97)
             - name: JAVA_TOOL_OPTIONS
@@ -151,10 +151,10 @@ spec:
           resources:
             requests:
               cpu: 25m   # meloes has 4 CPUs and its requests were full (orch.md decision 85); the limit still allows 1 CPU
-              memory: 320Mi   # one replica, with the OpenTelemetry agent (orch.md decision 109)
+              memory: 512Mi   # one replica, with the OpenTelemetry agent (orch.md decisions 109 and 148)
             limits:
               cpu: "1"
-              memory: 640Mi
+              memory: 1Gi   # was 640Mi: Wanted overran its 320Mi heap (decision 148)
           startupProbe:
             httpGet:
               path: /actuator/health/liveness

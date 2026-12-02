@@ -265,7 +265,7 @@ html-validate, Prettier; `npm run format` fixes the formatting).
 ## Deploy
 
 `microshift/apps/catacumbas69-apps/catasonarr/` and the ArgoCD Application `catasonarr` (manual Sync, as the other
-apps). One replica, 320 Mi / 640 Mi, with the OpenTelemetry agent. It runs as user and group 1000 (as Sonarr's
+apps). One replica, 512 Mi / 1 Gi (heap ~512 Mi, decision 148), with the OpenTelemetry agent. It runs as user and group 1000 (as Sonarr's
 PUID/PGID) and mounts the NAS as Sonarr does: `/data` (`/volume1/Media`) and `/downloads` (`/volumeUSB4/usbshare`);
 the image has `ffprobe` (Alpine's `ffmpeg`). Before the first Sync, see the one-time setup
 in [`microshift/apps/catacumbas69-apps/README.md`](../../microshift/apps/catacumbas69-apps/README.md#catasonarr).

@@ -811,6 +811,7 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-02, more memory for Catasonarr** (decision 148): 512 Mi / 1 Gi, heap ~512 Mi.
 - **2026-12-02, a series' names and the rename** (decisions 146 and 147): original, pt-PT, English or TVmaze's name,
   kept on each series; a rename of its folder and files only when asked, with a preview.
 - **2026-12-02, Wanted** (decision 145): Missing and Cutoff unmet, as Sonarr's, in the API and on the page.
@@ -1672,7 +1673,7 @@ Catasonarr (2026-11-21):
      its periodic work (RSS sync, searches, following the downloads, importing) inside its own pod with
      `@Scheduled`, not as tasks on Pulsar; **everything it does is an event on its one topic**,
      `catacumbas69/catasonarr/events`, which Cataudit stores through `audit-catasonarr` and any other app may read.
-     **One replica**, 320 Mi / 640 Mi, with the OpenTelemetry agent. **Two ways in**: `/api/v3/**` takes Sonarr's API
+     **One replica**, 320 Mi / 640 Mi (512 Mi / 1 Gi since decision 148), with the OpenTelemetry agent. **Two ways in**: `/api/v3/**` takes Sonarr's API
      key (`X-Api-Key` or `?apikey=`), **the key of the Sonarr it replaces**, asked by `catasonarr-secret.sh` with
      `read -s`, so the clients only change the address; everything else logs in through **Dex** (client
      `catasonarr`, `dex-secret.sh clients`). `GET /api/v3/system/status` answers with Sonarr's fields, `appName`
@@ -2206,15 +2207,19 @@ Catasonarr (2026-11-21):
      `episodeFile`: quality, score, path), paged (`page`, `pageSize`), sorted over the whole list (`sortKey`
      `episodes.airDateUtc` by default, newest first; `series.sortTitle`, `episode`, `title`, `quality`;
      `sortDirection`), `monitored=false` for every episode, `includeSeries` and Catasonarr's own `lightSeries`.
-     `WantedService` reads the episodes, the files and the series in three queries and decides here; each file's
-     custom formats are kept by `CustomFormatCalculator` (the last 50 000, forgotten when a format or a series
-     changes). (b) **Page**: *Wanted* in the menu, before *Activity*, with the tabs **Missing (N)** and **Cutoff
+     `WantedService` reads only ids for every episode and file (the files' episode ids; each aired episode's series;
+     each file's series, episodes and quality), and the whole episode or file only for those wanted, a thousand at a
+     time: reading them all whole overran the 320 Mi heap and the pod fell (503 from the router). A file's custom
+     formats are worked out only when its quality met the cutoff and its profile scores formats; they are kept by
+     `CustomFormatCalculator` under a small key (id, names, quality, size, series; the last 20 000), forgotten when a
+     format or a series changes. (b) **Page**: *Wanted* in the menu, before *Activity*, with the tabs **Missing (N)** and **Cutoff
      unmet (M)**; columns Series, Episode, Title, Aired (and File, with the score in its tip), each sorting as the
      history's (in the browser up to 2000 episodes, else by Catasonarr; the order kept per tab); the tabs and the
      buttons stay in place while the list scrolls. A box on each row and *This page* choose episodes for **Search
      selected** (`EpisodeSearch`); **Search** and **Interactive…** on each; **Search all** (`MissingEpisodeSearch`
      or `CutoffUnmetEpisodeSearch`) asks first, with the count and that every episode is a search on every
-     indexer. **Unmonitored too** shows the others (quieter); *Search all* still searches only the monitored. The
+     indexer. The other tab's count is read after the list is shown, one list at a time. **Unmonitored too** shows the
+     others (quieter); *Search all* still searches only the monitored. The
      list is read again when a file, an episode or a series changes.
 
 146. **A series' names.** (a) **Four names** are kept on each series (`titles`): **TVmaze's**, the **original**
@@ -2260,3 +2265,7 @@ Catasonarr (2026-11-21):
      `series.updated`, `series.folderMoved`, `episodefile.renamed` (from, to, extras, release) for each file,
      `rename.finished` (renamed, failed, folder moved); Plex is asked to scan the folder before and after a move, or
      the folder after a rename.
+
+148. **More memory for Catasonarr.** Opening Wanted ended the pod (`OutOfMemoryError: Java heap space`, 320 Mi heap
+     of a 640 Mi limit, `-XX:+ExitOnOutOfMemoryError`), the router answering 503. Besides the lighter reads of
+     decision 145, its memory goes to **512 Mi requested, 1 Gi limit**; the heap stays 50 % of the limit (~512 Mi).

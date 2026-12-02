@@ -2782,16 +2782,14 @@ async function wantedView(tab) {
   const order = activityOrder(`wanted-${tab}`, { sort: 'episodes.airDateUtc', desc: true });
   const base = `/api/v3/wanted/${tab}?includeSeries=true&lightSeries=true&monitored=${!wantedUnmonitored}`;
   if (!wantedAll || wantedAll.tab !== tab || wantedAll.unmonitored !== wantedUnmonitored) {
-    const [first, count] = await Promise.all([
-      api('GET', `${base}&page=1&pageSize=${WANTED_IN_BROWSER}`),
-      api('GET', `/api/v3/wanted/${other}?page=1&pageSize=1&monitored=${!wantedUnmonitored}`),
-    ]);
+    // One list at a time: the other tab's count is read after this one is shown (decision 145)
+    const first = await api('GET', `${base}&page=1&pageSize=${WANTED_IN_BROWSER}`);
     wantedAll = {
       tab,
       unmonitored: wantedUnmonitored,
       records: first.totalRecords <= WANTED_IN_BROWSER ? first.records : null,
       total: first.totalRecords,
-      otherTotal: count.totalRecords,
+      otherTotal: null,
     };
   }
   let records;
@@ -2803,7 +2801,7 @@ async function wantedView(tab) {
     records = (await api('GET', `${base}&page=${wantedPageNumber}&pageSize=${pageSize}${sortQuery}`)).records;
   }
   const total = wantedAll.total;
-  const counts = { [tab]: total, [other]: wantedAll.otherTotal };
+  const counts = { [tab]: total, [other]: wantedAll.otherTotal === null ? '…' : wantedAll.otherTotal };
   const tabs = tabBar(
     [
       ['missing', `Missing (${counts.missing})`, '#/wanted', 'Episodes already aired, without a file'],
@@ -2950,6 +2948,18 @@ async function wantedView(tab) {
   const [previous, next] = [...toolbar.querySelectorAll('button')].slice(-2);
   previous.disabled = wantedPageNumber <= 1;
   next.disabled = wantedPageNumber >= pages;
+  if (wantedAll.otherTotal === null) {
+    const asked = wantedAll;
+    api('GET', `/api/v3/wanted/${other}?page=1&pageSize=1&monitored=${!wantedUnmonitored}`)
+      .then((count) => {
+        asked.otherTotal = count.totalRecords;
+        const label = tabs.querySelector(`a[href="#/wanted${other === 'cutoff' ? '/cutoff' : ''}"]`);
+        if (label) {
+          label.textContent = `${other === 'missing' ? 'Missing' : 'Cutoff unmet'} (${count.totalRecords})`;
+        }
+      })
+      .catch(() => {});
+  }
   onChange = (change) => {
     if (['episodefile', 'episode', 'series'].includes(change.entity)) {
       wantedAll = null; // read again, with what changed

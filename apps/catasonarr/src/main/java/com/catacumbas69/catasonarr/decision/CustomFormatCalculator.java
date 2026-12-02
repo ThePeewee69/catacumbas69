@@ -65,10 +65,14 @@ public class CustomFormatCalculator {
     private static final long KEEP_NANOS = Duration.ofMinutes(1).toNanos();
 
     /** How many files' formats are kept. */
-    static final int KEPT_FILES = 50_000;
+    static final int KEPT_FILES = 20_000;
 
-    /** What a file's formats depend on: the file as it is kept, and its series. */
-    private record FileKey(EpisodeFile file, int seriesId) {
+    /**
+     * What a file's formats depend on: its names, quality and size, and its series; small, so the files themselves
+     * are not held (decision 145).
+     */
+    private record FileKey(int id, String relativePath, String sceneName, int quality, int version, int real,
+                           long size, int seriesId) {
     }
 
     /** What a name's formats depend on. */
@@ -113,7 +117,10 @@ public class CustomFormatCalculator {
      * @return the formats, by name
      */
     public List<CustomFormat> forFile(EpisodeFile file, Series series) {
-        FileKey key = new FileKey(file, series == null ? 0 : series.id());
+        QualityModel q = file.quality();
+        FileKey key = new FileKey(file.id(), file.relativePath(), file.sceneName(), q == null || q.quality == null ? -1
+                : q.quality.id(), q == null || q.revision == null ? 0 : q.revision.version,
+                q == null || q.revision == null ? 0 : q.revision.real, file.size(), series == null ? 0 : series.id());
         List<CustomFormat> known = fileFormats.get(key);
         if (known != null) {
             return known;

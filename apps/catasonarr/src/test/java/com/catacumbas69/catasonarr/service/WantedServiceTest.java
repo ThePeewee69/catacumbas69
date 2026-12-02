@@ -9,12 +9,12 @@ import static org.mockito.Mockito.when;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.Episode;
-import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.Series;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -40,11 +40,18 @@ class WantedServiceTest {
     void missing_isWhatAiredWithoutAFile_ofMonitoredSeries_newestFirst() {
         Episode older = episode(10, 1, 1, 1, "2026-01-01T00:00:00Z");
         Episode newer = episode(11, 1, 1, 2, "2026-02-01T00:00:00Z");
-        Episode onDisk = episode(12, 1, 1, 3, "2026-03-01T00:00:00Z");
         Episode ofUnmonitoredSeries = episode(20, 2, 1, 1, "2026-03-01T00:00:00Z");
-        when(mongo.find(any(Query.class), eq(Episode.class)))
-                .thenReturn(List.of(older, newer, onDisk, ofUnmonitoredSeries));
-        when(mongo.findAll(EpisodeFile.class)).thenReturn(List.of(file(12)));
+        // Only ids are read for all: the files' episodes, and each aired episode's series
+        when(mongo.find(any(Query.class), eq(Document.class), eq("catasonarr_episodefiles")))
+                .thenReturn(List.of(new Document("_id", 1).append("episodeIds", List.of(12))));
+        when(mongo.find(any(Query.class), eq(Document.class), eq("catasonarr_episodes"))).thenReturn(List.of(
+                new Document("_id", 10).append("seriesId", 1), new Document("_id", 11).append("seriesId", 1),
+                new Document("_id", 12).append("seriesId", 1), new Document("_id", 20).append("seriesId", 2)));
+        when(mongo.find(any(Query.class), eq(Episode.class))).thenAnswer(i -> {
+            String asked = i.getArgument(0, Query.class).toString();
+            return List.of(older, newer, ofUnmonitoredSeries).stream()
+                    .filter(e -> asked.contains(String.valueOf(e.id()))).toList();
+        });
 
         assertThat(wanted.missing(true)).extracting(w -> w.episode().id()).containsExactly(11, 10);
         assertThat(wanted.missing(false)).extracting(w -> w.episode().id()).containsExactly(20, 11, 10);
@@ -77,10 +84,5 @@ class WantedServiceTest {
     private static Episode episode(int id, int seriesId, int season, int number, String aired) {
         return new Episode(id, seriesId, 0, season, number, null, "Episode " + number, null, null,
                 Instant.parse(aired), 0, true, List.of());
-    }
-
-    private static EpisodeFile file(int episodeId) {
-        return new EpisodeFile(1, 1, 1, List.of(episodeId), "x.mkv", 1, null, null, null, null, List.of(), null, null,
-                0, 0);
     }
 }
