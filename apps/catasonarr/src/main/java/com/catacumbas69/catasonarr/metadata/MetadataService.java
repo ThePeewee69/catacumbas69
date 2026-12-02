@@ -23,6 +23,9 @@ public class MetadataService {
 
     private static final Logger LOG = LoggerFactory.getLogger(MetadataService.class);
 
+    /** How many series TMDB's search adds to TVmaze's, at most. */
+    private static final int OTHER_NAMES = 5;
+
     private final TvMazeClient tvmaze;
     private final TmdbClient tmdb;
     private final String language;
@@ -81,6 +84,7 @@ public class MetadataService {
                 found.add(info);
             }
         }
+        found.addAll(byOtherNames(folder.title(), found));
         if (folder.year() != null) {
             int year = folder.year();
             found.sort(Comparator.comparing(s -> s.year() != year)); // the year asked first, TVmaze's order kept
@@ -115,12 +119,15 @@ public class MetadataService {
 
     private SeriesInfo full(JsonNode show, int knownTmdbId) {
         SeriesInfo info = TvMazeMapper.show(show);
-        info = info.withEpisodes(TvMazeMapper.episodes(tvmaze.episodes(info.tvMazeId())),
-                TvMazeMapper.akas(tvmaze.akas(info.tvMazeId())));
-        return withTmdb(info, knownTmdbId);
+        JsonNode akas = tvmaze.akas(info.tvMazeId());
+        info = info.withEpisodes(TvMazeMapper.episodes(tvmaze.episodes(info.tvMazeId())), TvMazeMapper.akas(akas));
+        // Its names (decision 146): TVmaze's, with its alias in Portugal; TMDB's original, pt-PT and English below
+        String portugueseAlias = TvMazeMapper.portuguese(akas);
+        info = info.withTitles(TmdbTitles.titles(null, info.title(), portugueseAlias));
+        return withTmdb(info, knownTmdbId, portugueseAlias);
     }
 
-    private SeriesInfo withTmdb(SeriesInfo info, int knownTmdbId) {
+    private SeriesInfo withTmdb(SeriesInfo info, int knownTmdbId, String portugueseAlias) {
         if (!tmdb.enabled()) {
             return info;
         }
@@ -130,6 +137,7 @@ public class MetadataService {
             if (tv.isEmpty()) {
                 return info;
             }
+            info = info.withTitles(TmdbTitles.titles(tv.get(), info.title(), portugueseAlias));
             String overview = TvMazeMapper.plain(tv.get().path("overview").asText(null));
             List<MediaCover> images = new ArrayList<>();
             String poster = tv.get().path("poster_path").asText(null);
@@ -146,6 +154,30 @@ public class MetadataService {
                     info.tvdbId(), e.getMessage());
             return info;
         }
+    }
+
+    /**
+     * The series TMDB finds by any of their names, the original and the translations included, that TVmaze's search
+     * did not (decision 146): at most five, each read from TVmaze by TheTVDB's id; none when TMDB is off or fails.
+     */
+    private List<SeriesInfo> byOtherNames(String title, List<SeriesInfo> already) {
+        if (!tmdb.enabled()) {
+            return List.of();
+        }
+        List<SeriesInfo> more = new ArrayList<>();
+        try {
+            for (int tmdbId : tmdb.search(title, OTHER_NAMES)) {
+                Optional<Integer> tvdbId = tmdb.tvdbId(tmdbId);
+                if (tvdbId.isEmpty() || already.stream().anyMatch(s -> s.tvdbId() == tvdbId.get())
+                        || more.stream().anyMatch(s -> s.tvdbId() == tvdbId.get())) {
+                    continue;
+                }
+                tvmaze.lookupTvdb(tvdbId.get()).map(TvMazeMapper::show).ifPresent(more::add);
+            }
+        } catch (MetadataUnavailableException e) {
+            LOG.warn("TMDB not searched for {}: {}", title, e.getMessage());
+        }
+        return more;
     }
 
     private static Integer parseInt(String s) {

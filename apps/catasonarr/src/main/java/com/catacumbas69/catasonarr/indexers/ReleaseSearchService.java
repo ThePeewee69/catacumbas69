@@ -10,6 +10,7 @@ import com.catacumbas69.catasonarr.model.IndexerStatus;
 import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.service.NotFoundException;
+import com.catacumbas69.catasonarr.service.SeriesNames;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -396,8 +397,15 @@ public class ReleaseSearchService implements AutoCloseable {
                 }
             }
             if (found.isEmpty() && (p.contains("q") || p.isEmpty())) {
-                found.addAll(torznab.search(indexer, "&q=" + query(c) + ("special".equals(c.kind()) ? "" : params),
-                        anime, MAX_PAGES));
+                // By each of its names, the one it goes by first, then the original and the English (decision 146),
+                // until one finds releases
+                for (String name : SeriesNames.searchTitles(c.series())) {
+                    found.addAll(torznab.search(indexer, "&q=" + query(c, name)
+                            + ("special".equals(c.kind()) ? "" : params), anime, MAX_PAGES));
+                    if (!found.isEmpty()) {
+                        break;
+                    }
+                }
             }
             status.success(indexer.id());
             return new Fetched(found, new IndexerOutcome(indexer.id(), indexer.name(), "ok", found.size(), null,
@@ -449,9 +457,9 @@ public class ReleaseSearchService implements AutoCloseable {
         }
     }
 
-    /** The title searched for: the series' title, and a special's title. */
-    private static String query(SearchCriteria c) {
-        String title = c.series().title().replaceAll("[^\\p{L}\\p{N}\\s]", " ").replaceAll("\\s+", " ").strip();
+    /** The title searched for: one of the series' names, and a special's title. */
+    private static String query(SearchCriteria c, String name) {
+        String title = name.replaceAll("[^\\p{L}\\p{N}\\s]", " ").replaceAll("\\s+", " ").strip();
         if ("special".equals(c.kind()) && !c.episodes().isEmpty() && c.episodes().get(0).title() != null) {
             title = title + " " + c.episodes().get(0).title();
         }

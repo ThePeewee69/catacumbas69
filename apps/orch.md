@@ -811,6 +811,9 @@ Closed on 2026-10-30:
   violations): per-topic traffic counts in MongoDB (OBS-7, PERF-8,
   MONGO-5), loop blocking (RES-13, ADR 0005), audit of every configuration change by its owner (OBS-6,
   ADR 0006), runtime-editable Cataponte URL, clear backlog per subscription in Overview.
+- **2026-12-02, a series' names and the rename** (decisions 146 and 147): original, pt-PT, English or TVmaze's name,
+  kept on each series; a rename of its folder and files only when asked, with a preview.
+- **2026-12-02, Wanted** (decision 145): Missing and Cutoff unmet, as Sonarr's, in the API and on the page.
 - **2026-12-01, the history sorts at once** (decision 144): up to 2000 records it is read once and sorted in the
   browser; the quality column sorts again.
 - **2026-12-01, each episode's Info** (decision 143): its file's full path, size, quality, video, audio, subtitles
@@ -2196,3 +2199,64 @@ Catasonarr (2026-11-21):
      change is told. (c) Beyond 2000, Catasonarr sorts over every page as before (decision 139), and the arrow moves
      at once while the rows shown fade (`reordering`) until the new order comes. (d) *Previous* and *Next* no longer
      go through the address bar: they draw the page again and go back to the top.
+
+145. **Wanted.** (a) **API**, Sonarr's: `GET /api/v3/wanted/missing` (monitored episodes already aired, without a
+     file, of monitored series) and `GET /api/v3/wanted/cutoff` (monitored episodes whose file has not met its
+     profile's cutoff, quality or custom formats' score, as `CutoffUnmetEpisodeSearch` sees it; each with its
+     `episodeFile`: quality, score, path), paged (`page`, `pageSize`), sorted over the whole list (`sortKey`
+     `episodes.airDateUtc` by default, newest first; `series.sortTitle`, `episode`, `title`, `quality`;
+     `sortDirection`), `monitored=false` for every episode, `includeSeries` and Catasonarr's own `lightSeries`.
+     `WantedService` reads the episodes, the files and the series in three queries and decides here; each file's
+     custom formats are kept by `CustomFormatCalculator` (the last 50 000, forgotten when a format or a series
+     changes). (b) **Page**: *Wanted* in the menu, before *Activity*, with the tabs **Missing (N)** and **Cutoff
+     unmet (M)**; columns Series, Episode, Title, Aired (and File, with the score in its tip), each sorting as the
+     history's (in the browser up to 2000 episodes, else by Catasonarr; the order kept per tab); the tabs and the
+     buttons stay in place while the list scrolls. A box on each row and *This page* choose episodes for **Search
+     selected** (`EpisodeSearch`); **Search** and **Interactive…** on each; **Search all** (`MissingEpisodeSearch`
+     or `CutoffUnmetEpisodeSearch`) asks first, with the count and that every episode is a search on every
+     indexer. **Unmonitored too** shows the others (quieter); *Search all* still searches only the monitored. The
+     list is read again when a file, an episode or a series changes.
+
+146. **A series' names.** (a) **Four names** are kept on each series (`titles`): **TVmaze's**, the **original**
+     (TMDB's `original_name`; when it is not in the Latin alphabet, e.g. Japanese or Korean, its romanized form:
+     TVmaze's name when Latin, else the English), the **Portuguese** (TMDB's pt-PT translation, else TVmaze's alias
+     for Portugal) and the **English** (TMDB's en-US translation, else en-GB, else the original when the series is
+     English). They come with the series' metadata (`/tv/{id}?append_to_response=translations`, one call); a name
+     TMDB did not give this time (TMDB down) is kept from before, so a title never changes by itself. (b) **The name
+     a series goes by** (`titleChoice`: `original`, `portuguese`, `english`, `tvmaze`) is **its title everywhere**:
+     the pages, Sonarr's API (Seerr, Prowlarr, Bazarr) and, with a rename (decision 147), its folder and files. A
+     **new series goes by its original name** (its folder too); a series added before keeps TVmaze's (`titleChoice`
+     `null`) until changed. A name not known falls back to TVmaze's, and the page says so. (c) **The original
+     stays visible**: in italics under the title on the series' page and on its card, and in the card's tip
+     (`originalTitle`, Catasonarr's own in the series resource, with `titles` and `titleChoice`). The series' page
+     has **Goes by**, a list of the four names (each with its value, or *not known*, or *not read yet* before the
+     next refresh); choosing one saves it (`PUT /api/v3/series/{id}` with `titleChoice`). (d) **Found by every
+     name**: the indexers are asked by title (when their ids find nothing) with the name it goes by, then the
+     original, the English and TVmaze's, one after the other until one finds releases; a release's name is
+     recognised by any of the four (`Library.byTitle`). **Add series** also asks TMDB (`/search/tv`, which knows the
+     original names and the translations) when TMDB is on: up to five series TVmaze's search did not find, each read
+     from TVmaze by TheTVDB's id.
+
+147. **Rename, only when asked.** Nothing is renamed by itself; the user chooses when (Sonarr, while it runs on the
+     same folders, loses what is renamed). (a) **Preview** (`GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=`
+     or `all=true`, Catasonarr's own; Sonarr's `GET /api/v3/rename?seriesId=&seasonNumber=` for the files): for each
+     series, the name it would go by, warnings (a name not known, the names not read yet, renaming off), its folder
+     now and after (from the series folder format with that name), and every file whose path the naming would
+     change (season folder and name, as an import makes them). (b) **Rename…** on a series' page: the four names to
+     choose from (**Read its names** refreshes the series when they are not known yet), *Move it* for the folder,
+     every file with its old name struck through above the new one, each chosen or not; **Rename…** on each season:
+     its files only. **Series → Rename…**: every series the naming (or one name chosen for all) would rename, each
+     opened to see its folder and files, each chosen or not. **After the naming changes** in Settings → Media
+     management (formats, folders, rename episodes, multi-episode style, illegal characters, colons) the page
+     offers to show that list; it renames nothing. (c) **Commands** on the worker that touches the NAS (one at a
+     time, never next to a rescan): Catasonarr's own `Rename` (`seriesId`, `titleChoice`, `moveFolder`, `files`),
+     Sonarr's `RenameFiles` (`seriesId`, `files`) and `RenameSeries` (`seriesIds`). (d) **What it does**: moves the
+     folder (refused when the new one exists; moved back if the series cannot be saved), keeps the name chosen and
+     the new path on the series, renames each file (refused when it would leave the folder or overwrite another) and
+     its **extras**, the files named as the video with something after (`name.en.srt`, Bazarr's subtitles, `.nfo`),
+     removes season folders left empty, and keeps the new path on the file; the **release's name and the name in the
+     download stay** (`sceneName`, `originalFilePath`), shown on the file's badge and in the episode's *Info*. A
+     file that fails is logged and the others go on. (e) **Events**, one flow (rule EVT-9): `rename.started`,
+     `series.updated`, `series.folderMoved`, `episodefile.renamed` (from, to, extras, release) for each file,
+     `rename.finished` (renamed, failed, folder moved); Plex is asked to scan the folder before and after a move, or
+     the folder after a rename.

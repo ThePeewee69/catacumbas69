@@ -159,7 +159,7 @@ public class SeriesController {
         Series updated = series.update(id, new SeriesService.Change(body.qualityProfileId(), body.path(),
                 body.seasonFolder(), body.monitored(), body.monitorNewItems(), body.seriesType(),
                 body.useSceneNumbering(), body.tags(), body.seasons() == null ? null
-                : SonarrResources.seasons(body.seasons())), RequestActor.of(principal, request));
+                : SonarrResources.seasons(body.seasons()), body.titleChoice()), RequestActor.of(principal, request));
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(resource(updated));
     }
 

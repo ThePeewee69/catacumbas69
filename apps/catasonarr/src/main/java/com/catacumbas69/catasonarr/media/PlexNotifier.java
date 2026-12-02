@@ -71,6 +71,18 @@ public class PlexNotifier {
      * @param subject the event's subject, e.g. {@code Animal Control S05E09}
      */
     public void seriesUpdated(Series series, String subject) {
+        pathsUpdated(series, subject, List.of(series.path()));
+    }
+
+    /**
+     * Asks Plex to scan several of a series' paths, e.g. its folder before and after a rename (decision 147), so it
+     * sees the old one gone and the new one there; told as one {@code plex.scanRequested}.
+     *
+     * @param series the series
+     * @param subject the event's subject
+     * @param paths the paths, each scanned
+     */
+    public void pathsUpdated(Series series, String subject, List<String> paths) {
         Settings s = settings.get();
         if (!s.plexEnabled() || s.plexUrl().isBlank() || !auth.hasToken()) {
             return;
@@ -81,7 +93,9 @@ public class PlexNotifier {
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("seriesId", series.id());
             try {
-                details.putAll(update(s, series.path()));
+                for (String path : paths) {
+                    details.putAll(update(s, path));
+                }
                 details.put("outcome", "requested");
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Unable to tell Plex about {}: {}", series.title(), e.getMessage());

@@ -3,6 +3,7 @@ package com.catacumbas69.catasonarr.dto;
 import com.catacumbas69.catasonarr.model.AddOptions;
 import com.catacumbas69.catasonarr.model.Language;
 import com.catacumbas69.catasonarr.model.Ratings;
+import com.catacumbas69.catasonarr.model.SeriesTitles;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
@@ -57,6 +58,9 @@ import java.util.Set;
  * @param statistics statistics
  * @param episodesChanged {@code null}
  * @param languageProfileId always 1: Sonarr v4 has no language profiles
+ * @param originalTitle Catasonarr's own: the original name, shown next to the title (decision 146)
+ * @param titles Catasonarr's own: every name it knows
+ * @param titleChoice Catasonarr's own: the name it goes by; in a change, the one to go by
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SeriesResource(
@@ -104,5 +108,8 @@ public record SeriesResource(
         Ratings ratings,
         SeriesStatisticsResource statistics,
         Boolean episodesChanged,
-        int languageProfileId) {
+        int languageProfileId,
+        String originalTitle,
+        SeriesTitles titles,
+        String titleChoice) {
 }

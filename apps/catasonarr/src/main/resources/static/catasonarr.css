@@ -659,6 +659,12 @@ input[type='checkbox'] {
   line-height: 1.25;
 }
 
+.card-original {
+  font-size: 12px;
+  font-style: italic;
+  color: #d1d5db;
+}
+
 .card-overlay .muted {
   font-size: 12px;
   color: #d1d5db;
@@ -797,6 +803,13 @@ input[type='checkbox'] {
 
 .detail-year {
   font-weight: 400;
+  color: var(--muted);
+}
+
+.detail-original {
+  margin: -0.35rem 0 0.6rem;
+  font-size: 14px;
+  font-style: italic;
   color: var(--muted);
 }
 
@@ -2382,4 +2395,80 @@ section h2 {
   .detail-title {
     font-size: 1.6rem;
   }
+}
+
+/* Wanted: an unmonitored episode, shown when asked, reads quieter (orch.md decision 145) */
+table.wanted tr.unmonitored td {
+  color: var(--muted);
+}
+
+/* A rename's preview (orch.md decision 147): the names, the folder and each file, old above new */
+dialog.rename-dialog {
+  width: min(900px, 95vw);
+}
+
+.rename {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.rename-section {
+  margin: 1rem 0 0.4rem;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.rename-names {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.rename-warnings {
+  margin: 0.75rem 0;
+  padding-left: 1.2rem;
+  color: #fbbf24;
+}
+
+.rename-files,
+.rename-list {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.rename-file {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  background: rgb(55 65 81 / 35%);
+}
+
+.rename-file > span {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.rename-file code,
+.rename-move code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.rename-old {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.rename-series summary {
+  cursor: pointer;
+  padding: 0.3rem 0;
+}
+
+.rename-series .rename-file {
+  display: grid;
+  margin: 0.25rem 0 0.25rem 1.6rem;
 }

@@ -4,6 +4,7 @@ import com.catacumbas69.catasonarr.model.AlternateTitle;
 import com.catacumbas69.catasonarr.model.Languages;
 import com.catacumbas69.catasonarr.model.MediaCover;
 import com.catacumbas69.catasonarr.model.Ratings;
+import com.catacumbas69.catasonarr.model.SeriesTitles;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -74,7 +75,8 @@ public final class TvMazeMapper {
                 Languages.byName(text(show, "language")),
                 images,
                 List.of(),
-                List.of());
+                List.of(),
+                new SeriesTitles(text(show, "name"), null, null, null));
     }
 
     /**
@@ -128,6 +130,24 @@ public final class TvMazeMapper {
             }
         }
         return titles;
+    }
+
+    /**
+     * The series' alias in Portugal (decision 146), when TVmaze has one.
+     *
+     * @param akas TVmaze's array from {@code /shows/{id}/akas}
+     * @return the name, or {@code null}
+     */
+    public static String portuguese(JsonNode akas) {
+        if (akas == null) {
+            return null;
+        }
+        for (JsonNode aka : akas) {
+            if ("PT".equals(aka.path("country").path("code").asText())) {
+                return text(aka, "name");
+            }
+        }
+        return null;
     }
 
     /**

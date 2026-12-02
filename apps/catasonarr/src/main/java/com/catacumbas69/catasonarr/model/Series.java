@@ -46,6 +46,9 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param added when it was added
  * @param lastInfoSync when its metadata was last refreshed
  * @param addOptions what was asked when it was added
+ * @param titles its names: TVmaze's, original, Portuguese and English (decision 146), {@code null} until read
+ * @param titleChoice the name it goes by ({@code original}, {@code portuguese}, {@code english} or {@code tvmaze});
+ *     {@code null} for TVmaze's, as before the choice existed
  */
 @Document("catasonarr_series")
 public record Series(
@@ -84,5 +87,7 @@ public record Series(
         Set<Integer> tags,
         Instant added,
         Instant lastInfoSync,
-        AddOptions addOptions) {
+        AddOptions addOptions,
+        SeriesTitles titles,
+        String titleChoice) {
 }

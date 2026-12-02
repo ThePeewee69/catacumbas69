@@ -27,6 +27,7 @@ the same commit.
 | **necromancer** | The Mac (Intel, macOS 13) where the code is written, built and pushed |
 | **K3s cluster** | The other cluster, synced by Flux from `clusters/` and `apps/<group>/`; not part of these apps |
 | **system bridge** | A bridge an app registers itself at start-up, `audit-<app>`, copying its events to Cataudit |
+| **goes by** (titleChoice) | The name a Catasonarr series uses as its title, folder and file names: original, pt-PT, English or TVmaze's; the others still find its releases (decision 146) |
 | **quarantine** | Catasonarr's indexers whose last test failed or that a search failure leaves out for a while: not asked until they pass a test (Settings → Indexers, decision 140) |
 | **flow** / **tracking id** | A request and everything it leads to (e.g. an episode's search, grab, download, import and Plex scan); its events share one `trackingid`, a UUID, which Catapulsar's audit filters by (EVT-9, decision 138) |
 

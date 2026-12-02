@@ -4,6 +4,7 @@ import com.catacumbas69.catasonarr.model.AlternateTitle;
 import com.catacumbas69.catasonarr.model.Language;
 import com.catacumbas69.catasonarr.model.MediaCover;
 import com.catacumbas69.catasonarr.model.Ratings;
+import com.catacumbas69.catasonarr.model.SeriesTitles;
 import java.time.Instant;
 import java.util.List;
 
@@ -30,6 +31,7 @@ import java.util.List;
  * @param images poster, fanart
  * @param alternateTitles other titles
  * @param episodes every episode with the specials, or empty when only the series was asked for (a search)
+ * @param titles its names: TVmaze's, original, Portuguese and English (decision 146)
  */
 public record SeriesInfo(
         int tvdbId,
@@ -51,7 +53,8 @@ public record SeriesInfo(
         Language originalLanguage,
         List<MediaCover> images,
         List<AlternateTitle> alternateTitles,
-        List<EpisodeInfo> episodes) {
+        List<EpisodeInfo> episodes,
+        SeriesTitles titles) {
 
     /**
      * Returns this series with other values from TMDB.
@@ -64,7 +67,7 @@ public record SeriesInfo(
     public SeriesInfo withTmdb(int newTmdbId, String newOverview, List<MediaCover> newImages) {
         return new SeriesInfo(tvdbId, tvMazeId, newTmdbId, tvRageId, imdbId, title, status, newOverview, network,
                 airTime, runtime, year, firstAired, lastAired, genres, ratings, originalLanguage, newImages,
-                alternateTitles, episodes);
+                alternateTitles, episodes, titles);
     }
 
     /**
@@ -77,6 +80,18 @@ public record SeriesInfo(
     public SeriesInfo withEpisodes(List<EpisodeInfo> newEpisodes, List<AlternateTitle> newAlternateTitles) {
         return new SeriesInfo(tvdbId, tvMazeId, tmdbId, tvRageId, imdbId, title, status, overview, network, airTime,
                 runtime, year, firstAired, lastAired, genres, ratings, originalLanguage, images, newAlternateTitles,
-                newEpisodes);
+                newEpisodes, titles);
+    }
+
+    /**
+     * Returns this series with its names (decision 146).
+     *
+     * @param newTitles the names
+     * @return the copy
+     */
+    public SeriesInfo withTitles(SeriesTitles newTitles) {
+        return new SeriesInfo(tvdbId, tvMazeId, tmdbId, tvRageId, imdbId, title, status, overview, network, airTime,
+                runtime, year, firstAired, lastAired, genres, ratings, originalLanguage, images, alternateTitles,
+                episodes, newTitles);
     }
 }

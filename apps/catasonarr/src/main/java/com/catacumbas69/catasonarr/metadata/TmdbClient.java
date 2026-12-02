@@ -2,6 +2,8 @@ package com.catacumbas69.catasonarr.metadata;
 
 import com.catacumbas69.catasonarr.config.CatasonarrProperties;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -72,8 +74,54 @@ public class TmdbClient {
         if (!enabled || tmdbId <= 0) {
             return Optional.empty();
         }
-        return Optional.ofNullable(get(() -> http.get().uri("/tv/{id}?language={language}", tmdbId, language)
+        // With its translations, for its names (decision 146): one call
+        return Optional.ofNullable(get(() -> http.get()
+                .uri("/tv/{id}?language={language}&append_to_response=translations", tmdbId, language)
                 .retrieve().body(JsonNode.class), "tv " + tmdbId));
+    }
+
+    /**
+     * Searches series by name, in any of their names (the original included), for Add series (decision 146).
+     *
+     * @param query what was typed
+     * @param most how many
+     * @return TMDB's ids of the series found, best first, at most {@code most}
+     */
+    public List<Integer> search(String query, int most) {
+        if (!enabled || query == null || query.isBlank()) {
+            return List.of();
+        }
+        JsonNode found = get(() -> http.get().uri("/search/tv?query={q}", query).retrieve().body(JsonNode.class),
+                "search " + query);
+        List<Integer> ids = new ArrayList<>();
+        if (found != null) {
+            for (JsonNode r : found.path("results")) {
+                if (ids.size() >= most) {
+                    break;
+                }
+                int id = r.path("id").asInt(0);
+                if (id > 0) {
+                    ids.add(id);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * TheTVDB's id of a TMDB series, through its external ids.
+     *
+     * @param tmdbId TMDB's id
+     * @return TheTVDB's id, or empty
+     */
+    public Optional<Integer> tvdbId(int tmdbId) {
+        if (!enabled || tmdbId <= 0) {
+            return Optional.empty();
+        }
+        JsonNode ids = get(() -> http.get().uri("/tv/{id}/external_ids", tmdbId).retrieve().body(JsonNode.class),
+                "external ids " + tmdbId);
+        int tvdb = ids == null ? 0 : ids.path("tvdb_id").asInt(0);
+        return tvdb > 0 ? Optional.of(tvdb) : Optional.empty();
     }
 
     private static JsonNode get(Supplier<JsonNode> request, String what) {

@@ -13,6 +13,7 @@ import com.catacumbas69.catasonarr.model.PendingRelease;
 import com.catacumbas69.catasonarr.model.RootFolder;
 import com.catacumbas69.catasonarr.model.Season;
 import com.catacumbas69.catasonarr.model.Series;
+import com.catacumbas69.catasonarr.model.SeriesTitles;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -89,7 +90,7 @@ public class SeriesService {
      */
     public record Change(int qualityProfileId, String path, boolean seasonFolder, boolean monitored,
                          String monitorNewItems, String seriesType, boolean useSceneNumbering, Set<Integer> tags,
-                         List<Season> seasons) {
+                         List<Season> seasons, String titleChoice) {
     }
 
     private final MongoTemplate mongo;
@@ -172,7 +173,9 @@ public class SeriesService {
      * @return the folder name
      */
     public String folderName(SeriesInfo info) {
-        return FolderNames.seriesFolder(naming.get(), new FolderNames.Names(info.title(), info.year(), info.tvdbId(),
+        // A new series goes by its original name, so does its folder (decision 146)
+        String title = SeriesNames.title(info.titles(), SeriesNames.ORIGINAL, info.title());
+        return FolderNames.seriesFolder(naming.get(), new FolderNames.Names(title, info.year(), info.tvdbId(),
                 info.tvMazeId(), info.tmdbId(), info.imdbId()));
     }
 
@@ -246,8 +249,15 @@ public class SeriesService {
         }
         List<Season> seasons = change.seasons() == null || change.seasons().isEmpty() ? before.seasons()
                 : mergeSeasonFlags(before.seasons(), change.seasons());
+        // The name it goes by (decision 146): its title everywhere; the folder and files follow only with a rename
+        String choice = change.titleChoice() == null ? before.titleChoice() : change.titleChoice();
+        if (choice != null && !SeriesNames.CHOICES.contains(choice)) {
+            throw new BadRequestException("titleChoice", "Must be original, portuguese, english or tvmaze");
+        }
+        String title = choice == null || choice.equals(SeriesNames.choice(before)) ? before.title()
+                : SeriesNames.title(before.titles(), choice, before.title());
         Series after = new Series(id, before.tvdbId(), before.tvMazeId(), before.tmdbId(), before.tvRageId(),
-                before.imdbId(), before.title(), before.sortTitle(), before.cleanTitle(), before.titleSlug(),
+                before.imdbId(), title, Titles.sort(title), Titles.clean(title), before.titleSlug(),
                 before.status(), before.overview(), before.network(), before.airTime(), before.runtime(),
                 before.year(), before.firstAired(), before.lastAired(), before.genres(), before.certification(),
                 before.ratings(), before.originalLanguage(), before.images(), before.alternateTitles(), seasons, path,
@@ -255,7 +265,7 @@ public class SeriesService {
                 orDefault(change.monitorNewItems(), before.monitorNewItems()),
                 change.useSceneNumbering(), orDefault(change.seriesType(), before.seriesType()),
                 change.tags() == null ? before.tags() : change.tags(), before.added(), before.lastInfoSync(),
-                before.addOptions());
+                before.addOptions(), before.titles(), choice);
         mongo.save(after);
         applySeasonFlags(id, before.seasons(), seasons, actor);
         events.change("series", "updated", subject(after), actor, describe(before), describe(after));
@@ -505,13 +515,19 @@ public class SeriesService {
                                    boolean seasonFolder, boolean monitored, String monitorNewItems,
                                    boolean useSceneNumbering, String seriesType, Set<Integer> tags, Instant added,
                                    Instant lastInfoSync, AddOptions addOptions, List<Season> seasons) {
+        // A new series goes by its original name; one added before the choice existed keeps TVmaze's (decision 146)
+        String choice = old == null ? SeriesNames.ORIGINAL : old.titleChoice();
+        // A name TMDB did not give this time (TMDB down) is kept from before, so the title does not change by itself
+        SeriesTitles titles = SeriesNames.merge(info.titles(), old == null ? null : old.titles());
+        String title = SeriesNames.title(titles, choice == null ? SeriesNames.TVMAZE : choice, info.title());
         return new Series(id, info.tvdbId() > 0 ? info.tvdbId() : old == null ? 0 : old.tvdbId(), info.tvMazeId(),
                 info.tmdbId() > 0 ? info.tmdbId() : old == null ? 0 : old.tmdbId(), info.tvRageId(), info.imdbId(),
-                info.title(), Titles.sort(info.title()), Titles.clean(info.title()), slug, info.status(),
+                title, Titles.sort(title), Titles.clean(title), slug, info.status(),
                 info.overview(), info.network(), info.airTime(), info.runtime(), info.year(), info.firstAired(),
                 info.lastAired(), info.genres(), old == null ? null : old.certification(), info.ratings(),
                 info.originalLanguage(), info.images(), info.alternateTitles(), seasons, path, profile, seasonFolder,
-                monitored, monitorNewItems, useSceneNumbering, seriesType, tags, added, lastInfoSync, addOptions);
+                monitored, monitorNewItems, useSceneNumbering, seriesType, tags, added, lastInfoSync, addOptions,
+                titles, choice);
     }
 
     private static Series withSeasons(Series s, List<Season> seasons) {
@@ -520,7 +536,7 @@ public class SeriesService {
                 s.runtime(), s.year(), s.firstAired(), s.lastAired(), s.genres(), s.certification(), s.ratings(),
                 s.originalLanguage(), s.images(), s.alternateTitles(), seasons, s.path(), s.qualityProfileId(),
                 s.seasonFolder(), s.monitored(), s.monitorNewItems(), s.useSceneNumbering(), s.seriesType(), s.tags(),
-                s.added(), s.lastInfoSync(), s.addOptions());
+                s.added(), s.lastInfoSync(), s.addOptions(), s.titles(), s.titleChoice());
     }
 
     private static String subject(Series s) {

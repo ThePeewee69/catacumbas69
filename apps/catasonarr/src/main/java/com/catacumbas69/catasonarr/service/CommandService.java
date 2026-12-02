@@ -4,6 +4,7 @@ import com.catacumbas69.catasonarr.download.TrackedDownloadService;
 import com.catacumbas69.catasonarr.indexers.AutomaticSearch;
 import com.catacumbas69.catasonarr.media.DiskScan;
 import com.catacumbas69.catasonarr.media.MediaCoverService;
+import com.catacumbas69.catasonarr.media.RenameService;
 import com.catacumbas69.catasonarr.model.AddOptions;
 import com.catacumbas69.catasonarr.model.Command;
 import com.catacumbas69.catasonarr.model.Series;
@@ -18,6 +19,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -41,7 +43,9 @@ public class CommandService implements AutoCloseable {
     public static final String SEQUENCE = "command";
 
     private static final Logger LOG = LoggerFactory.getLogger(CommandService.class);
-    private static final Set<String> DISK = Set.of("refreshseries", "rescanseries");
+    /** What touches the NAS, one at a time: the rescans and the renames (decision 147), never next to an import. */
+    private static final Set<String> DISK = Set.of("refreshseries", "rescanseries", "renamefiles", "renameseries",
+            "rename");
     private static final Set<String> SEARCHES = Set.of("seriessearch", "seasonsearch", "episodesearch",
             "missingepisodesearch", "cutoffunmetepisodesearch", "rsssync", "refreshmonitoreddownloads");
     /**
@@ -61,6 +65,7 @@ public class CommandService implements AutoCloseable {
     private final CatasonarrEvents events;
     private final Clock clock;
     private final MediaCoverService covers;
+    private final RenameService rename;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual()
             .name("catasonarr-command").factory());
     private final ExecutorService searcher = Executors.newSingleThreadExecutor(Thread.ofVirtual()
@@ -79,11 +84,12 @@ public class CommandService implements AutoCloseable {
      * @param events events
      * @param clock the time
      * @param covers the pictures kept, for Force refresh all (orch.md decision 128)
+     * @param rename the renames (orch.md decision 147)
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public CommandService(MongoTemplate mongo, Sequences sequences, SeriesService series, SeriesRefresher refresher,
                           DiskScan disk, @Lazy AutomaticSearch search, @Lazy TrackedDownloadService downloads,
-                          CatasonarrEvents events, Clock clock, MediaCoverService covers) {
+                          CatasonarrEvents events, Clock clock, MediaCoverService covers, RenameService rename) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.series = series;
@@ -94,6 +100,7 @@ public class CommandService implements AutoCloseable {
         this.events = events;
         this.clock = clock;
         this.covers = covers;
+        this.rename = rename;
     }
 
     /**
@@ -261,6 +268,26 @@ public class CommandService implements AutoCloseable {
                 return search.missingSearch(seriesId, number(body.get("seasonNumber")), actor).message();
             case "cutoffunmetepisodesearch":
                 return search.cutoffUnmetSearch(seriesId, actor).message();
+            case "renamefiles":
+                // Sonarr's: the files chosen, keeping the name and the folder
+                List<Integer> fileIds = numbers(body.get("files"));
+                if (fileIds.isEmpty()) {
+                    throw new BadRequestException("files", "files must not be empty");
+                }
+                return rename.rename(required(seriesId, "seriesId"), null, false, fileIds, actor);
+            case "renameseries":
+                // Sonarr's: every file of each series whose name changes
+                if (ids.isEmpty()) {
+                    throw new BadRequestException("seriesIds", "seriesIds must not be empty");
+                }
+                return ids.stream().map(id -> rename.rename(id, null, false, null, actor))
+                        .collect(Collectors.joining("; "));
+            case "rename":
+                // Catasonarr's own (decision 147): the name to go by, the folder and the files chosen
+                Object choice = body.get("titleChoice");
+                return rename.rename(required(seriesId, "seriesId"), choice == null ? null : choice.toString(),
+                        Boolean.TRUE.equals(body.get("moveFolder")),
+                        body.containsKey("files") ? numbers(body.get("files")) : null, actor);
             default:
                 throw new BadRequestException("name", "Unknown command: " + key);
         }

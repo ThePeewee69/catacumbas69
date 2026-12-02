@@ -21,7 +21,8 @@ their test are asked), 137 (downloads where they are; the release table sorts an
 id for each flow, from the search to the end of each episode's download), 139 (the activity's lists sort, with their
 tabs, buttons and headings in place), 140 (the indexers in OK, Quarantine and Untested), 141 (*Search missing*
 for a series or a season), 142 (a faster activity; Jackett and RSS in their own tabs), 143 (each episode's
-*Info*) and 144 (the history sorted in the browser; its quality column fixed).
+*Info*), 144 (the history sorted in the browser; its quality column fixed), 145 (Wanted), 146 (a
+series' names) and 147 (rename, only when asked).
 
 ## Status
 
@@ -76,6 +77,8 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `POST /api/v1/release/search?episodeId=` or `?seriesId=&seasonNumber=`, `GET /api/v1/release/search/{id}`, `POST …/{id}/stop` | Catasonarr's own, for the page (decision 133): start an interactive search, read it while it runs (each indexer as it answers, the releases once done), stop waiting |
 | `GET /api/v3/indexerstatus` | Each indexer's health (decisions 131 and 134): until when it is left out and why, and its last test (when, passed, why not) |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now |
+| `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147). The rename is a command: `Rename`, `RenameFiles`, `RenameSeries` |
+| `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries`) | The episodes missing, and those below their cutoff with their file (decision 145) |
 | `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`; Catasonarr's own `lightSeries=true`: the series as id and titles only, decision 142), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
 | `GET /api/v3/episodefile?seriesId=`, `GET/DELETE /api/v3/episodefile/{id}`, `DELETE /episodefile/bulk` | The episodes' files with quality, custom formats and MediaInfo; delete sends to the recycle bin |
@@ -152,7 +155,25 @@ release now), the history (a page at a time, by event; mark a grab as failed) an
 (a click, again to reverse; the order is kept in the browser): the queue and the blocklist in the browser, the
 history too while it has up to 2000 records (read once, sorted and paged in the browser, decision 144), else by
 Catasonarr over every page; the tabs, the buttons and the headings stay in place while a list scrolls
-(decision 139). A series' page
+(decision 139).
+
+**Names** (decision 146): each series keeps four names (original, pt-PT, English, TVmaze's) and goes by one of them
+(**Goes by** on its page): its title everywhere, and with a rename its folder and files. New series go by the
+original (romanized when not Latin); those added before keep TVmaze's. The original shows in italics under the
+title and on the card. Searches use every name; Add series also finds series by their original name (TMDB).
+
+**Rename** (decision 147), only when asked: **Rename…** on a series (name, folder and files), on a season (its
+files) and on the Series page (every series to rename, one name for all if wanted); after the naming changes the
+page offers the list. A preview first: old names struck through above the new, each chosen or not. Extras
+(subtitles, .nfo) follow their video; the release's name stays on the file.
+
+**Wanted** (decision 145): **Missing** (episodes already aired, without a file) and **Cutoff unmet** (a file below
+its profile's cutoff: quality or custom formats' score), each tab with its count. Monitored only, or *Unmonitored
+too*; every column sorts, as the history (in the browser up to 2000 episodes); choose episodes (or the whole page)
+for *Search selected*, *Search* and *Interactive…* on each, and *Search all* (asks first: every episode is a search
+on every indexer).
+
+A series' page
 shows each episode's file (quality, size, below the cutoff) with *Search* and *Interactive…* per episode and per
 season, *Search monitored* and *Rescan*, and *Search missing* for the series and for each monitored season: only the
 monitored episodes already aired and without a file, never an upgrade; a season pack only when every episode in it

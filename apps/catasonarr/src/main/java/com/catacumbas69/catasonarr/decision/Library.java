@@ -5,6 +5,7 @@ import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.Parser;
+import com.catacumbas69.catasonarr.service.SeriesNames;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -220,6 +221,10 @@ public class Library {
             }
         }
         all.add(Parser.cleanSeriesTitle(s.title().toLowerCase(Locale.ROOT).replaceAll("\\s*\\(\\d{4}\\)$", "")));
+        // Every name it is known by: a release keeps its original or English name whatever the series goes by
+        for (String name : SeriesNames.allTitles(s)) {
+            all.add(Parser.cleanSeriesTitle(name));
+        }
         return all;
     }
 }

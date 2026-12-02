@@ -32,8 +32,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>The formats are read from MongoDB once and kept (orch.md decision 142): again after a change to a format, and
  * at most every minute in case one was changed another way. The formats of a name (the history's and the
- * blocklist's records, {@link #forTitle}) are kept too, the last {@value #KEPT_TITLES}, and thrown away when a format
- * or a series changes.
+ * blocklist's records, {@link #forTitle}) are kept too, the last {@value #KEPT_TITLES}, and each file's with its
+ * series ({@link #forFile}), the last {@value #KEPT_FILES}; both are thrown away when a format or a series changes
+ * (decisions 142 and 145).
  */
 @Service
 public class CustomFormatCalculator {
@@ -63,21 +64,22 @@ public class CustomFormatCalculator {
     /** How long the formats read are trusted without a change being told. */
     private static final long KEEP_NANOS = Duration.ofMinutes(1).toNanos();
 
+    /** How many files' formats are kept. */
+    static final int KEPT_FILES = 50_000;
+
+    /** What a file's formats depend on: the file as it is kept, and its series. */
+    private record FileKey(EpisodeFile file, int seriesId) {
+    }
+
     /** What a name's formats depend on. */
     private record TitleKey(String title, int quality, int version, int real, List<Integer> languages, long size,
                             int seriesId) {
     }
 
     private final MongoTemplate mongo;
-    private final Map<TitleKey, List<CustomFormat>> titles = Collections.synchronizedMap(
-            new LinkedHashMap<>(256, 0.75f, true) {
-                private static final long serialVersionUID = 1L;
-
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<TitleKey, List<CustomFormat>> eldest) {
-                    return size() > KEPT_TITLES;
-                }
-            });
+    private final Map<TitleKey, List<CustomFormat>> titles = kept(KEPT_TITLES);
+    /** Each file's formats, with its series (the Wanted's cutoff reads every file's, decision 145). */
+    private final Map<FileKey, List<CustomFormat>> fileFormats = kept(KEPT_FILES);
     private volatile List<CustomFormat> kept;
     private volatile long keptAt;
 
@@ -111,6 +113,17 @@ public class CustomFormatCalculator {
      * @return the formats, by name
      */
     public List<CustomFormat> forFile(EpisodeFile file, Series series) {
+        FileKey key = new FileKey(file, series == null ? 0 : series.id());
+        List<CustomFormat> known = fileFormats.get(key);
+        if (known != null) {
+            return known;
+        }
+        List<CustomFormat> found = List.copyOf(fileFormatsOf(file, series));
+        fileFormats.put(key, found);
+        return found;
+    }
+
+    private List<CustomFormat> fileFormatsOf(EpisodeFile file, Series series) {
         String title = !ParserText.isBlank(file.sceneName()) ? file.sceneName()
                 : !ParserText.isBlank(file.originalFilePath()) ? ParserText.fileName(file.originalFilePath())
                 : ParserText.fileName(file.relativePath());
@@ -155,10 +168,27 @@ public class CustomFormatCalculator {
     public void changed(CatasonarrEvents.Changed changed) {
         if ("customformat".equals(changed.entity())) {
             kept = null;
-            titles.clear();
+            forget();
         } else if ("series".equals(changed.entity())) {
-            titles.clear();
+            forget();
         }
+    }
+
+    private void forget() {
+        titles.clear();
+        fileFormats.clear();
+    }
+
+    /** A map that keeps the last {@code most} entries used. */
+    private static <K> Map<K, List<CustomFormat>> kept(int most) {
+        return Collections.synchronizedMap(new LinkedHashMap<>(256, 0.75f, true) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<K, List<CustomFormat>> eldest) {
+                return size() > most;
+            }
+        });
     }
 
     /** The formats, as kept; read again after a change, or when a minute has passed. */
@@ -168,7 +198,7 @@ public class CustomFormatCalculator {
         if (now == null || at - keptAt > KEEP_NANOS) {
             List<CustomFormat> read = List.copyOf(mongo.findAll(CustomFormat.class));
             if (now != null && !now.equals(read)) {
-                titles.clear(); // changed another way: the names' formats may be wrong now
+                forget(); // changed another way: the names' and files' formats may be wrong now
             }
             kept = read;
             keptAt = at;

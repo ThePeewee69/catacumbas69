@@ -323,6 +323,9 @@ async function seriesPage() {
         tip: 'As Refresh all, and every picture kept by Catasonarr is deleted and downloaded again. Runs in the background',
         onclick: () => forceRefreshAll(),
       }),
+      button('Rename…', 'See which series the naming would rename (names, folders, files) and choose', () =>
+        renameLibraryDialog(),
+      ),
     ]),
     series.length
       ? grid
@@ -362,6 +365,7 @@ function slimSeries(s) {
   return {
     id: s.id,
     title: s.title,
+    originalTitle: s.originalTitle,
     year: s.year,
     network: s.network,
     status: s.status,
@@ -397,6 +401,337 @@ function keepSeries(list) {
   }
 }
 
+// ── A series' names, and renames (orch.md decisions 146 and 147) ───────────
+
+/** The names a series can go by: its choice, and how the page says it. */
+const NAME_CHOICES = [
+  ['original', 'Original'],
+  ['portuguese', 'Portuguese (pt-PT)'],
+  ['english', 'English'],
+  ['tvmaze', 'TVmaze'],
+];
+
+/**
+ * The name a series goes by, as a list of its names: choosing one keeps it on the series and makes it its title; its
+ * folder and files follow only with a rename.
+ *
+ * @param {object} s the series
+ * @returns {HTMLElement} the list
+ */
+function nameChoice(s) {
+  const titles = s.titles || {};
+  const options = NAME_CHOICES.map(([key, label]) => [
+    key,
+    `${label}: ${titles[key] || (s.titles ? 'not known (TVmaze’s is used)' : 'not read yet')}`,
+  ]);
+  const list = select(options, s.titleChoice || 'tvmaze', {
+    tip: 'The name it goes by: its title here and for Sonarr’s clients; its folder and files follow with Rename…',
+  });
+  list.addEventListener('change', () => saveSeries(s, { titleChoice: list.value }, true));
+  return list;
+}
+
+/**
+ * Asks Catasonarr to read a series' names (a refresh), and waits until they are there.
+ *
+ * @param {number} id the series
+ * @returns {Promise<boolean>} whether they came within half a minute
+ */
+async function readNames(id) {
+  await api('POST', '/api/v3/command', { name: 'RefreshSeries', seriesId: id });
+  for (let i = 0; i < 15; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    if ((await api('GET', `/api/v3/series/${id}`)).titles) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * A rename's preview for one series or one of its seasons: the name it goes by (the series only), its folder, its
+ * files, each chosen or not; Rename runs it in the background. Nothing is renamed without it.
+ *
+ * @param {object} s the series
+ * @param {number} [seasonNumber] only this season's files
+ */
+async function renameDialog(s, seasonNumber) {
+  const season = seasonNumber !== undefined && seasonNumber !== null;
+  let choice = null;
+  const body = el('div', { className: 'rename' });
+  const go = button('Rename', 'Rename what is chosen, in the background', () => {}, 'primary');
+  const dialog = modal(
+    season ? `Rename ${s.title}, season ${seasonNumber}` : `Rename ${s.title}`,
+    [body, el('div', { className: 'browser-actions' }, [button('Cancel', 'Close', () => dialog.close()), go])],
+    'rename-dialog',
+  );
+  const draw = async () => {
+    body.replaceChildren(el('p', { className: 'muted', textContent: 'Reading what a rename would change…' }));
+    go.disabled = true;
+    const query = `seriesIds=${s.id}${season ? `&seasonNumber=${seasonNumber}` : ''}${choice ? `&titleChoice=${choice}` : ''}`;
+    let p;
+    try {
+      [p] = await api('GET', `/api/v1/rename?${query}`);
+    } catch (e) {
+      body.replaceChildren(el('p', { className: 'error', textContent: e.message }));
+      return;
+    }
+    choice = p.titleChoice;
+    const parts = [];
+    if (!season) {
+      const names = NAME_CHOICES.map(([key, label]) => {
+        const name = p.titles ? p.titles[key] : null;
+        const radio = el('input', { type: 'radio', name: 'rename-name', value: key, checked: key === choice });
+        radio.addEventListener('change', () => {
+          choice = key;
+          draw();
+        });
+        return el('label', { className: 'rename-name' }, [
+          radio,
+          ` ${label}: `,
+          el('strong', { textContent: name || '—' }),
+          name ? null : el('span', { className: 'muted', textContent: p.titles ? ' not known' : ' not read yet' }),
+        ]);
+      });
+      parts.push(
+        el('h3', { className: 'rename-section', textContent: 'Name' }),
+        el('div', { className: 'rename-names' }, names),
+      );
+      if (!p.titles) {
+        const read = button(
+          'Read its names',
+          'Refresh the series from TVmaze and TMDB, to know its names',
+          async () => {
+            read.disabled = true;
+            read.textContent = 'Reading…';
+            const found = await readNames(s.id);
+            toast(found ? 'Names read' : 'Its names did not come yet; try again in a moment', !found);
+            draw();
+          },
+        );
+        parts.push(el('div', { className: 'toolbar' }, [read]));
+      }
+    }
+    if (p.warnings.length) {
+      parts.push(
+        el(
+          'ul',
+          { className: 'rename-warnings' },
+          p.warnings.map((w) => el('li', { textContent: w })),
+        ),
+      );
+    }
+    const folderBox = p.folder ? el('input', { type: 'checkbox', checked: true }) : null;
+    if (!season) {
+      parts.push(el('h3', { className: 'rename-section', textContent: 'Folder' }));
+      parts.push(
+        p.folder
+          ? el('label', { className: 'rename-move' }, [
+              folderBox,
+              ' Move it: ',
+              el('code', { className: 'rename-old', textContent: p.folder.existingPath }),
+              ' → ',
+              el('code', { textContent: p.folder.newPath }),
+            ])
+          : el('p', { className: 'muted', textContent: 'It keeps its name.' }),
+      );
+    }
+    const boxes = p.files.map((f) => ({ f, box: el('input', { type: 'checkbox', checked: true }) }));
+    parts.push(el('h3', { className: 'rename-section', textContent: `Files (${p.files.length})` }));
+    if (boxes.length) {
+      const all = el('input', { type: 'checkbox', checked: true, 'aria-label': 'Choose every file' });
+      all.addEventListener('change', () => {
+        boxes.forEach((b) => (b.box.checked = all.checked));
+        count();
+      });
+      parts.push(
+        el('label', {}, [all, ' Every file']),
+        el(
+          'div',
+          { className: 'rename-files' },
+          boxes.map(({ f, box }) =>
+            el('label', { className: 'rename-file' }, [
+              box,
+              el('span', {}, [
+                el('code', { className: 'rename-old', textContent: f.existingPath }),
+                el('code', { textContent: f.newPath }),
+              ]),
+            ]),
+          ),
+        ),
+      );
+    } else {
+      parts.push(el('p', { className: 'muted', textContent: 'Every file already has the name the naming gives.' }));
+    }
+    const newName = !season && choice !== (s.titleChoice || 'tvmaze');
+    const count = () => {
+      const files = boxes.filter((b) => b.box.checked).length;
+      const folder = folderBox && folderBox.checked;
+      go.disabled = !files && !folder && !newName;
+      go.textContent = `Rename${files ? ` ${files} file${files === 1 ? '' : 's'}` : ''}${folder ? `${files ? ' and' : ''} the folder` : ''}${!files && !folder && newName ? ': only the name' : ''}`;
+    };
+    boxes.forEach((b) => b.box.addEventListener('change', count));
+    if (folderBox) {
+      folderBox.addEventListener('change', count);
+    }
+    count();
+    go.onclick = async () => {
+      const files = boxes.filter((b) => b.box.checked).map((b) => b.f.episodeFileId);
+      const asked = { name: 'Rename', seriesId: s.id, moveFolder: Boolean(folderBox && folderBox.checked), files };
+      if (!season) {
+        asked.titleChoice = choice;
+      }
+      dialog.close();
+      await command(asked, `Rename of ${s.title}`);
+    };
+    body.replaceChildren(...parts);
+  };
+  await draw();
+}
+
+/**
+ * The renames of several series: every series the naming (or the name chosen for all) would rename, each with its
+ * folder and its files, chosen or not; Rename runs one rename per series chosen. Never by itself.
+ *
+ * @param {string} [why] what to say first, e.g. that the naming changed
+ */
+async function renameLibraryDialog(why) {
+  let choice = '';
+  const body = el('div', { className: 'rename' });
+  const go = button('Rename', 'Rename the series chosen, one after the other, in the background', () => {}, 'primary');
+  const dialog = modal(
+    'Rename series',
+    [body, el('div', { className: 'browser-actions' }, [button('Cancel', 'Close', () => dialog.close()), go])],
+    'rename-dialog',
+  );
+  const draw = async () => {
+    body.replaceChildren(
+      el('p', { className: 'muted', textContent: 'Reading what a rename would change in every series…' }),
+    );
+    go.disabled = true;
+    let previews;
+    try {
+      previews = await api('GET', `/api/v1/rename?all=true${choice ? `&titleChoice=${choice}` : ''}`);
+    } catch (e) {
+      body.replaceChildren(el('p', { className: 'error', textContent: e.message }));
+      return;
+    }
+    const names = select([['', 'Each keeps the name it goes by'], ...NAME_CHOICES], choice, {
+      tip: 'The name every series chosen goes by after the rename',
+    });
+    names.addEventListener('change', () => {
+      choice = names.value;
+      draw();
+    });
+    const rows = previews.map((p) => {
+      const box = el('input', { type: 'checkbox', checked: true });
+      const files = p.files.map((f) =>
+        el('div', { className: 'rename-file' }, [
+          el('code', { className: 'rename-old', textContent: f.existingPath }),
+          el('code', { textContent: f.newPath }),
+        ]),
+      );
+      return {
+        p,
+        box,
+        row: el('details', { className: 'rename-series' }, [
+          el('summary', {}, [
+            box,
+            ' ',
+            el('strong', { textContent: p.title }),
+            el('span', {
+              className: 'muted',
+              textContent: ` · ${p.folder ? 'folder and ' : ''}${p.files.length} file${p.files.length === 1 ? '' : 's'}${p.warnings.length ? ' · ⚠' : ''}`,
+            }),
+          ]),
+          ...p.warnings.map((w) => el('p', { className: 'muted small', textContent: w })),
+          p.folder
+            ? el('div', { className: 'rename-file' }, [
+                el('code', { className: 'rename-old', textContent: p.folder.existingPath }),
+                el('code', { textContent: p.folder.newPath }),
+              ])
+            : null,
+          ...files,
+        ]),
+      };
+    });
+    const count = () => {
+      const n = rows.filter((r) => r.box.checked).length;
+      go.disabled = n === 0;
+      go.textContent = `Rename ${n} series`;
+    };
+    rows.forEach((r) => r.box.addEventListener('change', count));
+    const all = el('input', { type: 'checkbox', checked: true, 'aria-label': 'Choose every series' });
+    all.addEventListener('change', () => {
+      rows.forEach((r) => (r.box.checked = all.checked));
+      count();
+    });
+    count();
+    go.onclick = async () => {
+      const chosen = rows.filter((r) => r.box.checked).map((r) => r.p);
+      dialog.close();
+      for (const p of chosen) {
+        const asked = {
+          name: 'Rename',
+          seriesId: p.seriesId,
+          moveFolder: Boolean(p.folder),
+          files: p.files.map((f) => f.episodeFileId),
+        };
+        if (choice) {
+          asked.titleChoice = choice;
+        }
+        await api('POST', '/api/v3/command', asked).catch((e) => toast(`${p.title}: ${e.message}`, true));
+      }
+      toast(`Rename of ${chosen.length} series started; they run one after the other in the background`);
+    };
+    body.replaceChildren(
+      ...(why ? [el('p', { textContent: why })] : []),
+      el('p', {
+        className: 'muted',
+        textContent:
+          'Only what you choose is renamed. Sonarr, while it runs on the same folders, loses the files renamed here.',
+      }),
+      el('div', { className: 'toolbar' }, [
+        el('label', {}, ['Name: ', names]),
+        el('label', {}, [all, ' Every series']),
+      ]),
+      previews.length
+        ? el(
+            'div',
+            { className: 'rename-list' },
+            rows.map((r) => r.row),
+          )
+        : el('p', {
+            className: 'empty',
+            textContent: 'Nothing to rename: every folder and file already has its name.',
+          }),
+    );
+  };
+  await draw();
+}
+
+/** After the naming changed: offers to show what a rename would change, never renames by itself (decision 147). */
+function namingChanged() {
+  const dialog = modal('The naming changed', [
+    el('p', {
+      textContent:
+        'Nothing is renamed by itself: the files and folders keep their names until you rename them. See what a rename would change now?',
+    }),
+    el('div', { className: 'browser-actions' }, [
+      button('Not now', 'Close; Series → Rename… shows it later', () => dialog.close()),
+      button(
+        'See the rename…',
+        'Show every series the new naming would rename, and choose',
+        () => {
+          dialog.close();
+          renameLibraryDialog('The naming changed: these series would get new names.');
+        },
+        'primary',
+      ),
+    ]),
+  ]);
+}
+
 /**
  * A series' card: its poster, whether it is on air, whether its episodes are on the NAS, and on hover its details.
  *
@@ -407,7 +742,10 @@ function seriesCard(s) {
   const stats = s.statistics || {};
   const percent = stats.episodeCount ? (stats.episodeFileCount * 100) / stats.episodeCount : 0;
   const ended = s.status === 'ended';
-  return el('a', { className: 'card', href: `#/series/${s.id}`, tip: `${s.title}: its seasons and episodes` }, [
+  // The original name, when the series goes by another (orch.md decision 146)
+  const original = s.originalTitle && s.originalTitle !== s.title ? s.originalTitle : '';
+  const tip = `${s.title}${original ? ` (original: ${original})` : ''}: its seasons and episodes`;
+  return el('a', { className: 'card', href: `#/series/${s.id}`, tip }, [
     seriesPoster(s),
     el('span', { className: `card-status ${ended ? 'ended' : ''}`, textContent: ended ? 'Ended' : 'On air' }),
     percent >= 100
@@ -418,6 +756,7 @@ function seriesCard(s) {
     el('div', { className: 'card-overlay' }, [
       el('div', { className: 'muted', textContent: [s.year, s.network].filter(Boolean).join(' · ') }),
       el('div', { className: 'card-title', textContent: s.title }),
+      original ? el('div', { className: 'card-original', textContent: original }) : null,
       el('div', {
         className: 'muted',
         textContent: `${stats.episodeFileCount || 0}/${stats.episodeCount || 0} episodes`,
@@ -939,10 +1278,15 @@ async function detailPage(id) {
         s.title,
         s.year ? el('span', { className: 'detail-year', textContent: ` (${s.year})` }) : null,
       ]),
+      // The original name, when the series goes by another (orch.md decision 146)
+      s.originalTitle && s.originalTitle !== s.title
+        ? el('div', { className: 'detail-original', textContent: `Original title: ${s.originalTitle}` })
+        : null,
       el('div', { className: 'facts' }, facts),
       el('p', { className: 'overview', textContent: s.overview || '' }),
       el('div', { textContent: `Path: ${s.path}` }),
       el('div', { textContent: `Quality profile: ${profile ? profile.name : s.qualityProfileId}` }),
+      el('div', {}, ['Goes by: ', nameChoice(s)]),
       el('div', { className: 'toolbar' }, [
         el('label', {}, [monitored, ' Monitored']),
         el('button', {
@@ -961,6 +1305,9 @@ async function detailPage(id) {
         ),
         button('Rescan', "Read the series' folder again: new, changed and missing files", () =>
           command({ name: 'RescanSeries', seriesId: s.id }, `Rescan of ${s.title}`),
+        ),
+        button('Rename…', 'See what a rename would change (its name, folder and files) and choose what to rename', () =>
+          renameDialog(s),
         ),
         el('label', {}, [deleteFiles, ' and its folder on the NAS']),
         el('button', {
@@ -1186,6 +1533,9 @@ function seasonBlock(s, season, episodes, fileById) {
           `${s.title} season ${season.seasonNumber}`,
         ),
       ),
+      button('Rename…', 'See which of this season’s files the naming would rename, and choose', () =>
+        renameDialog(s, season.seasonNumber),
+      ),
     ]),
     el('table', {}, [
       el('thead', {}, [
@@ -1374,7 +1724,8 @@ function episodeFileCell(s, e, f) {
     el('span', {
       className: `badge ${f.qualityCutoffNotMet ? '' : 'on'}`,
       textContent: qualityName(f.quality),
-      title: `${f.relativePath}${cut}`,
+      // The release grabbed keeps its name, also after a rename (orch.md decision 147)
+      title: `${f.relativePath}${cut}${f.sceneName ? `\nRelease: ${f.sceneName}` : ''}`,
     }),
     ` ${bytes(f.size)} `,
     button(
@@ -2357,6 +2708,256 @@ async function activityPage(tab) {
   }
 }
 
+// ── Wanted: missing and cutoff unmet (orch.md decision 145) ─────────────────
+
+/** The most episodes of a wanted list read at once and sorted in the browser, as the history's. */
+const WANTED_IN_BROWSER = 2000;
+
+/** A wanted list read whole: which, with unmonitored or not, and its records (null when Catasonarr sorts). */
+let wantedAll = null;
+
+/** The wanted list's page shown. */
+let wantedPageNumber = 1;
+
+/** Whether the wanted lists show unmonitored episodes too. */
+let wantedUnmonitored = false;
+
+/** The episodes chosen in the list shown, by id. */
+const wantedChosen = new Set();
+
+/** Each wanted list's columns: key, heading, highest first. The first, without a key, holds the boxes. */
+const WANTED_COLUMNS = {
+  missing: [
+    [null, ''],
+    ['series.sortTitle', 'Series'],
+    ['episode', 'Episode'],
+    ['title', 'Title'],
+    ['episodes.airDateUtc', 'Aired', true],
+    [null, ''],
+  ],
+  cutoff: [
+    [null, ''],
+    ['series.sortTitle', 'Series'],
+    ['episode', 'Episode'],
+    ['title', 'Title'],
+    ['episodes.airDateUtc', 'Aired', true],
+    ['quality', 'File', true],
+    [null, ''],
+  ],
+};
+
+/** What each wanted column sorts by in the browser: as Catasonarr does. */
+const WANTED_SORT = {
+  'series.sortTitle': (w) => (w.series ? w.series.sortTitle || w.series.title : ''),
+  episode: (w) => [w.series ? w.series.sortTitle || w.series.title : '', w.seasonNumber, w.episodeNumber],
+  title: (w) => w.title || '',
+  'episodes.airDateUtc': (w) => Date.parse(w.airDateUtc) || 0,
+  quality: (w) => [
+    ...qualityOrder(w.episodeFile && w.episodeFile.quality),
+    w.episodeFile ? w.episodeFile.customFormatScore : 0,
+  ],
+};
+
+/**
+ * Wanted: the episodes missing and those below their profile's cutoff, in two tabs with their counts.
+ *
+ * @param {string} tab missing or cutoff
+ */
+async function wantedPage(tab) {
+  wantedAll = null;
+  wantedPageNumber = 1;
+  wantedChosen.clear();
+  await wantedView(tab);
+}
+
+/**
+ * Draws a wanted list: read once and sorted here while it has up to WANTED_IN_BROWSER episodes, else sorted by
+ * Catasonarr; the tabs, the buttons and the headings stay in place while it scrolls.
+ *
+ * @param {string} tab missing or cutoff
+ */
+async function wantedView(tab) {
+  const pageSize = 50;
+  const other = tab === 'missing' ? 'cutoff' : 'missing';
+  const order = activityOrder(`wanted-${tab}`, { sort: 'episodes.airDateUtc', desc: true });
+  const base = `/api/v3/wanted/${tab}?includeSeries=true&lightSeries=true&monitored=${!wantedUnmonitored}`;
+  if (!wantedAll || wantedAll.tab !== tab || wantedAll.unmonitored !== wantedUnmonitored) {
+    const [first, count] = await Promise.all([
+      api('GET', `${base}&page=1&pageSize=${WANTED_IN_BROWSER}`),
+      api('GET', `/api/v3/wanted/${other}?page=1&pageSize=1&monitored=${!wantedUnmonitored}`),
+    ]);
+    wantedAll = {
+      tab,
+      unmonitored: wantedUnmonitored,
+      records: first.totalRecords <= WANTED_IN_BROWSER ? first.records : null,
+      total: first.totalRecords,
+      otherTotal: count.totalRecords,
+    };
+  }
+  let records;
+  if (wantedAll.records) {
+    const all = sortedRecords(wantedAll.records, WANTED_SORT, order);
+    records = all.slice((wantedPageNumber - 1) * pageSize, wantedPageNumber * pageSize);
+  } else {
+    const sortQuery = `&sortKey=${order.sort}&sortDirection=${order.desc ? 'descending' : 'ascending'}`;
+    records = (await api('GET', `${base}&page=${wantedPageNumber}&pageSize=${pageSize}${sortQuery}`)).records;
+  }
+  const total = wantedAll.total;
+  const counts = { [tab]: total, [other]: wantedAll.otherTotal };
+  const tabs = tabBar(
+    [
+      ['missing', `Missing (${counts.missing})`, '#/wanted', 'Episodes already aired, without a file'],
+      [
+        'cutoff',
+        `Cutoff unmet (${counts.cutoff})`,
+        '#/wanted/cutoff',
+        'Episodes whose file is below its profile’s cutoff',
+      ],
+    ],
+    tab,
+  );
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const searchName = tab === 'missing' ? 'MissingEpisodeSearch' : 'CutoffUnmetEpisodeSearch';
+  const chosenButton = button('Search selected', 'Search the indexers for the episodes chosen', () =>
+    command({ name: 'EpisodeSearch', episodeIds: [...wantedChosen] }, `Search for ${wantedChosen.size} episodes`),
+  );
+  const refreshChosen = () => {
+    chosenButton.disabled = wantedChosen.size === 0;
+    chosenButton.textContent = wantedChosen.size ? `Search selected (${wantedChosen.size})` : 'Search selected';
+  };
+  const box = (w) =>
+    el('input', {
+      type: 'checkbox',
+      checked: wantedChosen.has(w.id),
+      'aria-label': `Choose ${w.series ? w.series.title : ''} ${episodeCode(w)}`,
+      tip: 'Choose this episode for Search selected',
+      onchange: (ev) => {
+        if (ev.target.checked) {
+          wantedChosen.add(w.id);
+        } else {
+          wantedChosen.delete(w.id);
+        }
+        refreshChosen();
+      },
+    });
+  const rows = records.map((w) =>
+    el('tr', { className: w.monitored ? '' : 'unmonitored' }, [
+      el('td', {}, [box(w)]),
+      el('td', {}, [
+        w.series
+          ? el('a', { href: `#/series/${w.seriesId}`, textContent: w.series.title, tip: 'Open the series' })
+          : '',
+      ]),
+      el('td', { textContent: episodeCode(w) }),
+      el('td', { textContent: w.title || 'TBA' }),
+      el('td', { textContent: w.airDateUtc ? dateTime(w.airDateUtc) : '' }),
+      tab === 'cutoff'
+        ? el('td', {}, [
+            el('span', {
+              className: 'badge',
+              textContent: qualityName(w.episodeFile.quality),
+              tip: `${w.episodeFile.relativePath} · score ${w.episodeFile.customFormatScore}`,
+            }),
+          ])
+        : null,
+      el('td', { className: 'actions' }, [
+        button('Search', 'Search the indexers for this episode and grab the best release', () =>
+          command({ name: 'EpisodeSearch', episodeIds: [w.id] }, `Search for ${episodeCode(w)}`),
+        ),
+        button('Interactive…', 'See every release the indexers have for this episode, and pick one', () =>
+          interactiveSearch(`episodeId=${w.id}`, `${w.series ? w.series.title : ''} ${episodeCode(w)}`),
+        ),
+      ]),
+    ]),
+  );
+  const thead = el('thead');
+  const tbody = el('tbody', {}, rows);
+  const sorted = async () => {
+    wantedPageNumber = 1;
+    if (!wantedAll.records) {
+      thead.replaceChildren(sortingHeadings(WANTED_COLUMNS[tab], order, `wanted-${tab}`, sorted));
+      tbody.classList.add('reordering');
+    }
+    const y = window.scrollY;
+    await wantedView(tab);
+    window.scrollTo(0, y);
+  };
+  thead.append(sortingHeadings(WANTED_COLUMNS[tab], order, `wanted-${tab}`, sorted));
+  const go = async (n) => {
+    wantedPageNumber = n;
+    await wantedView(tab);
+    window.scrollTo(0, 0);
+  };
+  const shown = el('input', {
+    type: 'checkbox',
+    checked: wantedUnmonitored,
+    tip: 'Show the unmonitored episodes too (Search all still searches only the monitored)',
+    onchange: (ev) => {
+      wantedUnmonitored = ev.target.checked;
+      wantedPageNumber = 1;
+      wantedChosen.clear();
+      wantedView(tab);
+    },
+  });
+  const pageBox = el('input', {
+    type: 'checkbox',
+    'aria-label': 'Choose every episode of this page',
+    tip: 'Choose every episode of this page',
+    onchange: (ev) => {
+      records.forEach((w) => (ev.target.checked ? wantedChosen.add(w.id) : wantedChosen.delete(w.id)));
+      tbody.querySelectorAll('input[type=checkbox]').forEach((b) => {
+        b.checked = ev.target.checked;
+      });
+      refreshChosen();
+    },
+  });
+  const toolbar = el('div', { className: 'toolbar' }, [
+    el('label', {}, [pageBox, ' This page']),
+    chosenButton,
+    button(
+      'Search all',
+      tab === 'missing'
+        ? 'Search the indexers for every monitored missing episode; asks first'
+        : 'Search for better releases of every monitored episode below its cutoff; asks first',
+      () => {
+        const question = `Search all ${total} ${tab === 'missing' ? 'missing episodes' : 'episodes below their cutoff'}? Each one is a search on every indexer that works: many requests, which some indexers limit.`;
+        if (window.confirm(question)) {
+          command(
+            { name: searchName },
+            tab === 'missing' ? 'Search for every missing episode' : 'Search for every upgrade',
+          );
+        }
+      },
+    ),
+    el('label', {}, [shown, ' Unmonitored too']),
+    button('‹ Previous', 'The previous page', () => go(wantedPageNumber - 1)),
+    el('span', { className: 'muted', textContent: `Page ${wantedPageNumber} of ${pages} (${total})` }),
+    button('Next ›', 'The next page', () => go(wantedPageNumber + 1)),
+  ]);
+  refreshChosen();
+  page.replaceChildren(
+    activityHead(tabs, toolbar),
+    rows.length
+      ? el('table', { className: 'activity sticky-head wanted' }, [thead, tbody])
+      : el('p', {
+          className: 'empty',
+          textContent:
+            tab === 'missing'
+              ? 'Nothing missing: every aired episode is on the NAS.'
+              : 'Every file has met its cutoff.',
+        }),
+  );
+  const [previous, next] = [...toolbar.querySelectorAll('button')].slice(-2);
+  previous.disabled = wantedPageNumber <= 1;
+  next.disabled = wantedPageNumber >= pages;
+  onChange = (change) => {
+    if (['episodefile', 'episode', 'series'].includes(change.entity)) {
+      wantedAll = null; // read again, with what changed
+      redraw(() => wantedView(tab));
+    }
+  };
+}
+
 /**
  * The queue: each download's episodes, with its progress, state and messages; held-back releases too.
  *
@@ -3019,9 +3620,10 @@ const SETTINGS_TABS = [
  * @param {string} intro what it is about
  * @param {string} path e.g. /api/v3/config/indexer
  * @param {Array<object>} spec each field: key, label, type (bool, number, text or select), tip and options
+ * @param {function(object, object): void} [saved] called after a save, with the values before and after
  * @returns {Promise<HTMLElement>} the section
  */
-async function settingsForm(title, intro, path, spec) {
+async function settingsForm(title, intro, path, spec, saved) {
   const values = await api('GET', path);
   const controls = new Map();
   const rows = spec.flatMap((f) => {
@@ -3050,6 +3652,10 @@ async function settingsForm(title, intro, path, spec) {
       toast(`${title} saved`);
     } catch (e) {
       toast(e.message, true);
+      return;
+    }
+    if (saved) {
+      saved(values, body);
     }
   };
   return el('section', {}, [
@@ -4073,6 +4679,23 @@ async function mediaSettings(tabs) {
           tip: 'With Custom, what a colon becomes',
         },
       ],
+      // A new naming renames nothing by itself: it offers to show what a rename would change (decision 147)
+      (before, after) => {
+        const formats = [
+          'renameEpisodes',
+          'standardEpisodeFormat',
+          'dailyEpisodeFormat',
+          'animeEpisodeFormat',
+          'multiEpisodeStyle',
+          'replaceIllegalCharacters',
+          'colonReplacementFormat',
+        ];
+        const folders = ['seriesFolderFormat', 'seasonFolderFormat', 'specialsFolderFormat'];
+        if ([...formats, ...folders].some((k) => before[k] !== after[k])) {
+          Object.assign(before, after);
+          namingChanged();
+        }
+      },
     ),
     await settingsForm(
       'Importing',
@@ -5094,7 +5717,7 @@ async function route() {
   closeDayCard();
   const hash = window.location.hash || '#/';
   const detail = hash.match(/^#\/series\/(\d+)$/);
-  const sub = hash.match(/^#\/(activity|settings)(?:\/([a-z]+))?$/);
+  const sub = hash.match(/^#\/(activity|settings|wanted)(?:\/([a-z]+))?$/);
   const name = detail
     ? 'series'
     : sub
@@ -5115,6 +5738,8 @@ async function route() {
       await settingsPage(sub[2] || 'general');
     } else if (name === 'activity') {
       await activityPage(sub[2] || 'queue');
+    } else if (name === 'wanted') {
+      await wantedPage(sub[2] === 'cutoff' ? 'cutoff' : 'missing');
     } else if (name === 'calendar') {
       await calendarPage();
     } else {

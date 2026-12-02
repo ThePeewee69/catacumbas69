@@ -32,6 +32,7 @@ import com.catacumbas69.catasonarr.quality.Qualities;
 import com.catacumbas69.catasonarr.quality.Quality;
 import com.catacumbas69.catasonarr.service.QualityService;
 import com.catacumbas69.catasonarr.service.RootFolderService;
+import com.catacumbas69.catasonarr.service.SeriesNames;
 import com.catacumbas69.catasonarr.service.Statistics;
 import com.catacumbas69.catasonarr.service.Titles;
 import java.nio.file.Path;
@@ -89,7 +90,7 @@ public final class SonarrResources {
                 s.genres(), s.tags(), s.added(), null, s.ratings(),
                 new SeriesStatisticsResource(seasonCount, total.episodeFileCount(), total.episodeCount(),
                         total.totalEpisodeCount(), total.sizeOnDisk(), List.of(), total.percentOfEpisodes()),
-                null, 1);
+                null, 1, s.titles() == null ? null : s.titles().original(), s.titles(), SeriesNames.choice(s));
     }
 
     /**
@@ -111,7 +112,7 @@ public final class SonarrResources {
                 info.tvdbId(), info.tvRageId(), info.tvMazeId(), info.tmdbId(), info.firstAired(), info.lastAired(),
                 "standard", Titles.clean(info.title()), info.imdbId(), Titles.slug(info.title()), null, folder, null,
                 info.genres(), Set.of(), null, null, info.ratings(),
-                null, null, 1);
+                null, null, 1, info.titles() == null ? null : info.titles().original(), info.titles(), null);
     }
 
     /**
