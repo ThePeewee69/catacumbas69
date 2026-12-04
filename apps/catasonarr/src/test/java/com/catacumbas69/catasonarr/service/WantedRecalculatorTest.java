@@ -78,7 +78,7 @@ class WantedRecalculatorTest {
         ArgumentCaptor<Query> which = ArgumentCaptor.forClass(Query.class);
         verify(mongo).find(which.capture(), eq(Series.class));
         assertThat(which.getValue().getQueryObject().toJson()).contains("qualityProfileId");
-        ArgumentCaptor<Map<String, ?>> details = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, Object>> details = ArgumentCaptor.forClass(Map.class);
         verify(events).action(eq("wanted"), eq("recalculated"), eq("qualityprofile HD-1080p (4)"), eq("hugo"),
                 details.capture());
         assertThat(details.getValue()).containsEntry("series", 1).containsEntry("changed", 1)
