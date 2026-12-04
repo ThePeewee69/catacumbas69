@@ -203,7 +203,8 @@ public class DiskScan {
         MediaInfo mi = reader.read(p);
         files.save(new EpisodeFile(f.id(), f.seriesId(), f.seasonNumber(), f.episodeIds(), f.relativePath(), size,
                 f.dateAdded(), f.sceneName(), f.releaseGroup(), f.quality(), f.languages(),
-                mi == null ? f.mediaInfo() : mi, f.originalFilePath(), f.indexerFlags(), f.releaseType()));
+                mi == null ? f.mediaInfo() : mi, f.originalFilePath(), f.indexerFlags(), f.releaseType(), f.cutoffNotMet(),
+                f.customFormatScore()));
         return true;
     }
 

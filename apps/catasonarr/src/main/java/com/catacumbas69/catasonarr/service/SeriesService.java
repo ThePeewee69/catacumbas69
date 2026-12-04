@@ -41,6 +41,7 @@ import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 /**
@@ -269,6 +270,9 @@ public class SeriesService {
         mongo.save(after);
         applySeasonFlags(id, before.seasons(), seasons, actor);
         events.change("series", "updated", subject(after), actor, describe(before), describe(after));
+        if (before.qualityProfileId() != after.qualityProfileId()) {
+            events.wantedStale(WantedStale.series(id, subject(after), actor));
+        }
         return after;
     }
 
@@ -401,7 +405,7 @@ public class SeriesService {
         int next = sequences.reserve(EpisodeService.SEQUENCE, infos.size());
         List<Episode> created = new ArrayList<>();
         for (EpisodeInfo e : infos) {
-            created.add(episode(next++, seriesId, e, monitored.getOrDefault(e.seasonNumber(), false)));
+            created.add(episode(next++, seriesId, e, monitored.getOrDefault(e.seasonNumber(), false), 0));
         }
         return created;
     }
@@ -420,9 +424,10 @@ public class SeriesService {
             Episode old = byTvMaze.get(info.tvMazeId());
             if (old != null) {
                 kept.add(old.id());
-                Episode fresh = episode(old.id(), seriesId, info, old.monitored());
+                Episode fresh = episode(old.id(), seriesId, info, old.monitored(), old.episodeFileId());
                 if (!fresh.equals(old)) {
-                    bulk.replaceOne(Query.query(Criteria.where("id").is(old.id())), fresh);
+                    // Only what TVmaze says: its monitoring and its file are kept by their own writes (decision 149)
+                    bulk.updateOne(Query.query(Criteria.where("id").is(old.id())), metadata(fresh));
                     updated++;
                 }
             }
@@ -430,7 +435,7 @@ public class SeriesService {
         if (!added.isEmpty()) {
             int next = sequences.reserve(EpisodeService.SEQUENCE, added.size());
             for (EpisodeInfo info : added) {
-                bulk.insert(episode(next++, seriesId, info, monitored.getOrDefault(info.seasonNumber(), false)));
+                bulk.insert(episode(next++, seriesId, info, monitored.getOrDefault(info.seasonNumber(), false), 0));
             }
         }
         List<Integer> removed = current.stream().map(Episode::id).filter(i -> !kept.contains(i)).toList();
@@ -505,10 +510,18 @@ public class SeriesService {
         return slug;
     }
 
-    private static Episode episode(int id, int seriesId, EpisodeInfo e, boolean monitored) {
+    private static Episode episode(int id, int seriesId, EpisodeInfo e, boolean monitored, int fileId) {
         return new Episode(id, seriesId, e.tvMazeId(), e.seasonNumber(), e.episodeNumber(),
                 e.absoluteEpisodeNumber(), e.title(), e.overview(), e.airDate(), e.airDateUtc(), e.runtime(),
-                monitored, e.images());
+                monitored, e.images(), fileId);
+    }
+
+    /** An episode's fields that come from TVmaze, to update without touching its monitoring or its file. */
+    private static Update metadata(Episode e) {
+        return Update.update("tvMazeId", e.tvMazeId()).set("seasonNumber", e.seasonNumber())
+                .set("episodeNumber", e.episodeNumber()).set("absoluteEpisodeNumber", e.absoluteEpisodeNumber())
+                .set("title", e.title()).set("overview", e.overview()).set("airDate", e.airDate())
+                .set("airDateUtc", e.airDateUtc()).set("runtime", e.runtime()).set("images", e.images());
     }
 
     private static Series fromInfo(int id, SeriesInfo info, Series old, String slug, String path, int profile,

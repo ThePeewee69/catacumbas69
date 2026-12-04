@@ -568,7 +568,7 @@ public class EpisodeImporter {
         EpisodeFile file = new EpisodeFile(files.nextId(), series.id(), l.episodes.get(0).seasonNumber(),
                 l.episodeIds(), root.relativize(l.path).toString().replace('\\', '/'), l.size, clock.instant(),
                 l.sceneName, l.releaseGroup, l.quality, l.languages, l.mediaInfo, null, 0,
-                l.info.releaseType().value());
+                l.info.releaseType().value(), false, 0);
         files.save(file);
         events.action("episodefile", "added", file.relativePath(), actor, details(series, file, null));
         LOG.info("Found {} for {} {}", file.relativePath(), series.title(), l.episodeIds());
@@ -588,7 +588,7 @@ public class EpisodeImporter {
         int fileId = files.nextId();
         EpisodeFile draft = new EpisodeFile(fileId, series.id(), season, l.episodeIds(), l.path.getFileName()
                 .toString(), l.size, clock.instant(), l.sceneName, l.releaseGroup, l.quality, l.languages, l.mediaInfo,
-                originalFilePath, 0, l.info.releaseType().value());
+                originalFilePath, 0, l.info.releaseType().value(), false, 0);
         String name = EpisodeFileNames.fileName(names, new EpisodeFileNames.Input(seriesNames, series.seriesType(),
                 l.episodes, draft, qualityTitle(l.quality), l.customFormats), extension);
         String relative = (series.seasonFolder() ? FolderNames.seasonFolder(names, seriesNames, season) + "/" : "")
@@ -619,7 +619,7 @@ public class EpisodeImporter {
         EpisodeFile file = new EpisodeFile(fileId, series.id(), season, l.episodeIds(),
                 seriesPath.relativize(target).toString().replace('\\', '/'), l.size, clock.instant(), l.sceneName,
                 l.releaseGroup, l.quality, l.languages, l.mediaInfo, originalFilePath, grabFlags(download),
-                l.info.releaseType().value());
+                l.info.releaseType().value(), false, 0);
         files.save(file);
         int extras = s.importExtraFiles() ? importExtras(l, target, Files.isDirectory(from), s) : 0;
 

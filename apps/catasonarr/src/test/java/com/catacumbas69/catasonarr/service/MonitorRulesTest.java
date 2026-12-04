@@ -98,6 +98,6 @@ class MonitorRulesTest {
 
     private static Episode episode(int id, int season, int number, String air, boolean monitored) {
         return new Episode(id, 1, id, season, number, null, "E" + id, null, null,
-                air == null ? null : Instant.parse(air), 45, monitored, List.of());
+                air == null ? null : Instant.parse(air), 45, monitored, List.of(), 0);
     }
 }

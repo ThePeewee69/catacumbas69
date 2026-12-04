@@ -306,7 +306,7 @@ public class RenameService {
         EpisodeFile f = files.get(m.episodeFileId());
         files.save(new EpisodeFile(f.id(), f.seriesId(), f.seasonNumber(), f.episodeIds(), m.newPath(), f.size(),
                 f.dateAdded(), f.sceneName(), f.releaseGroup(), f.quality(), f.languages(), f.mediaInfo(),
-                f.originalFilePath(), f.indexerFlags(), f.releaseType()));
+                f.originalFilePath(), f.indexerFlags(), f.releaseType(), f.cutoffNotMet(), f.customFormatScore()));
         removeIfEmpty(from.getParent(), folder);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("seriesId", s.id());

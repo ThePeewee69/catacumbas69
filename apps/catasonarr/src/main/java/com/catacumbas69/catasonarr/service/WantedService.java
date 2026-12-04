@@ -1,16 +1,9 @@
 package com.catacumbas69.catasonarr.service;
 
-import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
-import com.catacumbas69.catasonarr.decision.Library;
-import com.catacumbas69.catasonarr.decision.ProfileQualities;
-import com.catacumbas69.catasonarr.decision.Upgradable;
-import com.catacumbas69.catasonarr.model.CustomFormat;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.quality.Qualities;
-import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,17 +17,24 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.bson.Document;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Collation;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 
 /**
- * Sonarr's Wanted (orch.md decision 145): the episodes <b>missing</b> (already aired, without a file) and those whose
- * file has <b>not met the cutoff</b> of its series' profile (its quality or its custom formats' score), as Sonarr's
- * {@code MissingEpisodeSearch} and {@code CutoffUnmetEpisodeSearch} see them. Monitored only means the episode and its
- * series are monitored. Only ids and qualities are read for every episode and file, the whole episode or file only
- * when it is wanted; then sorted and paged here.
+ * Sonarr's Wanted (orch.md decisions 145 and 149): the episodes <b>missing</b> (already aired, without a file) and
+ * those whose file has <b>not met the cutoff</b> of its series' profile (its quality or its custom formats' score),
+ * as Sonarr's {@code MissingEpisodeSearch} and {@code CutoffUnmetEpisodeSearch} see them. Monitored only means the
+ * episode and its series are monitored.
+ *
+ * <p>Read from what is stored, not worked out: each episode keeps its file's id ({@code episodeFileId}) and each file
+ * whether it is below the cutoff ({@code cutoffNotMet}) and its score, kept by the files' writes and by
+ * {@link WantedRecalculator}. So a page is one indexed query, sorted, skipped and limited by MongoDB; only the sorts
+ * by series, by episode or by quality read the matching episodes' ids, numbers and dates (no whole episode) and sort
+ * them here. Only the page's episodes, series and files are read whole.
  */
 @Service
 public class WantedService {
@@ -50,205 +50,312 @@ public class WantedService {
     public record Wanted(Episode episode, Series series, EpisodeFile file, int score) {
     }
 
-    private static final String EPISODES = "catasonarr_episodes";
-    private static final String FILES = "catasonarr_episodefiles";
-    private static final int BATCH = 1000;
+    /**
+     * A page.
+     *
+     * @param records the page's episodes, in order
+     * @param total how many in all
+     */
+    public record Page(List<Wanted> records, long total) {
+    }
+
+    /**
+     * How many there are, for the menu's and the tabs' badges.
+     *
+     * @param missing episodes missing
+     * @param cutoffUnmet episodes below the cutoff
+     */
+    public record Counts(long missing, long cutoffUnmet) {
+    }
+
+    /** How a list can be sorted. */
+    enum SortBy {
+        /** Air date, by MongoDB (Sonarr's default, {@code episodes.airDateUtc}). */
+        AIRED,
+        /** The episode's title, by MongoDB. */
+        TITLE,
+        /** The series' sort title, here. */
+        SERIES,
+        /** Series, season and number, here. */
+        EPISODE,
+        /** The file's quality, then its score, here (the cutoff unmet only). */
+        QUALITY;
+
+        /**
+         * The sort of a Sonarr {@code sortKey}.
+         *
+         * @param sortKey e.g. {@code episodes.airDateUtc}, {@code series.sortTitle}, {@code episode},
+         *                {@code episodes.title} or {@code quality}
+         * @return the sort, air date when unknown
+         */
+        static SortBy of(String sortKey) {
+            String k = sortKey == null ? "" : sortKey.toLowerCase(Locale.ROOT);
+            if (k.startsWith("series")) {
+                return SERIES;
+            }
+            if (k.equals("episode") || k.endsWith("episodenumber") || k.endsWith("seasonnumber")) {
+                return EPISODE;
+            }
+            if (k.endsWith("title")) {
+                return TITLE;
+            }
+            if (k.contains("quality")) {
+                return QUALITY;
+            }
+            return AIRED;
+        }
+    }
+
+    static final String EPISODES = "catasonarr_episodes";
+    static final String FILES = "catasonarr_episodefiles";
+    static final String SERIES = "catasonarr_series";
 
     private final MongoTemplate mongo;
-    private final Library library;
-    private final CustomFormatCalculator formats;
     private final Clock clock;
 
     /**
      * Creates the service.
      *
      * @param mongo MongoDB
-     * @param library the series and their profiles
-     * @param formats the files' custom formats
      * @param clock the time
      */
-    public WantedService(MongoTemplate mongo, Library library, CustomFormatCalculator formats, Clock clock) {
+    public WantedService(MongoTemplate mongo, Clock clock) {
         this.mongo = mongo;
-        this.library = library;
-        this.formats = formats;
         this.clock = clock;
     }
 
     /**
-     * The episodes already aired without a file. Only ids are read for all (the files' episodes, the episodes'
-     * series); the whole episode is read only for those missing (decision 145, read light so the page does not
-     * overrun the heap).
+     * A page of the episodes already aired without a file.
      *
      * @param monitoredOnly only those monitored, of monitored series
-     * @return them, newest first
+     * @param sortKey Sonarr's sort key
+     * @param ascending oldest, A to Z or lowest first
+     * @param page from 1
+     * @param pageSize per page
+     * @return the page
      */
-    public List<Wanted> missing(boolean monitoredOnly) {
-        Map<Integer, Series> series = series(monitoredOnly);
-        Set<Integer> withFiles = episodesWithFiles();
-        Criteria aired = Criteria.where("airDateUtc").lt(clock.instant());
+    public Page missing(boolean monitoredOnly, String sortKey, boolean ascending, int page, int pageSize) {
+        Criteria which = missingCriteria(monitoredOnly);
+        SortBy by = SortBy.of(sortKey) == SortBy.QUALITY ? SortBy.AIRED : SortBy.of(sortKey);
+        return page(which, by, ascending, page, pageSize, Map.of());
+    }
+
+    /**
+     * A page of the episodes whose file has not met its profile's cutoff.
+     *
+     * @param monitoredOnly only those monitored, of monitored series
+     * @param sortKey Sonarr's sort key, or {@code quality}
+     * @param ascending oldest, A to Z or lowest first
+     * @param page from 1
+     * @param pageSize per page
+     * @return the page
+     */
+    public Page cutoffUnmet(boolean monitoredOnly, String sortKey, boolean ascending, int page, int pageSize) {
+        SortBy by = SortBy.of(sortKey);
+        Map<Integer, Integer> rankOfFile = by == SortBy.QUALITY ? fileRanks(unmetFiles(monitoredOnly, true))
+                : Map.of();
+        List<Integer> fileIds = by == SortBy.QUALITY ? List.copyOf(rankOfFile.keySet())
+                : ids(unmetFiles(monitoredOnly, false));
+        if (fileIds.isEmpty()) {
+            return new Page(List.of(), 0);
+        }
+        return page(cutoffCriteria(monitoredOnly, fileIds), by, ascending, page, pageSize, rankOfFile);
+    }
+
+    /**
+     * How many are missing and below the cutoff: two counts on the indexes.
+     *
+     * @param monitoredOnly only those monitored, of monitored series
+     * @return the counts
+     */
+    public Counts counts(boolean monitoredOnly) {
+        long missing = mongo.count(Query.query(missingCriteria(monitoredOnly)), EPISODES);
+        List<Integer> fileIds = ids(unmetFiles(monitoredOnly, false));
+        long unmet = fileIds.isEmpty() ? 0
+                : mongo.count(Query.query(cutoffCriteria(monitoredOnly, fileIds)), EPISODES);
+        return new Counts(missing, unmet);
+    }
+
+    // ── The queries ───────────────────────────────────────────────────────────
+
+    /** Aired, without a file; monitored and of a monitored series when asked. */
+    Criteria missingCriteria(boolean monitoredOnly) {
+        Criteria c = Criteria.where("episodeFileId").is(0).and("airDateUtc").lt(clock.instant());
         if (monitoredOnly) {
-            aired = aired.and("monitored").is(true);
+            c = c.and("monitored").is(true).and("seriesId").in(monitoredSeries());
         }
-        Query ids = Query.query(aired);
-        ids.fields().include("seriesId");
-        List<Integer> missing = new ArrayList<>();
-        for (Document d : mongo.find(ids, Document.class, EPISODES)) {
-            int id = number(d.get("_id"));
-            if (series.containsKey(number(d.get("seriesId"))) && !withFiles.contains(id)) {
-                missing.add(id);
-            }
-        }
-        return episodes(missing).stream()
-                .map(e -> new Wanted(e, series.get(e.seriesId()), null, 0))
-                .sorted(order("airDateUtc", false)).toList();
+        return c;
     }
 
-    /**
-     * The episodes whose file has not met its profile's cutoff. The files are read light (series, episodes,
-     * quality); a file's custom formats are worked out only when its quality met the cutoff and its profile scores
-     * formats, the whole file read then.
-     *
-     * @param monitoredOnly only those monitored, of monitored series
-     * @return them, newest first
-     */
-    public List<Wanted> cutoffUnmet(boolean monitoredOnly) {
-        Map<Integer, Series> series = series(monitoredOnly);
-        Map<Integer, QualityProfile> profiles = new HashMap<>();
-        Query light = new Query();
-        light.fields().include("seriesId", "episodeIds", "quality");
-        Map<Integer, Integer> scoreOfFile = new HashMap<>();
-        Set<Integer> below = new HashSet<>();
-        Map<Integer, Integer> fileOfEpisode = new HashMap<>();
-        List<Integer> toScore = new ArrayList<>();
-        for (Document d : mongo.find(light, Document.class, FILES)) {
-            Series s = series.get(number(d.get("seriesId")));
-            Document quality = d.get("quality", Document.class);
-            if (s == null || quality == null) {
-                continue;
-            }
-            QualityProfile profile = profiles.computeIfAbsent(s.qualityProfileId(), k -> library.profile(s));
-            if (profile == null) {
-                continue;
-            }
-            int fileId = number(d.get("_id"));
-            QualityModel model = mongo.getConverter().read(QualityModel.class, quality);
-            boolean belowQuality = Upgradable.qualityCutoffNotMet(profile, model, null);
-            if (!belowQuality && !scoresFormats(profile)) {
-                continue; // no format can lower it below the cutoff
-            }
-            if (belowQuality) {
-                below.add(fileId);
-            }
-            toScore.add(fileId);
-            List<?> episodeIds = d.getList("episodeIds", Object.class, List.of());
-            episodeIds.forEach(e -> fileOfEpisode.put(number(e), fileId));
+    /** The episodes of these files; monitored when asked (their series are, by the files' query). */
+    static Criteria cutoffCriteria(boolean monitoredOnly, List<Integer> fileIds) {
+        Criteria c = Criteria.where("episodeFileId").in(fileIds);
+        if (monitoredOnly) {
+            c = c.and("monitored").is(true);
         }
-        Map<Integer, EpisodeFile> files = new HashMap<>();
-        Set<Integer> unmet = new HashSet<>();
-        for (List<Integer> batch : batches(toScore)) {
-            for (EpisodeFile f : mongo.find(Query.query(Criteria.where("id").in(batch)), EpisodeFile.class)) {
-                Series s = series.get(f.seriesId());
-                QualityProfile profile = profiles.get(s.qualityProfileId());
-                List<CustomFormat> cfs = formats.forFile(f, s);
-                if (below.contains(f.id()) || Upgradable.cutoffNotMet(profile, f.quality(), cfs, null)) {
-                    files.put(f.id(), f);
-                    scoreOfFile.put(f.id(), ProfileQualities.score(profile, cfs));
-                    unmet.add(f.id());
-                }
-            }
-        }
-        List<Integer> episodeIds = fileOfEpisode.entrySet().stream().filter(e -> unmet.contains(e.getValue()))
-                .map(Map.Entry::getKey).toList();
-        return episodes(episodeIds).stream()
-                .filter(e -> !monitoredOnly || e.monitored())
-                .map(e -> {
-                    EpisodeFile f = files.get(fileOfEpisode.get(e.id()));
-                    return new Wanted(e, series.get(e.seriesId()), f, scoreOfFile.get(f.id()));
-                })
-                .sorted(order("airDateUtc", false)).toList();
+        return c;
     }
 
-    /**
-     * The order of a wanted list by one of its columns, ties newest first (decision 145).
-     *
-     * @param sortKey {@code airDateUtc} (also Sonarr's {@code episodes.airDateUtc}), {@code series}
-     *                ({@code series.sortTitle}), {@code episode} (series, season, number), {@code title} or
-     *                {@code quality}
-     * @param ascending A to Z, oldest or lowest first
-     * @return the order
-     */
-    public static Comparator<Wanted> order(String sortKey, boolean ascending) {
-        String k = sortKey == null ? "" : sortKey.toLowerCase(Locale.ROOT);
-        Comparator<Wanted> series = Comparator.comparing(w -> sortTitle(w.series()));
-        Comparator<Wanted> by;
-        if (k.startsWith("series")) {
-            by = series;
-        } else if (k.equals("episode") || k.endsWith("episodenumber") || k.endsWith("seasonnumber")) {
-            by = series.thenComparingInt((Wanted w) -> w.episode().seasonNumber())
-                    .thenComparingInt(w -> w.episode().episodeNumber());
-        } else if (k.endsWith("title")) {
-            by = Comparator.comparing(w -> w.episode().title() == null ? ""
-                    : w.episode().title().toLowerCase(Locale.ROOT));
-        } else if (k.startsWith("quality") || k.endsWith("quality")) {
-            by = Comparator.comparingInt((Wanted w) -> w.file() == null || w.file().quality() == null ? -1
-                    : Qualities.byId(w.file().quality().quality.id()).map(Qualities.Default::weight).orElse(0))
-                    .thenComparingInt(Wanted::score);
+    /** The files below the cutoff, of monitored series when asked: ids, and qualities and scores to sort by. */
+    private List<Document> unmetFiles(boolean monitoredOnly, boolean withQuality) {
+        Criteria c = Criteria.where("cutoffNotMet").is(true);
+        if (monitoredOnly) {
+            c = c.and("seriesId").in(monitoredSeries());
+        }
+        Query q = Query.query(c);
+        q.fields().include("_id");
+        if (withQuality) {
+            q.fields().include("quality", "customFormatScore");
+        }
+        return mongo.find(q, Document.class, FILES);
+    }
+
+    /** The monitored series' ids: only ids are read. */
+    private List<Integer> monitoredSeries() {
+        Query q = Query.query(Criteria.where("monitored").is(true));
+        q.fields().include("_id");
+        return ids(mongo.find(q, Document.class, SERIES));
+    }
+
+    // ── The page ──────────────────────────────────────────────────────────────
+
+    private Page page(Criteria which, SortBy by, boolean ascending, int page, int pageSize,
+                      Map<Integer, Integer> rankOfFile) {
+        int size = Math.max(1, pageSize);
+        long skip = (long) Math.max(0, page - 1) * size;
+        long total = mongo.count(Query.query(which), EPISODES);
+        if (skip >= total) {
+            return new Page(List.of(), total);
+        }
+        List<Episode> episodes = switch (by) {
+            case AIRED, TITLE -> byMongo(which, by, ascending, skip, size);
+            default -> byIds(which, by, ascending, skip, size, rankOfFile);
+        };
+        return new Page(rows(episodes), total);
+    }
+
+    /** Sorted, skipped and limited by MongoDB; newest first among equals. */
+    private List<Episode> byMongo(Criteria which, SortBy by, boolean ascending, long skip, int size) {
+        Sort.Direction dir = ascending ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Sort newest = Sort.by(Sort.Direction.DESC, "airDateUtc").and(Sort.by(Sort.Direction.DESC, "id"));
+        Query q = Query.query(which).skip(skip).limit(size);
+        if (by == SortBy.TITLE) {
+            q.with(Sort.by(dir, "title").and(newest))
+                    .collation(Collation.of(Locale.ENGLISH).strength(Collation.ComparisonLevel.secondary()));
         } else {
-            by = Comparator.comparing((Wanted w) -> w.episode().airDateUtc(),
-                    Comparator.nullsFirst(Comparator.naturalOrder()));
+            q.with(Sort.by(dir, "airDateUtc").and(Sort.by(Sort.Direction.DESC, "id")));
         }
-        Comparator<Wanted> newestFirst = Comparator.comparing((Wanted w) -> w.episode().airDateUtc(),
-                Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
-                .thenComparing(Comparator.comparingInt((Wanted w) -> w.episode().id()).reversed());
-        return (ascending ? by : by.reversed()).thenComparing(newestFirst);
+        return mongo.find(q, Episode.class);
     }
 
-    private Map<Integer, Series> series(boolean monitoredOnly) {
-        return library.allSeries().stream().filter(s -> !monitoredOnly || s.monitored())
-                .collect(Collectors.toMap(Series::id, Function.identity(), (a, b) -> a));
+    /** Sorted here from the episodes' ids, series, numbers, dates and files; only the page read whole. */
+    private List<Episode> byIds(Criteria which, SortBy by, boolean ascending, long skip, int size,
+                                Map<Integer, Integer> rankOfFile) {
+        Query light = Query.query(which);
+        light.fields().include("seriesId", "seasonNumber", "episodeNumber", "airDateUtc", "episodeFileId");
+        List<Light> all = mongo.find(light, Document.class, EPISODES).stream().map(Light::of).toList();
+        Map<Integer, String> titles = by == SortBy.QUALITY ? Map.of() : sortTitles();
+        Comparator<Light> order = order(by, titles, rankOfFile);
+        List<Integer> pageIds = all.stream().sorted((ascending ? order : order.reversed()).thenComparing(NEWEST))
+                .skip(skip).limit(size).map(Light::id).toList();
+        Map<Integer, Episode> found = mongo.find(Query.query(Criteria.where("id").in(pageIds)), Episode.class)
+                .stream().collect(Collectors.toMap(Episode::id, Function.identity(), (a, b) -> a));
+        return pageIds.stream().map(found::get).filter(e -> e != null).toList();
     }
 
-    /** The episodes with a file: only the files' episode ids are read. */
-    private Set<Integer> episodesWithFiles() {
+    /** An episode as the sorts here need it. */
+    record Light(int id, int seriesId, int season, int number, Instant aired, int fileId) {
+        static Light of(Document d) {
+            Object aired = d.get("airDateUtc");
+            return new Light(number(d.get("_id")), number(d.get("seriesId")), number(d.get("seasonNumber")),
+                    number(d.get("episodeNumber")), aired instanceof java.util.Date date ? date.toInstant() : null,
+                    number(d.get("episodeFileId")));
+        }
+    }
+
+    private static final Comparator<Light> NEWEST = Comparator.comparing(Light::aired,
+            Comparator.nullsLast(Comparator.<Instant>reverseOrder())).thenComparing(
+            Comparator.comparingInt(Light::id).reversed());
+
+    /**
+     * The order of the sorts done here.
+     *
+     * @param by series, episode or quality
+     * @param titles the series' sort titles
+     * @param rankOfFile each file's place by quality and score
+     * @return the order, ascending
+     */
+    static Comparator<Light> order(SortBy by, Map<Integer, String> titles, Map<Integer, Integer> rankOfFile) {
+        Comparator<Light> series = Comparator.comparing(l -> titles.getOrDefault(l.seriesId(), ""));
+        return switch (by) {
+            case EPISODE -> series.thenComparingInt(Light::season).thenComparingInt(Light::number);
+            case QUALITY -> Comparator.comparingInt(l -> rankOfFile.getOrDefault(l.fileId(), -1));
+            default -> series;
+        };
+    }
+
+    /** The files' places by quality, then score, lowest first. */
+    static Map<Integer, Integer> fileRanks(List<Document> files) {
+        List<Document> sorted = new ArrayList<>(files);
+        sorted.sort(Comparator.comparingInt(WantedService::qualityWeight)
+                .thenComparingInt(d -> number(d.get("customFormatScore"))));
+        Map<Integer, Integer> ranks = new HashMap<>();
+        for (int i = 0; i < sorted.size(); i++) {
+            ranks.put(number(sorted.get(i).get("_id")), i);
+        }
+        return ranks;
+    }
+
+    private static int qualityWeight(Document file) {
+        Document model = file.get("quality", Document.class);
+        Document quality = model == null ? null : model.get("quality", Document.class);
+        return quality == null ? -1 : Qualities.byId(number(quality.get("_id"))).map(Qualities.Default::weight)
+                .orElse(0);
+    }
+
+    /** Every series' sort title, lower case: only those two fields are read. */
+    private Map<Integer, String> sortTitles() {
         Query q = new Query();
-        q.fields().include("episodeIds");
-        Set<Integer> ids = new HashSet<>();
-        for (Document d : mongo.find(q, Document.class, FILES)) {
-            d.getList("episodeIds", Object.class, List.of()).forEach(e -> ids.add(number(e)));
+        q.fields().include("sortTitle", "title");
+        Map<Integer, String> titles = new HashMap<>();
+        for (Document d : mongo.find(q, Document.class, SERIES)) {
+            Object t = d.get("sortTitle") != null ? d.get("sortTitle") : d.get("title");
+            titles.put(number(d.get("_id")), t == null ? "" : t.toString().toLowerCase(Locale.ROOT));
         }
-        return ids;
+        return titles;
     }
 
-    /** The whole episodes of these ids, read a thousand at a time. */
-    private List<Episode> episodes(List<Integer> ids) {
-        List<Episode> found = new ArrayList<>();
-        for (List<Integer> batch : batches(ids)) {
-            found.addAll(mongo.find(Query.query(Criteria.where("id").in(batch)), Episode.class));
+    /** The page's episodes with their series and files, read whole. */
+    private List<Wanted> rows(List<Episode> episodes) {
+        Set<Integer> seriesIds = new HashSet<>();
+        Set<Integer> fileIds = new HashSet<>();
+        episodes.forEach(e -> {
+            seriesIds.add(e.seriesId());
+            if (e.episodeFileId() != 0) {
+                fileIds.add(e.episodeFileId());
+            }
+        });
+        Map<Integer, Series> series = mongo.find(Query.query(Criteria.where("id").in(seriesIds)), Series.class)
+                .stream().collect(Collectors.toMap(Series::id, Function.identity(), (a, b) -> a));
+        Map<Integer, EpisodeFile> files = fileIds.isEmpty() ? Map.of()
+                : mongo.find(Query.query(Criteria.where("id").in(fileIds)), EpisodeFile.class).stream()
+                        .collect(Collectors.toMap(EpisodeFile::id, Function.identity(), (a, b) -> a));
+        List<Wanted> rows = new ArrayList<>();
+        for (Episode e : episodes) {
+            Series s = series.get(e.seriesId());
+            if (s != null) {
+                EpisodeFile f = files.get(e.episodeFileId());
+                rows.add(new Wanted(e, s, f, f == null ? 0 : f.customFormatScore()));
+            }
         }
-        return found;
+        return rows;
     }
 
-    private static List<List<Integer>> batches(List<Integer> ids) {
-        List<List<Integer>> batches = new ArrayList<>();
-        for (int i = 0; i < ids.size(); i += BATCH) {
-            batches.add(ids.subList(i, Math.min(ids.size(), i + BATCH)));
-        }
-        return batches;
-    }
-
-    /** Whether a profile gives any custom format a score: if not, no file's formats matter for its cutoff. */
-    private static boolean scoresFormats(QualityProfile profile) {
-        int cutoff = profile.upgradeAllowed() ? profile.cutoffFormatScore() : profile.minFormatScore();
-        return cutoff > 0 || profile.formatItems() != null
-                && profile.formatItems().stream().anyMatch(i -> i.score() != 0);
+    private static List<Integer> ids(List<Document> docs) {
+        return docs.stream().map(d -> number(d.get("_id"))).toList();
     }
 
     private static int number(Object o) {
         return o instanceof Number n ? n.intValue() : 0;
-    }
-
-    private static String sortTitle(Series s) {
-        String t = s.sortTitle() != null ? s.sortTitle() : s.title();
-        return t == null ? "" : t.toLowerCase(Locale.ROOT);
     }
 }

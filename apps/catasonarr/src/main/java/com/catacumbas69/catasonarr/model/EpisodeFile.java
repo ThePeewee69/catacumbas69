@@ -8,7 +8,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 /**
  * A video file of one or more episodes, in the series' folder (orch.md decision 122), as Sonarr's
- * {@code EpisodeFile}. Its episodes point at it through {@code episodeIds} (Sonarr keeps the id on the episode).
+ * {@code EpisodeFile}. Its episodes point at it through {@code episodeIds}, and each episode keeps its file's id too
+ * ({@code episodeFileId}, as Sonarr does; orch.md decision 149).
  *
  * @param id Sonarr-style id
  * @param seriesId the series
@@ -25,6 +26,10 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param originalFilePath where it was imported from, or {@code null}
  * @param indexerFlags the release's indexer flags (freeleech, …)
  * @param releaseType Sonarr's release type number
+ * @param cutoffNotMet whether it is below its series' profile's cutoff (its quality or its custom formats' score),
+ *                     worked out when it is written and again when the profile, the custom formats or the
+ *                     series' profile change (orch.md decision 149)
+ * @param customFormatScore its custom formats' score in its series' profile, worked out with {@code cutoffNotMet}
  */
 @Document("catasonarr_episodefiles")
 public record EpisodeFile(
@@ -42,5 +47,7 @@ public record EpisodeFile(
         MediaInfo mediaInfo,
         String originalFilePath,
         int indexerFlags,
-        int releaseType) {
+        int releaseType,
+        boolean cutoffNotMet,
+        int customFormatScore) {
 }

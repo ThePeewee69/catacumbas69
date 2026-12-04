@@ -133,6 +133,6 @@ public final class MonitorRules {
     public static Episode with(Episode e, boolean monitored) {
         return new Episode(e.id(), e.seriesId(), e.tvMazeId(), e.seasonNumber(), e.episodeNumber(),
                 e.absoluteEpisodeNumber(), e.title(), e.overview(), e.airDate(), e.airDateUtc(), e.runtime(),
-                monitored, e.images());
+                monitored, e.images(), e.episodeFileId());
     }
 }

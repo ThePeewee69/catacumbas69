@@ -1285,7 +1285,10 @@ async function detailPage(id) {
       el('div', { className: 'facts' }, facts),
       el('p', { className: 'overview', textContent: s.overview || '' }),
       el('div', { textContent: `Path: ${s.path}` }),
-      el('div', { textContent: `Quality profile: ${profile ? profile.name : s.qualityProfileId}` }),
+      el('div', {
+        textContent: `Quality profile: ${profile ? profileSummary(profile) : s.qualityProfileId}`,
+        tip: 'Its cutoff: with upgrades, a file is replaced by better releases until it has this quality',
+      }),
       el('div', {}, ['Goes by: ', nameChoice(s)]),
       el('div', { className: 'toolbar' }, [
         el('label', {}, [monitored, ' Monitored']),
@@ -2023,13 +2026,13 @@ function apiKeySection() {
 }
 
 /**
- * Catasonarr's version and build, for a phone, where the side bar (which shows them) is a bar of icons
- * (orch.md decision 127).
+ * Catasonarr's version and build: General → About (orch.md decision 150); the side bar shows them too, except on
+ * a phone, where it is a bar of icons (decision 127).
  *
  * @returns {HTMLElement} the section
  */
 function aboutSection() {
-  return el('section', { className: 'phone-only' }, [
+  return el('section', {}, [
     el('h2', { textContent: 'About' }),
     el('p', { className: 'muted', textContent: versionText() }),
   ]);
@@ -2084,8 +2087,8 @@ function connectionsSection(c) {
 }
 
 /**
- * The settings: General (connections, API key, root folders, quality profiles and tags), Indexers, Download clients,
- * Profiles, Media management and Plex.
+ * The settings: General, Indexers, Download clients, Profiles, Media management and Plex. Each but Plex has sub-tabs,
+ * which stay under the top bar with the section's buttons while the page scrolls (orch.md decision 150).
  *
  * @param {string} [section] which one: general, indexers, clients, profiles, media or plex
  */
@@ -2093,37 +2096,85 @@ async function settingsPage(section = 'general') {
   const tabs = tabBar(SETTINGS_TABS, section);
   if (section === 'indexers') {
     await indexersSettings(tabs);
-    return;
-  }
-  if (section === 'clients') {
-    await clientsSettings(tabs);
-    return;
-  }
-  if (section === 'profiles') {
-    await profilesSettings(tabs);
-    return;
-  }
-  if (section === 'media') {
-    await mediaSettings(tabs);
-    return;
-  }
-  if (section === 'plex') {
+  } else if (section === 'clients') {
+    await clientsSettings(tabs, lastSubTab('clients', CLIENT_SUBTABS));
+  } else if (section === 'profiles') {
+    await profilesSettings(tabs, lastSubTab('profiles', PROFILE_SUBTABS));
+  } else if (section === 'media') {
+    await mediaSettings(tabs, lastSubTab('media', MEDIA_SUBTABS));
+  } else if (section === 'plex') {
     await plexSettings(tabs);
+  } else {
+    await generalSettings(tabs, lastSubTab('general', GENERAL_SUBTABS));
+  }
+}
+
+/** General's sub-tabs (orch.md decision 150): key, label and what it holds. */
+const GENERAL_SUBTABS = [
+  ['connections', 'Connections', 'Where Catasonarr connects: Pulsar and MongoDB, each with its check'],
+  ['apikey', 'API key', 'The key Prowlarr, Bazarr, Seerr and Homarr send'],
+  ['about', 'About', 'Catasonarr’s version and build'],
+  ['rootfolders', 'Root folders', 'The folders the series live in'],
+  ['tags', 'Tags', 'The tags series, profiles and clients share'],
+];
+
+/**
+ * General: connections, the API key, about, root folders and tags, one sub-tab at a time (orch.md decision 150).
+ *
+ * @param {HTMLElement} tabs the settings' tabs
+ * @param {string} sub the sub-tab shown
+ */
+async function generalSettings(tabs, sub) {
+  const open = (key) => {
+    keepSubTab('general', key);
+    generalSettings(tabs, key);
+  };
+  const subTabs = subTabBar(GENERAL_SUBTABS, sub, open, 'General');
+  const notLoaded = (e) => el('p', { className: 'empty', textContent: `Not loaded: ${e.message}` });
+  onChange = null;
+  if (sub === 'connections') {
+    settingsView(tabs, subTabs, connectionsSection(await api('GET', '/api/v1/connections')), null);
     return;
   }
-  const connections = await api('GET', '/api/v1/connections');
-  let folders = [];
-  let profiles = [];
-  let tags = [];
-  let notLoaded = null;
+  if (sub === 'apikey') {
+    settingsView(tabs, subTabs, apiKeySection(), null);
+    return;
+  }
+  if (sub === 'about') {
+    settingsView(tabs, subTabs, aboutSection(), null);
+    return;
+  }
+  if (sub === 'tags') {
+    let body;
+    try {
+      const tags = await api('GET', '/api/v3/tag');
+      body = el('section', {}, [
+        el('h2', { textContent: 'Tags' }),
+        tags.length
+          ? el(
+              'ul',
+              {},
+              tags.map((t) => el('li', { textContent: t.label })),
+            )
+          : el('p', { className: 'muted', textContent: 'No tags.' }),
+      ]);
+    } catch (e) {
+      body = notLoaded(e); // MongoDB down, most likely: Connections still shows its checks
+    }
+    settingsView(tabs, subTabs, body, null);
+    onChange = (change) => {
+      if (change.entity === 'tag') {
+        redraw(() => generalSettings(tabs, sub));
+      }
+    };
+    return;
+  }
+  let folders;
   try {
-    [folders, profiles, tags] = await Promise.all([
-      api('GET', '/api/v3/rootfolder'),
-      api('GET', '/api/v3/qualityprofile'),
-      api('GET', '/api/v3/tag'),
-    ]);
+    folders = await api('GET', '/api/v3/rootfolder');
   } catch (e) {
-    notLoaded = e.message; // MongoDB down, most likely: the connections still show, with their checks
+    settingsView(tabs, subTabs, notLoaded(e), null);
+    return;
   }
   const path = el('input', {
     id: 'root-folder-path',
@@ -2151,92 +2202,62 @@ async function settingsPage(section = 'general') {
       toast(e.message, true);
     }
   };
-  page.replaceChildren(
-    tabs,
-    connectionsSection(connections),
-    apiKeySection(),
-    aboutSection(),
-    ...(notLoaded ? [el('p', { className: 'empty', textContent: `The rest is not loaded: ${notLoaded}` })] : []),
-    el('section', {}, [
-      el('h2', { textContent: 'Root folders' }),
-      el('p', {
-        className: 'muted',
-        textContent: 'Paths inside Catasonarr: the NAS is mounted as Sonarr mounts it, /data (Media) and /downloads.',
-      }),
-      el('table', {}, [
-        el(
-          'tbody',
-          {},
-          folders.map((f) =>
-            el('tr', {}, [
-              el('td', { textContent: f.path }),
-              el('td', {
-                className: f.accessible ? '' : 'muted',
-                textContent: f.accessible ? `${size(f.freeSpace)} free` : 'not accessible',
-              }),
-              el('td', { textContent: `${(f.unmappedFolders || []).length} unmapped folders` }),
-              el('td', {}, [
-                el('button', {
-                  type: 'button',
-                  className: 'danger',
-                  textContent: 'Remove',
-                  tip: 'Stop using this root folder; its series and files stay. Asks first',
-                  onclick: () => deleteFolder(f),
-                }),
-              ]),
-            ]),
-          ),
-        ),
-      ]),
-      el('div', { className: 'toolbar' }, [
-        path,
-        suggestFolders(path),
-        el('button', {
-          type: 'button',
-          textContent: 'Browse…',
-          tip: "Choose the folder in Catasonarr's file system",
-          onclick: () => browseFolders(path),
-        }),
-        el('button', {
-          type: 'button',
-          textContent: 'Add root folder',
-          tip: 'Add the path in the field as a root folder',
-          onclick: addFolder,
-        }),
-      ]),
-    ]),
-    el('section', {}, [
-      el('h2', { textContent: 'Quality profiles' }),
-      el('p', {
-        className: 'muted',
-        textContent:
-          "Imported from Sonarr's database with microshift/apps/catacumbas69-apps/catasonarr/catasonarr-import-sonarr.sh.",
-      }),
-      el(
-        'ul',
-        {},
-        profiles.map((p) =>
-          el('li', { textContent: `${p.name} (${p.items.filter((i) => i.allowed).length} allowed)` }),
-        ),
-      ),
-    ]),
-    el('section', {}, [
-      el('h2', { textContent: 'Tags' }),
-      tags.length
-        ? el(
-            'ul',
+  const actions = el('div', { className: 'toolbar' }, [
+    path,
+    suggestFolders(path),
+    el('button', {
+      type: 'button',
+      textContent: 'Browse…',
+      tip: "Choose the folder in Catasonarr's file system",
+      onclick: () => browseFolders(path),
+    }),
+    el('button', {
+      type: 'button',
+      textContent: 'Add root folder',
+      tip: 'Add the path in the field as a root folder',
+      onclick: addFolder,
+    }),
+  ]);
+  const body = el('section', {}, [
+    el('h2', { textContent: 'Root folders' }),
+    el('p', {
+      className: 'muted',
+      textContent: 'Paths inside Catasonarr: the NAS is mounted as Sonarr mounts it, /data (Media) and /downloads.',
+    }),
+    folders.length
+      ? el('table', {}, [
+          el(
+            'tbody',
             {},
-            tags.map((t) => el('li', { textContent: t.label })),
-          )
-        : el('p', { className: 'muted', textContent: 'No tags.' }),
-    ]),
-  );
+            folders.map((f) =>
+              el('tr', {}, [
+                el('td', { textContent: f.path }),
+                el('td', {
+                  className: f.accessible ? '' : 'muted',
+                  textContent: f.accessible ? `${size(f.freeSpace)} free` : 'not accessible',
+                }),
+                el('td', { textContent: `${(f.unmappedFolders || []).length} unmapped folders` }),
+                el('td', {}, [
+                  el('button', {
+                    type: 'button',
+                    className: 'danger',
+                    textContent: 'Remove',
+                    tip: 'Stop using this root folder; its series and files stay. Asks first',
+                    onclick: () => deleteFolder(f),
+                  }),
+                ]),
+              ]),
+            ),
+          ),
+        ])
+      : el('p', { className: 'empty', textContent: 'No root folders yet: add one above.' }),
+  ]);
+  settingsView(tabs, subTabs, body, actions);
   onChange = (change) => {
-    const settings = ['rootfolder', 'qualityprofile', 'qualitydefinition', 'customformat', 'tag', 'import'];
     const editing =
       document.activeElement === path || path.value.trim() !== '' || document.querySelector('dialog[open]');
-    if (!editing && (settings.includes(change.entity) || change.entity === 'series')) {
-      redraw(() => settingsPage());
+    if (!editing && ['rootfolder', 'series', 'import'].includes(change.entity)) {
+      redraw(() => generalSettings(tabs, sub));
     }
   };
 }
@@ -2291,6 +2312,35 @@ function textField(value, tip, props = {}) {
  */
 function tickBox(checked, tip) {
   return el('input', { type: 'checkbox', checked: Boolean(checked), tip });
+}
+
+/**
+ * The name of a quality profile's cutoff: its quality's, or its group's (orch.md decision 150).
+ *
+ * @param {object} p the profile
+ * @returns {string} e.g. WEBDL-1080p, or WEB 1080p for a group
+ */
+function cutoffName(p) {
+  for (const i of p.items || []) {
+    if ((i.quality && i.quality.id === p.cutoff) || (!i.quality && i.id === p.cutoff)) {
+      return i.quality ? i.quality.name : i.name;
+    }
+    const inGroup = (i.items || []).find((q) => q.quality && q.quality.id === p.cutoff);
+    if (inGroup) {
+      return inGroup.quality.name;
+    }
+  }
+  return String(p.cutoff);
+}
+
+/**
+ * A quality profile with its cutoff, as the series page shows it (orch.md decision 150).
+ *
+ * @param {object} p the profile
+ * @returns {string} e.g. HD-1080p · until WEBDL-1080p, or HD-1080p · no upgrades
+ */
+function profileSummary(p) {
+  return p.upgradeAllowed ? `${p.name} · until ${cutoffName(p)}` : `${p.name} · no upgrades`;
 }
 
 /**
@@ -2708,13 +2758,7 @@ async function activityPage(tab) {
   }
 }
 
-// ── Wanted: missing and cutoff unmet (orch.md decision 145) ─────────────────
-
-/** The most episodes of a wanted list read at once and sorted in the browser, as the history's. */
-const WANTED_IN_BROWSER = 2000;
-
-/** A wanted list read whole: which, with unmonitored or not, and its records (null when Catasonarr sorts). */
-let wantedAll = null;
+// ── Wanted: missing and cutoff unmet (orch.md decisions 145 and 149) ────────
 
 /** The wanted list's page shown. */
 let wantedPageNumber = 1;
@@ -2746,17 +2790,8 @@ const WANTED_COLUMNS = {
   ],
 };
 
-/** What each wanted column sorts by in the browser: as Catasonarr does. */
-const WANTED_SORT = {
-  'series.sortTitle': (w) => (w.series ? w.series.sortTitle || w.series.title : ''),
-  episode: (w) => [w.series ? w.series.sortTitle || w.series.title : '', w.seasonNumber, w.episodeNumber],
-  title: (w) => w.title || '',
-  'episodes.airDateUtc': (w) => Date.parse(w.airDateUtc) || 0,
-  quality: (w) => [
-    ...qualityOrder(w.episodeFile && w.episodeFile.quality),
-    w.episodeFile ? w.episodeFile.customFormatScore : 0,
-  ],
-};
+/** How often the page looks again while Catasonarr is still filling the lists in, in ms. */
+const WANTED_CALCULATING_POLL = 4000;
 
 /**
  * Wanted: the episodes missing and those below their profile's cutoff, in two tabs with their counts.
@@ -2764,50 +2799,39 @@ const WANTED_SORT = {
  * @param {string} tab missing or cutoff
  */
 async function wantedPage(tab) {
-  wantedAll = null;
   wantedPageNumber = 1;
   wantedChosen.clear();
   await wantedView(tab);
 }
 
 /**
- * Draws a wanted list: read once and sorted here while it has up to WANTED_IN_BROWSER episodes, else sorted by
- * Catasonarr; the tabs, the buttons and the headings stay in place while it scrolls.
+ * Draws a wanted list: one page of 50, sorted and paged by Catasonarr, and both counts from the light count
+ * (decision 149); the tabs, the buttons and the headings stay in place while it scrolls. While Catasonarr is still
+ * filling the lists in (the first start after decision 149), it says so and looks again every few seconds.
  *
  * @param {string} tab missing or cutoff
  */
 async function wantedView(tab) {
   const pageSize = 50;
-  const other = tab === 'missing' ? 'cutoff' : 'missing';
   const order = activityOrder(`wanted-${tab}`, { sort: 'episodes.airDateUtc', desc: true });
-  const base = `/api/v3/wanted/${tab}?includeSeries=true&lightSeries=true&monitored=${!wantedUnmonitored}`;
-  if (!wantedAll || wantedAll.tab !== tab || wantedAll.unmonitored !== wantedUnmonitored) {
-    // One list at a time: the other tab's count is read after this one is shown (decision 145)
-    const first = await api('GET', `${base}&page=1&pageSize=${WANTED_IN_BROWSER}`);
-    wantedAll = {
-      tab,
-      unmonitored: wantedUnmonitored,
-      records: first.totalRecords <= WANTED_IN_BROWSER ? first.records : null,
-      total: first.totalRecords,
-      otherTotal: null,
-    };
-  }
-  let records;
-  if (wantedAll.records) {
-    const all = sortedRecords(wantedAll.records, WANTED_SORT, order);
-    records = all.slice((wantedPageNumber - 1) * pageSize, wantedPageNumber * pageSize);
-  } else {
-    const sortQuery = `&sortKey=${order.sort}&sortDirection=${order.desc ? 'descending' : 'ascending'}`;
-    records = (await api('GET', `${base}&page=${wantedPageNumber}&pageSize=${pageSize}${sortQuery}`)).records;
-  }
-  const total = wantedAll.total;
-  const counts = { [tab]: total, [other]: wantedAll.otherTotal === null ? '…' : wantedAll.otherTotal };
+  const monitored = `monitored=${!wantedUnmonitored}`;
+  const sortQuery = `&sortKey=${order.sort}&sortDirection=${order.desc ? 'descending' : 'ascending'}`;
+  const [found, counts] = await Promise.all([
+    api(
+      'GET',
+      `/api/v3/wanted/${tab}?includeSeries=true&lightSeries=true&${monitored}` +
+        `&page=${wantedPageNumber}&pageSize=${pageSize}${sortQuery}`,
+    ),
+    api('GET', `/api/v3/wanted/count?${monitored}`),
+  ]);
+  const records = found.records;
+  const total = found.totalRecords;
   const tabs = tabBar(
     [
       ['missing', `Missing (${counts.missing})`, '#/wanted', 'Episodes already aired, without a file'],
       [
         'cutoff',
-        `Cutoff unmet (${counts.cutoff})`,
+        `Cutoff unmet (${counts.cutoffUnmet})`,
         '#/wanted/cutoff',
         'Episodes whose file is below its profile’s cutoff',
       ],
@@ -2851,11 +2875,13 @@ async function wantedView(tab) {
       el('td', { textContent: w.airDateUtc ? dateTime(w.airDateUtc) : '' }),
       tab === 'cutoff'
         ? el('td', {}, [
-            el('span', {
-              className: 'badge',
-              textContent: qualityName(w.episodeFile.quality),
-              tip: `${w.episodeFile.relativePath} · score ${w.episodeFile.customFormatScore}`,
-            }),
+            w.episodeFile
+              ? el('span', {
+                  className: 'badge',
+                  textContent: qualityName(w.episodeFile.quality),
+                  tip: `${w.episodeFile.relativePath} · score ${w.episodeFile.customFormatScore}`,
+                })
+              : '',
           ])
         : null,
       el('td', { className: 'actions' }, [
@@ -2872,10 +2898,8 @@ async function wantedView(tab) {
   const tbody = el('tbody', {}, rows);
   const sorted = async () => {
     wantedPageNumber = 1;
-    if (!wantedAll.records) {
-      thead.replaceChildren(sortingHeadings(WANTED_COLUMNS[tab], order, `wanted-${tab}`, sorted));
-      tbody.classList.add('reordering');
-    }
+    thead.replaceChildren(sortingHeadings(WANTED_COLUMNS[tab], order, `wanted-${tab}`, sorted));
+    tbody.classList.add('reordering');
     const y = window.scrollY;
     await wantedView(tab);
     window.scrollTo(0, y);
@@ -2933,14 +2957,24 @@ async function wantedView(tab) {
     button('Next ›', 'The next page', () => go(wantedPageNumber + 1)),
   ]);
   refreshChosen();
+  const calculating = counts.calculating
+    ? el('p', {
+        className: 'notice calculating',
+        textContent:
+          `Calculating… ${counts.done} of ${counts.total} series done. ` +
+          'The lists are not complete until it ends; this page looks again by itself.',
+      })
+    : null;
   page.replaceChildren(
     activityHead(tabs, toolbar),
+    ...(calculating ? [calculating] : []),
     rows.length
       ? el('table', { className: 'activity sticky-head wanted' }, [thead, tbody])
       : el('p', {
           className: 'empty',
-          textContent:
-            tab === 'missing'
+          textContent: counts.calculating
+            ? 'Calculating…'
+            : tab === 'missing'
               ? 'Nothing missing: every aired episode is on the NAS.'
               : 'Every file has met its cutoff.',
         }),
@@ -2948,22 +2982,17 @@ async function wantedView(tab) {
   const [previous, next] = [...toolbar.querySelectorAll('button')].slice(-2);
   previous.disabled = wantedPageNumber <= 1;
   next.disabled = wantedPageNumber >= pages;
-  if (wantedAll.otherTotal === null) {
-    const asked = wantedAll;
-    api('GET', `/api/v3/wanted/${other}?page=1&pageSize=1&monitored=${!wantedUnmonitored}`)
-      .then((count) => {
-        asked.otherTotal = count.totalRecords;
-        const label = tabs.querySelector(`a[href="#/wanted${other === 'cutoff' ? '/cutoff' : ''}"]`);
-        if (label) {
-          label.textContent = `${other === 'missing' ? 'Missing' : 'Cutoff unmet'} (${count.totalRecords})`;
-        }
-      })
-      .catch(() => {});
+  if (counts.calculating) {
+    const mine = generation;
+    setTimeout(() => {
+      if (mine === generation) {
+        redraw(() => wantedView(tab));
+      }
+    }, WANTED_CALCULATING_POLL);
   }
   onChange = (change) => {
-    if (['episodefile', 'episode', 'series'].includes(change.entity)) {
-      wantedAll = null; // read again, with what changed
-      redraw(() => wantedView(tab));
+    if (['episodefile', 'episode', 'series', 'wanted'].includes(change.entity)) {
+      redraw(() => wantedView(tab)); // read again, with what changed
     }
   };
 }
@@ -3610,7 +3639,7 @@ function keepReleaseChoices(choices) {
 
 /** The settings' sections. */
 const SETTINGS_TABS = [
-  ['general', 'General', '#/settings', 'Connections, the API key, root folders, quality profiles and tags'],
+  ['general', 'General', '#/settings', 'Connections, the API key, about, root folders and tags'],
   ['indexers', 'Indexers', '#/settings/indexers', 'Torznab indexers (Prowlarr adds them) and the RSS sync'],
   [
     'clients',
@@ -3619,9 +3648,111 @@ const SETTINGS_TABS = [
     'qBittorrent and Transmission, and finished or failed downloads',
   ],
   ['profiles', 'Profiles', '#/settings/profiles', 'Release and delay profiles, remote path mappings'],
-  ['media', 'Media management', '#/settings/media', 'Episode file names, the recycle bin, subtitles and extras'],
+  [
+    'media',
+    'Media management',
+    '#/settings/media',
+    'Episode file names, importing (the recycle bin, extras) and the quality profiles',
+  ],
   ['plex', 'Plex', '#/settings/plex', 'Tell Plex to scan a series after each import'],
 ];
+
+/** Download clients' sub-tabs (orch.md decision 150): key, label and what it holds. */
+const CLIENT_SUBTABS = [
+  ['clients', 'Clients', 'qBittorrent and Transmission'],
+  ['handling', 'Finished and failed', 'What Catasonarr does when a download ends'],
+];
+
+/** Profiles' sub-tabs (orch.md decision 150): key, label and what it holds. */
+const PROFILE_SUBTABS = [
+  ['release', 'Release profiles', 'Terms a release must or must not have'],
+  ['delay', 'Delay profiles', 'How long to wait for a better release'],
+  ['mappings', 'Remote path mappings', 'When a client sees its downloads under another path'],
+];
+
+/** Media management's sub-tabs (orch.md decision 150): key, label and what it holds. */
+const MEDIA_SUBTABS = [
+  ['naming', 'Episode naming', 'The names of the episode files and folders'],
+  ['importing', 'Importing', 'The recycle bin, extras, free space and empty folders'],
+  [
+    'quality',
+    'Quality profiles',
+    'Which qualities a series wants, until which one it upgrades, and the formats’ scores',
+  ],
+];
+
+/** Where each settings page's last sub-tab is kept, in this browser (orch.md decision 150). */
+const SETTINGS_SUBTABS_KEY = 'catasonarr.settings.v1';
+
+/**
+ * The sub-tab a settings page opens on: the last one used in this browser, else the first.
+ *
+ * @param {string} pageKey e.g. general
+ * @param {Array<[string, string, string]>} defs the page's sub-tabs
+ * @returns {string} the sub-tab's key
+ */
+function lastSubTab(pageKey, defs) {
+  const keys = defs.map(([key]) => key);
+  try {
+    const kept = JSON.parse(localStorage.getItem(SETTINGS_SUBTABS_KEY) || '{}')[pageKey];
+    return keys.includes(kept) ? kept : keys[0];
+  } catch {
+    return keys[0];
+  }
+}
+
+/**
+ * Keeps the sub-tab a settings page shows, for the next time it opens.
+ *
+ * @param {string} pageKey e.g. general
+ * @param {string} key the sub-tab
+ */
+function keepSubTab(pageKey, key) {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SETTINGS_SUBTABS_KEY) || '{}');
+    kept[pageKey] = key;
+    localStorage.setItem(SETTINGS_SUBTABS_KEY, JSON.stringify(kept));
+  } catch {
+    // Storage refused (private browsing): the first sub-tab opens next time
+  }
+}
+
+/**
+ * A settings page's sub-tabs, as Indexers' (orch.md decisions 140 and 150).
+ *
+ * @param {Array<[string, string, string]>} defs key, label and tooltip of each
+ * @param {string} current the one shown
+ * @param {function(string): void} open draws another
+ * @param {string} label what they are, for a screen reader
+ * @returns {HTMLElement} the sub-tabs
+ */
+function subTabBar(defs, current, open, label) {
+  return el(
+    'div',
+    { className: 'sub-tabs', role: 'tablist', 'aria-label': label },
+    defs.map(([key, text, tip]) => {
+      const className = key === current ? 'tab active' : 'tab';
+      const tab = el('button', { type: 'button', role: 'tab', className, textContent: text, tip });
+      tab.setAttribute('aria-selected', String(key === current));
+      tab.addEventListener('click', () => open(key));
+      return tab;
+    }),
+  );
+}
+
+/**
+ * Draws a settings page: its tabs, its sub-tabs and the section's buttons stay under the top bar while it scrolls
+ * (orch.md decision 150), as the activity's do.
+ *
+ * @param {HTMLElement} tabs the settings' tabs
+ * @param {HTMLElement} subTabs the page's sub-tabs
+ * @param {HTMLElement} body the section shown
+ * @param {HTMLElement|null} [actions] the section's buttons; by default its own toolbar (a form's Save)
+ */
+function settingsView(tabs, subTabs, body, actions) {
+  const buttons = actions === undefined ? body.querySelector(':scope > .toolbar') : actions;
+  page.replaceChildren(activityHead(tabs, el('div', {}, [subTabs, buttons])), body);
+}
 
 /**
  * A form over one of the settings' addresses: what is shown is read from it, and Save sends it back.
@@ -4021,7 +4152,7 @@ async function indexersSettings(tabs, group = 'ok') {
   };
   const groupTabs = el(
     'div',
-    { className: 'indexer-groups', role: 'tablist', 'aria-label': 'Indexers by health' },
+    { className: 'sub-tabs', role: 'tablist', 'aria-label': 'Indexers by health' },
     [...INDEXER_GROUPS, ...INDEXER_PAGES].map(([key, label, tip]) => {
       const tab = el('button', {
         type: 'button',
@@ -4224,11 +4355,48 @@ async function jackettSection() {
 }
 
 /**
- * The download clients, and what happens to finished and failed downloads.
+ * The download clients, and what happens to finished and failed downloads, each in its sub-tab (orch.md
+ * decision 150).
  *
- * @param {HTMLElement} tabs the tabs
+ * @param {HTMLElement} tabs the settings' tabs
+ * @param {string} sub the sub-tab shown: clients or handling
  */
-async function clientsSettings(tabs) {
+async function clientsSettings(tabs, sub) {
+  const open = (key) => {
+    keepSubTab('clients', key);
+    clientsSettings(tabs, key);
+  };
+  const subTabs = subTabBar(CLIENT_SUBTABS, sub, open, 'Download clients');
+  if (sub === 'handling') {
+    const form = await settingsForm(
+      'Finished and failed downloads',
+      'What Catasonarr does when a download ends.',
+      '/api/v3/config/downloadclient',
+      [
+        {
+          key: 'enableCompletedDownloadHandling',
+          label: 'Import finished downloads',
+          type: 'bool',
+          tip: 'Move finished downloads into the series’ folders',
+        },
+        {
+          key: 'autoRedownloadFailed',
+          label: 'Search again after a failure',
+          type: 'bool',
+          tip: 'Blocklist a failed release and search for another',
+        },
+        {
+          key: 'autoRedownloadFailedFromInteractiveSearch',
+          label: '… also when grabbed by hand',
+          type: 'bool',
+          tip: 'Search again even for a release grabbed in the interactive search',
+        },
+      ],
+    );
+    settingsView(tabs, subTabs, form);
+    onChange = null; // not while its boxes are being changed
+    return;
+  }
   const [clients, schema, tags] = await Promise.all([
     api('GET', '/api/v3/downloadclient'),
     api('GET', '/api/v3/downloadclient/schema'),
@@ -4255,57 +4423,30 @@ async function clientsSettings(tabs) {
       ]),
     ]),
   );
-  page.replaceChildren(
-    tabs,
-    el('section', {}, [
-      el('h2', { textContent: 'Download clients' }),
-      el('p', {
-        className: 'muted',
-        textContent:
-          'Catasonarr only touches the torrents of its own category (catasonarr), so it lives next to Sonarr in the same client.',
-      }),
-      rows.length
-        ? el('table', {}, [el('tbody', {}, rows)])
-        : el('p', { className: 'empty', textContent: 'No download clients yet.' }),
-      el(
-        'div',
-        { className: 'toolbar' },
-        schema.map((s) =>
-          button(`Add ${s.implementationName}`, `Add a ${s.implementationName} client`, () =>
-            providerDialog('downloadclient', { ...s, name: s.implementationName }, tags, []),
-          ),
-        ),
+  const actions = el(
+    'div',
+    { className: 'toolbar' },
+    schema.map((s) =>
+      button(`Add ${s.implementationName}`, `Add a ${s.implementationName} client`, () =>
+        providerDialog('downloadclient', { ...s, name: s.implementationName }, tags, []),
       ),
-    ]),
-    await settingsForm(
-      'Finished and failed downloads',
-      'What Catasonarr does when a download ends.',
-      '/api/v3/config/downloadclient',
-      [
-        {
-          key: 'enableCompletedDownloadHandling',
-          label: 'Import finished downloads',
-          type: 'bool',
-          tip: 'Move finished downloads into the series’ folders',
-        },
-        {
-          key: 'autoRedownloadFailed',
-          label: 'Search again after a failure',
-          type: 'bool',
-          tip: 'Blocklist a failed release and search for another',
-        },
-        {
-          key: 'autoRedownloadFailedFromInteractiveSearch',
-          label: '… also when grabbed by hand',
-          type: 'bool',
-          tip: 'Search again even for a release grabbed in the interactive search',
-        },
-      ],
     ),
   );
+  const body = el('section', {}, [
+    el('h2', { textContent: 'Download clients' }),
+    el('p', {
+      className: 'muted',
+      textContent:
+        'Catasonarr only touches the torrents of its own category (catasonarr), so it lives next to Sonarr in the same client.',
+    }),
+    rows.length
+      ? el('table', {}, [el('tbody', {}, rows)])
+      : el('p', { className: 'empty', textContent: 'No download clients yet.' }),
+  ]);
+  settingsView(tabs, subTabs, body, actions);
   onChange = (change) => {
-    if (['downloadclient', 'settings'].includes(change.entity) && !document.querySelector('dialog[open]')) {
-      redraw(() => clientsSettings(tabs));
+    if (change.entity === 'downloadclient' && !document.querySelector('dialog[open]')) {
+      redraw(() => clientsSettings(tabs, sub));
     }
   };
 }
@@ -4347,11 +4488,16 @@ function itemDialog(path, item, title, fields) {
 }
 
 /**
- * Release and delay profiles, and remote path mappings.
+ * Release and delay profiles, and remote path mappings, each in its sub-tab (orch.md decision 150).
  *
- * @param {HTMLElement} tabs the tabs
+ * @param {HTMLElement} tabs the settings' tabs
+ * @param {string} sub the sub-tab shown: release, delay or mappings
  */
-async function profilesSettings(tabs) {
+async function profilesSettings(tabs, sub) {
+  const open = (key) => {
+    keepSubTab('profiles', key);
+    profilesSettings(tabs, key);
+  };
   const [release, delay, mappings, tags] = await Promise.all([
     api('GET', '/api/v3/releaseprofile'),
     api('GET', '/api/v3/delayprofile'),
@@ -4448,350 +4594,646 @@ async function profilesSettings(tabs) {
     ]);
   const table = (rows, empty) =>
     rows.length ? el('table', {}, [el('tbody', {}, rows)]) : el('p', { className: 'empty', textContent: empty });
-  page.replaceChildren(
-    tabs,
-    el('section', {}, [
-      el('h2', { textContent: 'Release profiles' }),
-      el('p', { className: 'muted', textContent: 'Terms a release must or must not have, per tag.' }),
-      table(
-        release.map((p) =>
-          el('tr', {}, [
-            el('td', { textContent: p.name || '(no name)' }),
-            el('td', {
-              textContent: `Must: ${(p.required || []).join(', ') || '—'} · Not: ${(p.ignored || []).join(', ') || '—'}`,
-            }),
-            el('td', { textContent: tagNames(p.tags) }),
-            el('td', {}, [
-              el('span', { className: `badge ${p.enabled ? 'on' : ''}`, textContent: p.enabled ? 'On' : 'Off' }),
+  const sections = {
+    release: () =>
+      el('section', {}, [
+        el('h2', { textContent: 'Release profiles' }),
+        el('p', { className: 'muted', textContent: 'Terms a release must or must not have, per tag.' }),
+        table(
+          release.map((p) =>
+            el('tr', {}, [
+              el('td', { textContent: p.name || '(no name)' }),
+              el('td', {
+                textContent: `Must: ${(p.required || []).join(', ') || '—'} · Not: ${(p.ignored || []).join(', ') || '—'}`,
+              }),
+              el('td', { textContent: tagNames(p.tags) }),
+              el('td', {}, [
+                el('span', { className: `badge ${p.enabled ? 'on' : ''}`, textContent: p.enabled ? 'On' : 'Off' }),
+              ]),
+              el('td', { className: 'actions' }, [
+                button('Edit', 'Change this profile', () => editRelease(p)),
+                button(
+                  'Delete',
+                  'Delete this profile; asks first',
+                  () => deleteAfterAsking(`/api/v3/releaseprofile/${p.id}`, p.name || 'the profile'),
+                  'danger',
+                ),
+              ]),
             ]),
-            el('td', { className: 'actions' }, [
-              button('Edit', 'Change this profile', () => editRelease(p)),
-              button(
-                'Delete',
-                'Delete this profile; asks first',
-                () => deleteAfterAsking(`/api/v3/releaseprofile/${p.id}`, p.name || 'the profile'),
-                'danger',
-              ),
-            ]),
-          ]),
+          ),
+          'No release profiles.',
         ),
-        'No release profiles.',
-      ),
-      el('div', { className: 'toolbar' }, [
-        button(
-          'Add',
-          'Add a release profile',
-          () => editRelease({ id: 0, enabled: true, required: [], ignored: [], indexerId: 0, tags: [] }),
-          'primary',
-        ),
+        el('div', { className: 'toolbar' }, [
+          button(
+            'Add',
+            'Add a release profile',
+            () => editRelease({ id: 0, enabled: true, required: [], ignored: [], indexerId: 0, tags: [] }),
+            'primary',
+          ),
+        ]),
       ]),
-    ]),
-    el('section', {}, [
-      el('h2', { textContent: 'Delay profiles' }),
-      el('p', {
-        className: 'muted',
-        textContent: 'How long to wait for a better release; the first one whose tags match wins, the default last.',
-      }),
-      table(
-        delay.map((p, i) =>
-          el('tr', {}, [
-            el('td', { textContent: `${p.torrentDelay} min` }),
-            el('td', {
-              textContent: [
-                p.bypassIfHighestQuality ? 'not for the best quality' : '',
-                p.bypassIfAboveCustomFormatScore ? `not above ${p.minimumCustomFormatScore}` : '',
-              ]
-                .filter(Boolean)
-                .join(', '),
-            }),
-            el('td', { textContent: p.id === 1 ? 'default' : tagNames(p.tags) }),
-            el('td', { className: 'actions' }, [
-              p.id !== 1 && i > 0
-                ? button('↑', 'Check this profile before the one above', async () => {
-                    try {
-                      const above = delay[i - 2];
-                      await api('PUT', `/api/v3/delayprofile/reorder/${p.id}${above ? `?after=${above.id}` : ''}`);
-                      route();
-                    } catch (e) {
-                      toast(e.message, true);
-                    }
-                  })
-                : null,
-              button('Edit', 'Change this profile', () => editDelay(p)),
-              p.id === 1
-                ? null
-                : button(
-                    'Delete',
-                    'Delete this profile; asks first',
-                    () => deleteAfterAsking(`/api/v3/delayprofile/${p.id}`, 'the delay profile'),
-                    'danger',
-                  ),
+    delay: () =>
+      el('section', {}, [
+        el('h2', { textContent: 'Delay profiles' }),
+        el('p', {
+          className: 'muted',
+          textContent: 'How long to wait for a better release; the first one whose tags match wins, the default last.',
+        }),
+        table(
+          delay.map((p, i) =>
+            el('tr', {}, [
+              el('td', { textContent: `${p.torrentDelay} min` }),
+              el('td', {
+                textContent: [
+                  p.bypassIfHighestQuality ? 'not for the best quality' : '',
+                  p.bypassIfAboveCustomFormatScore ? `not above ${p.minimumCustomFormatScore}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(', '),
+              }),
+              el('td', { textContent: p.id === 1 ? 'default' : tagNames(p.tags) }),
+              el('td', { className: 'actions' }, [
+                p.id !== 1 && i > 0
+                  ? button('↑', 'Check this profile before the one above', async () => {
+                      try {
+                        const above = delay[i - 2];
+                        await api('PUT', `/api/v3/delayprofile/reorder/${p.id}${above ? `?after=${above.id}` : ''}`);
+                        route();
+                      } catch (e) {
+                        toast(e.message, true);
+                      }
+                    })
+                  : null,
+                button('Edit', 'Change this profile', () => editDelay(p)),
+                p.id === 1
+                  ? null
+                  : button(
+                      'Delete',
+                      'Delete this profile; asks first',
+                      () => deleteAfterAsking(`/api/v3/delayprofile/${p.id}`, 'the delay profile'),
+                      'danger',
+                    ),
+              ]),
             ]),
-          ]),
+          ),
+          'No delay profiles.',
         ),
-        'No delay profiles.',
-      ),
-      el('div', { className: 'toolbar' }, [
-        button(
-          'Add',
-          'Add a delay profile for some tags',
-          () =>
-            editDelay({
-              id: 0,
-              enableUsenet: false,
-              enableTorrent: true,
-              preferredProtocol: 'torrent',
-              usenetDelay: 0,
-              torrentDelay: 0,
-              tags: [],
-            }),
-          'primary',
-        ),
+        el('div', { className: 'toolbar' }, [
+          button(
+            'Add',
+            'Add a delay profile for some tags',
+            () =>
+              editDelay({
+                id: 0,
+                enableUsenet: false,
+                enableTorrent: true,
+                preferredProtocol: 'torrent',
+                usenetDelay: 0,
+                torrentDelay: 0,
+                tags: [],
+              }),
+            'primary',
+          ),
+        ]),
       ]),
-    ]),
-    el('section', {}, [
-      el('h2', { textContent: 'Remote path mappings' }),
-      el('p', {
-        className: 'muted',
-        textContent: 'When a client sees its downloads under another path than Catasonarr does.',
-      }),
-      table(
-        mappings.map((m) =>
-          el('tr', {}, [
-            el('td', { textContent: m.host }),
-            el('td', { textContent: `${m.remotePath} → ${m.localPath}` }),
-            el('td', { className: 'actions' }, [
-              button('Edit', 'Change this mapping', () => editMapping(m)),
-              button(
-                'Delete',
-                'Delete this mapping; asks first',
-                () => deleteAfterAsking(`/api/v3/remotepathmapping/${m.id}`, 'the mapping'),
-                'danger',
-              ),
+    mappings: () =>
+      el('section', {}, [
+        el('h2', { textContent: 'Remote path mappings' }),
+        el('p', {
+          className: 'muted',
+          textContent: 'When a client sees its downloads under another path than Catasonarr does.',
+        }),
+        table(
+          mappings.map((m) =>
+            el('tr', {}, [
+              el('td', { textContent: m.host }),
+              el('td', { textContent: `${m.remotePath} → ${m.localPath}` }),
+              el('td', { className: 'actions' }, [
+                button('Edit', 'Change this mapping', () => editMapping(m)),
+                button(
+                  'Delete',
+                  'Delete this mapping; asks first',
+                  () => deleteAfterAsking(`/api/v3/remotepathmapping/${m.id}`, 'the mapping'),
+                  'danger',
+                ),
+              ]),
             ]),
-          ]),
+          ),
+          'No mappings: the clients see /downloads as Catasonarr does.',
         ),
-        'No mappings: the clients see /downloads as Catasonarr does.',
-      ),
-      el('div', { className: 'toolbar' }, [
-        button(
-          'Add',
-          'Add a remote path mapping',
-          () => editMapping({ id: 0, host: '', remotePath: '', localPath: '' }),
-          'primary',
-        ),
+        el('div', { className: 'toolbar' }, [
+          button(
+            'Add',
+            'Add a remote path mapping',
+            () => editMapping({ id: 0, host: '', remotePath: '', localPath: '' }),
+            'primary',
+          ),
+        ]),
       ]),
-    ]),
-  );
+  };
+  settingsView(tabs, subTabBar(PROFILE_SUBTABS, sub, open, 'Profiles'), sections[sub]());
   onChange = (change) => {
     if (
       ['releaseprofile', 'delayprofile', 'remotepathmapping'].includes(change.entity) &&
       !document.querySelector('dialog[open]')
     ) {
-      redraw(() => profilesSettings(tabs));
+      redraw(() => profilesSettings(tabs, sub));
     }
   };
 }
 
 /**
- * The naming of episode files and folders, and the media management settings.
+ * Media management: the naming of episode files and folders, importing, and the quality profiles, each in its
+ * sub-tab (orch.md decision 150).
  *
- * @param {HTMLElement} tabs the tabs
+ * @param {HTMLElement} tabs the settings' tabs
+ * @param {string} sub the sub-tab shown: naming, importing or quality
  */
-async function mediaSettings(tabs) {
-  page.replaceChildren(
-    tabs,
-    await settingsForm(
-      'Episode naming',
-      'Sonarr’s tokens, e.g. {Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}.',
-      '/api/v3/config/naming',
-      [
-        {
-          key: 'renameEpisodes',
-          label: 'Rename episodes',
-          type: 'bool',
-          tip: 'Name imported files with the formats below; off keeps the release’s name',
+async function mediaSettings(tabs, sub) {
+  const open = (key) => {
+    keepSubTab('media', key);
+    mediaSettings(tabs, key);
+  };
+  const subTabs = subTabBar(MEDIA_SUBTABS, sub, open, 'Media management');
+  onChange = null; // the forms are not drawn again while they are being changed
+  if (sub === 'quality') {
+    await qualityProfilesSettings(tabs, subTabs, () => mediaSettings(tabs, sub));
+    return;
+  }
+  const forms = {
+    naming: () =>
+      settingsForm(
+        'Episode naming',
+        'Sonarr’s tokens, e.g. {Series Title} - S{season:00}E{episode:00} - {Episode Title} {Quality Full}.',
+        '/api/v3/config/naming',
+        [
+          {
+            key: 'renameEpisodes',
+            label: 'Rename episodes',
+            type: 'bool',
+            tip: 'Name imported files with the formats below; off keeps the release’s name',
+          },
+          {
+            key: 'standardEpisodeFormat',
+            label: 'Standard episode format',
+            type: 'text',
+            tip: 'The name of a standard series’ episode file',
+          },
+          {
+            key: 'dailyEpisodeFormat',
+            label: 'Daily episode format',
+            type: 'text',
+            tip: 'The name of a daily series’ episode file',
+          },
+          {
+            key: 'animeEpisodeFormat',
+            label: 'Anime episode format',
+            type: 'text',
+            tip: 'The name of an anime episode file',
+          },
+          {
+            key: 'multiEpisodeStyle',
+            label: 'Multi-episode style',
+            type: 'select',
+            tip: 'How a file of several episodes is numbered',
+            options: [
+              [0, 'Extend: S01E01-02-03'],
+              [1, 'Duplicate: S01E01.S01E02'],
+              [2, 'Repeat: S01E01E02E03'],
+              [3, 'Scene: S01E01-E02-E03'],
+              [4, 'Range: S01E01-03'],
+              [5, 'Prefixed range: S01E01-E03'],
+            ],
+          },
+          {
+            key: 'seriesFolderFormat',
+            label: 'Series folder format',
+            type: 'text',
+            tip: 'The name of a new series’ folder',
+          },
+          {
+            key: 'seasonFolderFormat',
+            label: 'Season folder format',
+            type: 'text',
+            tip: 'The name of a season’s folder',
+          },
+          {
+            key: 'specialsFolderFormat',
+            label: 'Specials folder format',
+            type: 'text',
+            tip: 'The name of the specials’ folder',
+          },
+          {
+            key: 'replaceIllegalCharacters',
+            label: 'Replace illegal characters',
+            type: 'bool',
+            tip: 'Replace characters a file name cannot hold; off deletes them',
+          },
+          {
+            key: 'colonReplacementFormat',
+            label: 'Colon replacement',
+            type: 'select',
+            tip: 'What a colon in a title becomes',
+            options: [
+              [0, 'Delete'],
+              [1, 'Dash'],
+              [2, 'Space dash'],
+              [3, 'Space dash space'],
+              [4, 'Smart'],
+              [5, 'Custom'],
+            ],
+          },
+          {
+            key: 'customColonReplacementFormat',
+            label: 'Custom colon replacement',
+            type: 'text',
+            tip: 'With Custom, what a colon becomes',
+          },
+        ],
+        // A new naming renames nothing by itself: it offers to show what a rename would change (decision 147)
+        (before, after) => {
+          const formats = [
+            'renameEpisodes',
+            'standardEpisodeFormat',
+            'dailyEpisodeFormat',
+            'animeEpisodeFormat',
+            'multiEpisodeStyle',
+            'replaceIllegalCharacters',
+            'colonReplacementFormat',
+          ];
+          const folders = ['seriesFolderFormat', 'seasonFolderFormat', 'specialsFolderFormat'];
+          if ([...formats, ...folders].some((k) => before[k] !== after[k])) {
+            Object.assign(before, after);
+            namingChanged();
+          }
         },
-        {
-          key: 'standardEpisodeFormat',
-          label: 'Standard episode format',
-          type: 'text',
-          tip: 'The name of a standard series’ episode file',
-        },
-        {
-          key: 'dailyEpisodeFormat',
-          label: 'Daily episode format',
-          type: 'text',
-          tip: 'The name of a daily series’ episode file',
-        },
-        {
-          key: 'animeEpisodeFormat',
-          label: 'Anime episode format',
-          type: 'text',
-          tip: 'The name of an anime episode file',
-        },
-        {
-          key: 'multiEpisodeStyle',
-          label: 'Multi-episode style',
-          type: 'select',
-          tip: 'How a file of several episodes is numbered',
-          options: [
-            [0, 'Extend: S01E01-02-03'],
-            [1, 'Duplicate: S01E01.S01E02'],
-            [2, 'Repeat: S01E01E02E03'],
-            [3, 'Scene: S01E01-E02-E03'],
-            [4, 'Range: S01E01-03'],
-            [5, 'Prefixed range: S01E01-E03'],
-          ],
-        },
-        {
-          key: 'seriesFolderFormat',
-          label: 'Series folder format',
-          type: 'text',
-          tip: 'The name of a new series’ folder',
-        },
-        {
-          key: 'seasonFolderFormat',
-          label: 'Season folder format',
-          type: 'text',
-          tip: 'The name of a season’s folder',
-        },
-        {
-          key: 'specialsFolderFormat',
-          label: 'Specials folder format',
-          type: 'text',
-          tip: 'The name of the specials’ folder',
-        },
-        {
-          key: 'replaceIllegalCharacters',
-          label: 'Replace illegal characters',
-          type: 'bool',
-          tip: 'Replace characters a file name cannot hold; off deletes them',
-        },
-        {
-          key: 'colonReplacementFormat',
-          label: 'Colon replacement',
-          type: 'select',
-          tip: 'What a colon in a title becomes',
-          options: [
-            [0, 'Delete'],
-            [1, 'Dash'],
-            [2, 'Space dash'],
-            [3, 'Space dash space'],
-            [4, 'Smart'],
-            [5, 'Custom'],
-          ],
-        },
-        {
-          key: 'customColonReplacementFormat',
-          label: 'Custom colon replacement',
-          type: 'text',
-          tip: 'With Custom, what a colon becomes',
-        },
-      ],
-      // A new naming renames nothing by itself: it offers to show what a rename would change (decision 147)
-      (before, after) => {
-        const formats = [
-          'renameEpisodes',
-          'standardEpisodeFormat',
-          'dailyEpisodeFormat',
-          'animeEpisodeFormat',
-          'multiEpisodeStyle',
-          'replaceIllegalCharacters',
-          'colonReplacementFormat',
-        ];
-        const folders = ['seriesFolderFormat', 'seasonFolderFormat', 'specialsFolderFormat'];
-        if ([...formats, ...folders].some((k) => before[k] !== after[k])) {
-          Object.assign(before, after);
-          namingChanged();
-        }
+      ),
+    importing: () =>
+      settingsForm(
+        'Importing',
+        'What happens when files are imported, replaced or go missing.',
+        '/api/v3/config/mediamanagement',
+        [
+          {
+            key: 'recycleBin',
+            label: 'Recycle bin',
+            type: 'text',
+            tip: 'Where replaced and deleted files go (/data/.recycle); empty deletes them at once',
+          },
+          {
+            key: 'recycleBinCleanupDays',
+            label: 'Recycle bin days',
+            type: 'number',
+            tip: 'Days a file stays in the recycle bin; 0 keeps it for ever',
+          },
+          {
+            key: 'downloadPropersAndRepacks',
+            label: 'Propers and repacks',
+            type: 'select',
+            tip: 'Whether a proper or repack replaces the file',
+            options: [
+              ['preferAndUpgrade', 'Prefer and upgrade'],
+              ['doNotUpgrade', 'Do not upgrade automatically'],
+              ['doNotPrefer', 'Do not prefer'],
+            ],
+          },
+          {
+            key: 'episodeTitleRequired',
+            label: 'Episode title required',
+            type: 'select',
+            tip: 'Wait for the episode’s title before importing (for 48 h after it airs)',
+            options: [
+              ['always', 'Always'],
+              ['bulkSeasonReleases', 'Only for bulk season releases'],
+              ['never', 'Never'],
+            ],
+          },
+          {
+            key: 'importExtraFiles',
+            label: 'Import extra files',
+            type: 'bool',
+            tip: 'Import the subtitles and other files next to the episode',
+          },
+          {
+            key: 'extraFileExtensions',
+            label: 'Extra file extensions',
+            type: 'text',
+            tip: 'Which extras, separated by commas, e.g. srt,ass,nfo',
+          },
+          {
+            key: 'skipFreeSpaceCheckWhenImporting',
+            label: 'Skip the free space check',
+            type: 'bool',
+            tip: 'Import even when the disk looks full',
+          },
+          {
+            key: 'minimumFreeSpaceWhenImporting',
+            label: 'Minimum free space (MB)',
+            type: 'number',
+            tip: 'Do not import when less than this would be left',
+          },
+          {
+            key: 'autoUnmonitorPreviouslyDownloadedEpisodes',
+            label: 'Unmonitor deleted episodes',
+            type: 'bool',
+            tip: 'Stop looking for an episode whose file was deleted outside Catasonarr',
+          },
+          {
+            key: 'createEmptySeriesFolders',
+            label: 'Create empty series folders',
+            type: 'bool',
+            tip: 'Create a series’ folder at the rescan, even with no files',
+          },
+          {
+            key: 'deleteEmptyFolders',
+            label: 'Delete empty folders',
+            type: 'bool',
+            tip: 'Delete empty season folders at the rescan',
+          },
+        ],
+      ),
+  };
+  settingsView(tabs, subTabs, await forms[sub]());
+}
+
+// ── Quality profiles (orch.md decision 150) ──────────────────────────────────
+
+/**
+ * How many qualities a profile allows, a group's counted one by one.
+ *
+ * @param {object} p the profile
+ * @returns {number} how many
+ */
+function allowedQualities(p) {
+  return p.items.reduce((n, i) => n + (i.allowed ? (i.quality ? 1 : (i.items || []).length) : 0), 0);
+}
+
+/**
+ * The quality profiles, in Media management (orch.md decision 150): each with its cutoff, how many qualities it
+ * allows and how many series use it; Edit, Clone, and Delete while no series uses it; Add profile in the head.
+ *
+ * @param {HTMLElement} tabs the settings' tabs
+ * @param {HTMLElement} subTabs Media management's sub-tabs
+ * @param {function(): Promise<void>} again draws this sub-tab again
+ */
+async function qualityProfilesSettings(tabs, subTabs, again) {
+  const [profiles, schema, series] = await Promise.all([
+    api('GET', '/api/v3/qualityprofile'),
+    api('GET', '/api/v3/qualityprofile/schema'),
+    api('GET', '/api/v3/series'),
+  ]);
+  const used = new Map();
+  series.forEach((s) => used.set(s.qualityProfileId, (used.get(s.qualityProfileId) || 0) + 1));
+  const rows = profiles.map((p) => {
+    const users = used.get(p.id) || 0;
+    const remove = button(
+      'Delete',
+      users ? `${users} series use this profile: give them another first` : 'Delete this profile; asks first',
+      () => deleteAfterAsking(`/api/v3/qualityprofile/${p.id}`, `the quality profile ${p.name}`),
+      'danger',
+    );
+    remove.disabled = users > 0;
+    return el('tr', {}, [
+      el('td', { textContent: p.name }),
+      el('td', { textContent: p.upgradeAllowed ? `Upgrades until ${cutoffName(p)}` : 'No upgrades' }),
+      el('td', { textContent: `${allowedQualities(p)} qualities allowed` }),
+      el('td', { textContent: users === 1 ? '1 series' : `${users} series` }),
+      el('td', { className: 'actions' }, [
+        button('Edit', 'Change this profile', () => qualityProfileDialog(p, again)),
+        button('Clone', 'A new profile, the same as this one', () =>
+          qualityProfileDialog({ ...structuredClone(p), id: 0, name: `${p.name} (copy)` }, again),
+        ),
+        // A <span> keeps the tooltip of a disabled button
+        el('span', { tip: remove.dataset.tip }, [remove]),
+      ]),
+    ]);
+  });
+  const actions = el('div', { className: 'toolbar' }, [
+    button(
+      'Add profile',
+      'A new profile: every quality, none allowed yet',
+      () => qualityProfileDialog({ ...schema, id: 0, name: '' }, again),
+      'primary',
+    ),
+  ]);
+  const body = el('section', {}, [
+    el('h2', { textContent: 'Quality profiles' }),
+    el('p', {
+      className: 'muted',
+      textContent:
+        'Which qualities a series wants, best first; with upgrades, a file is replaced by a better release until it reaches the cutoff (Upgrade until) and the custom formats’ score. A change grades the files of its series again in the background (Wanted → Cutoff unmet).',
+    }),
+    rows.length
+      ? el('table', {}, [el('tbody', {}, rows)])
+      : el('p', { className: 'empty', textContent: 'No quality profiles.' }),
+  ]);
+  settingsView(tabs, subTabs, body, actions);
+  onChange = (change) => {
+    if (['qualityprofile', 'customformat', 'series', 'import'].includes(change.entity)) {
+      if (!document.querySelector('dialog[open]')) {
+        redraw(again);
+      }
+    }
+  };
+}
+
+/**
+ * The id a profile's item is chosen by as a cutoff: its quality's, or its group's.
+ *
+ * @param {object} i the item
+ * @returns {number} the id
+ */
+function itemId(i) {
+  return i.quality ? i.quality.id : i.id;
+}
+
+/**
+ * An item's name: its quality's, or its group's.
+ *
+ * @param {object} i the item
+ * @returns {string} the name
+ */
+function itemName(i) {
+  return i.quality ? i.quality.name : i.name;
+}
+
+/**
+ * Edits a quality profile in a dialog (orch.md decision 150): its name; upgrades and until which quality or group
+ * (the cutoff); which qualities it allows, best first, moved with ▲▼, grouped with the one below or ungrouped as
+ * Sonarr's groups; and the custom formats' scores. Saved as Sonarr's API takes it; Catasonarr sends its event.
+ *
+ * @param {object} profile the profile (id 0 for a new one)
+ * @param {function(): Promise<void>} done draws the list again after a save
+ */
+function qualityProfileDialog(profile, done) {
+  const p = structuredClone(profile);
+  const name = textField(p.name, 'A name, different from the other profiles’');
+  const upgrade = tickBox(p.upgradeAllowed, 'Replace a file by a better release, until the cutoff');
+  const cutoffHolder = el('span');
+  const list = el('ol', { className: 'quality-items' });
+  let cutoff;
+  const groupIds = () => p.items.filter((i) => !i.quality).map((i) => i.id);
+  const draw = () => {
+    // The allowed ones, best first, are the cutoff's choices; one no longer allowed gives way to the best
+    const choices = [...p.items]
+      .reverse()
+      .filter((i) => i.allowed)
+      .map((i) => [itemId(i), itemName(i)]);
+    if (choices.length && !choices.some(([id]) => id === p.cutoff)) {
+      p.cutoff = choices[0][0];
+    }
+    cutoff = select(choices, p.cutoff, {
+      'aria-label': 'Upgrade until',
+      tip: 'Stop upgrading once a file has this quality (or one of this group)',
+      onchange: (e) => {
+        p.cutoff = Number(e.target.value);
       },
-    ),
-    await settingsForm(
-      'Importing',
-      'What happens when files are imported, replaced or go missing.',
-      '/api/v3/config/mediamanagement',
-      [
-        {
-          key: 'recycleBin',
-          label: 'Recycle bin',
-          type: 'text',
-          tip: 'Where replaced and deleted files go (/data/.recycle); empty deletes them at once',
-        },
-        {
-          key: 'recycleBinCleanupDays',
-          label: 'Recycle bin days',
-          type: 'number',
-          tip: 'Days a file stays in the recycle bin; 0 keeps it for ever',
-        },
-        {
-          key: 'downloadPropersAndRepacks',
-          label: 'Propers and repacks',
-          type: 'select',
-          tip: 'Whether a proper or repack replaces the file',
-          options: [
-            ['preferAndUpgrade', 'Prefer and upgrade'],
-            ['doNotUpgrade', 'Do not upgrade automatically'],
-            ['doNotPrefer', 'Do not prefer'],
-          ],
-        },
-        {
-          key: 'episodeTitleRequired',
-          label: 'Episode title required',
-          type: 'select',
-          tip: 'Wait for the episode’s title before importing (for 48 h after it airs)',
-          options: [
-            ['always', 'Always'],
-            ['bulkSeasonReleases', 'Only for bulk season releases'],
-            ['never', 'Never'],
-          ],
-        },
-        {
-          key: 'importExtraFiles',
-          label: 'Import extra files',
-          type: 'bool',
-          tip: 'Import the subtitles and other files next to the episode',
-        },
-        {
-          key: 'extraFileExtensions',
-          label: 'Extra file extensions',
-          type: 'text',
-          tip: 'Which extras, separated by commas, e.g. srt,ass,nfo',
-        },
-        {
-          key: 'skipFreeSpaceCheckWhenImporting',
-          label: 'Skip the free space check',
-          type: 'bool',
-          tip: 'Import even when the disk looks full',
-        },
-        {
-          key: 'minimumFreeSpaceWhenImporting',
-          label: 'Minimum free space (MB)',
-          type: 'number',
-          tip: 'Do not import when less than this would be left',
-        },
-        {
-          key: 'autoUnmonitorPreviouslyDownloadedEpisodes',
-          label: 'Unmonitor deleted episodes',
-          type: 'bool',
-          tip: 'Stop looking for an episode whose file was deleted outside Catasonarr',
-        },
-        {
-          key: 'createEmptySeriesFolders',
-          label: 'Create empty series folders',
-          type: 'bool',
-          tip: 'Create a series’ folder at the rescan, even with no files',
-        },
-        {
-          key: 'deleteEmptyFolders',
-          label: 'Delete empty folders',
-          type: 'bool',
-          tip: 'Delete empty season folders at the rescan',
-        },
-      ],
-    ),
+    });
+    cutoff.disabled = !upgrade.checked || !choices.length;
+    cutoffHolder.replaceChildren(cutoff);
+    const shown = [...p.items].reverse();
+    list.replaceChildren(
+      ...shown.map((item, row) => {
+        const at = p.items.indexOf(item);
+        const move = (by) => {
+          const to = at + by;
+          if (to < 0 || to >= p.items.length) {
+            return;
+          }
+          [p.items[at], p.items[to]] = [p.items[to], p.items[at]];
+          draw();
+        };
+        const allowed = tickBox(item.allowed, `Allow ${itemName(item)}`);
+        allowed.addEventListener('change', () => {
+          item.allowed = allowed.checked;
+          draw();
+        });
+        const label = item.quality
+          ? el('span', { className: 'quality-name', textContent: item.quality.name })
+          : el('span', { className: 'quality-group' }, [
+              textField(item.name, 'The group’s name', {
+                size: 18,
+                'aria-label': 'Group name',
+                oninput: (e) => {
+                  item.name = e.target.value;
+                },
+              }),
+              el('span', {
+                className: 'muted small',
+                textContent: (item.items || []).map((q) => q.quality.name).join(', '),
+              }),
+            ]);
+        const below = shown[row + 1];
+        const group = () => {
+          // The one below is lower: the group holds the lower first, as Sonarr's
+          const lower = below;
+          const members = [lower, item].flatMap((i) => (i.quality ? [i] : i.items || []));
+          const existing = !item.quality ? item : !lower.quality ? lower : null;
+          const merged = {
+            id: existing ? existing.id : Math.max(999, ...groupIds()) + 1,
+            name: existing ? existing.name : `${itemName(lower)} / ${itemName(item)}`,
+            items: members.map((q) => ({ ...q, items: [], allowed: item.allowed || lower.allowed })),
+            allowed: item.allowed || lower.allowed,
+          };
+          if ([itemId(item), itemId(lower)].includes(p.cutoff)) {
+            p.cutoff = merged.id;
+          }
+          p.items.splice(p.items.indexOf(lower), 2, merged);
+          draw();
+        };
+        const ungroup = () => {
+          const members = (item.items || []).map((q) => ({ ...q, items: [], allowed: item.allowed }));
+          if (p.cutoff === item.id && members.length) {
+            p.cutoff = members[members.length - 1].quality.id;
+          }
+          p.items.splice(at, 1, ...members);
+          draw();
+        };
+        const up = button('▲', 'Higher: wanted before the one above', () => move(1));
+        const down = button('▼', 'Lower: wanted after the one below', () => move(-1));
+        up.disabled = row === 0;
+        down.disabled = row === shown.length - 1;
+        return el('li', { className: item.allowed ? 'quality-item allowed' : 'quality-item' }, [
+          allowed,
+          label,
+          el('span', { className: 'actions' }, [
+            up,
+            down,
+            item.quality
+              ? null
+              : button('Ungroup', 'Split this group into its qualities, each where the group was', ungroup),
+            below
+              ? button('Group with below', 'Join this one and the one below in a group: equal for upgrades', group)
+              : null,
+          ]),
+        ]);
+      }),
+    );
+  };
+  upgrade.addEventListener('change', draw);
+  draw();
+  const score = (value, tip) => textField(value || 0, tip, { type: 'number', size: 8 });
+  const minScore = score(p.minFormatScore, 'A release needs at least this custom formats’ score');
+  const cutoffScore = score(p.cutoffFormatScore, 'With upgrades: stop once a file has this score (and the cutoff)');
+  const minUpgrade = score(p.minUpgradeFormatScore, 'An upgrade must raise the score by at least this much');
+  const formatScores = (p.formatItems || []).map((f) => [
+    f,
+    score(f.score, `${f.name}: added to a release’s score when it has this format`),
+  ]);
+  const save = async () => {
+    const body = {
+      ...p,
+      name: name.value.trim(),
+      upgradeAllowed: upgrade.checked,
+      items: p.items.map((i) =>
+        i.quality ? i : { ...i, items: (i.items || []).map((q) => ({ ...q, allowed: i.allowed })) },
+      ),
+      minFormatScore: Number(minScore.value),
+      cutoffFormatScore: Number(cutoffScore.value),
+      minUpgradeFormatScore: Number(minUpgrade.value),
+      formatItems: formatScores.map(([f, c]) => ({ ...f, score: Number(c.value) })),
+    };
+    try {
+      await api(p.id ? 'PUT' : 'POST', p.id ? `/api/v3/qualityprofile/${p.id}` : '/api/v3/qualityprofile', body);
+      dialog.close();
+      toast(`${body.name} saved`);
+      await done();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const dialog = modal(
+    p.id ? `Edit ${p.name}` : 'Add a quality profile',
+    [
+      el('div', { className: 'form' }, [
+        ...formRow('Name', name),
+        ...formRow('Upgrades allowed', upgrade),
+        el('label', { textContent: 'Upgrade until' }),
+        cutoffHolder,
+      ]),
+      el('h3', { textContent: 'Qualities, best first' }),
+      el('p', {
+        className: 'muted small',
+        textContent: 'Ticked ones are wanted; a group’s qualities are equal, and the group is the cutoff when chosen.',
+      }),
+      list,
+      el('h3', { textContent: 'Custom formats' }),
+      el('div', { className: 'form' }, [
+        ...formRow('Minimum score', minScore),
+        ...formRow('Upgrade until score', cutoffScore),
+        ...formRow('Minimum score increment', minUpgrade),
+        ...formatScores.flatMap(([f, c]) => formRow(f.name, c)),
+      ]),
+      formatScores.length
+        ? null
+        : el('p', { className: 'muted small', textContent: 'No custom formats: they come with Sonarr’s import.' }),
+      el('div', { className: 'browser-actions' }, [
+        button('Cancel', 'Close without saving', () => dialog.close()),
+        button('Save', 'Save the profile', save, 'primary'),
+      ]),
+    ],
+    'quality-profile',
   );
-  onChange = null;
 }
 
 /**

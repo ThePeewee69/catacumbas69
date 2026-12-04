@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Sort;
@@ -120,6 +121,9 @@ public class QualityService {
         QualityProfile saved = withId(profile, id);
         mongo.save(saved);
         events.change("qualityprofile", "updated", subject(saved), actor, describe(before), describe(saved));
+        if (!sameGrading(before, saved)) {
+            events.wantedStale(WantedStale.profiles("qualityprofile", Set.of(id), subject(saved), actor));
+        }
         return saved;
     }
 
@@ -286,6 +290,10 @@ public class QualityService {
         mongo.save(saved);
         events.change("customformat", "updated", saved.name(), actor, Map.of("format", before),
                 Map.of("format", saved));
+        Set<Integer> scoring = profilesScoring(id);
+        if (!scoring.isEmpty() && !before.specifications().equals(saved.specifications())) {
+            events.wantedStale(WantedStale.profiles("customformat", scoring, saved.name() + " (" + id + ")", actor));
+        }
         return saved;
     }
 
@@ -297,6 +305,7 @@ public class QualityService {
      */
     public void deleteFormat(int id, String actor) {
         CustomFormat before = format(id);
+        Set<Integer> scoring = profilesScoring(id);
         mongo.remove(Query.query(Criteria.where("id").is(id)), CustomFormat.class);
         for (QualityProfile p : profiles()) {
             if (p.formatItems() != null && p.formatItems().stream().anyMatch(f -> f.format() == id)) {
@@ -304,6 +313,29 @@ public class QualityService {
             }
         }
         events.change("customformat", "deleted", before.name(), actor, Map.of("format", before), null);
+        if (!scoring.isEmpty()) {
+            events.wantedStale(WantedStale.profiles("customformat", scoring, before.name() + " (" + id + ")", actor));
+        }
+    }
+
+    /** The profiles that give a custom format a score: only their files' grades can change with it (decision 149). */
+    private Set<Integer> profilesScoring(int formatId) {
+        return profiles().stream().filter(p -> p.formatItems() != null
+                        && p.formatItems().stream().anyMatch(f -> f.format() == formatId && f.score() != 0))
+                .map(QualityProfile::id).collect(Collectors.toSet());
+    }
+
+    /** Whether two profiles grade files the same: everything but the name and the upgrade's minimum score. */
+    static boolean sameGrading(QualityProfile a, QualityProfile b) {
+        return a.upgradeAllowed() == b.upgradeAllowed() && a.cutoff() == b.cutoff()
+                && Objects.equals(a.items(), b.items()) && a.minFormatScore() == b.minFormatScore()
+                && a.cutoffFormatScore() == b.cutoffFormatScore()
+                && Objects.equals(scores(a.formatItems()), scores(b.formatItems()));
+    }
+
+    private static Map<Integer, Integer> scores(List<FormatItem> items) {
+        return items == null ? Map.of() : items.stream().filter(f -> f.score() != 0)
+                .collect(Collectors.toMap(FormatItem::format, FormatItem::score, (x, y) -> x));
     }
 
     // ── Shared ────────────────────────────────────────────────────────────────

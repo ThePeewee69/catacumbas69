@@ -113,6 +113,6 @@ class MissingSearchTest {
     }
 
     private static Episode episode(int id, int season, int number) {
-        return new Episode(id, 7, 0, season, number, null, null, null, null, AIRED, 0, true, List.of());
+        return new Episode(id, 7, 0, season, number, null, null, null, null, AIRED, 0, true, List.of(), 0);
     }
 }

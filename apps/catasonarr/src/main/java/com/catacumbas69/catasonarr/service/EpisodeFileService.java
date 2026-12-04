@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import java.util.Collection;
 import java.util.HashMap;
@@ -10,11 +11,13 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 /**
  * The episodes' files (orch.md decision 122): what is on disk for each episode. Only the records; moving, renaming
- * and deleting the files themselves is {@code media}'s.
+ * and deleting the files themselves is {@code media}'s. Every write grades the file against its series' profile and
+ * points its episodes at it ({@code episodeFileId}), so the Wanted lists are indexed queries (orch.md decision 149).
  */
 @Service
 public class EpisodeFileService {
@@ -24,16 +27,19 @@ public class EpisodeFileService {
 
     private final MongoTemplate mongo;
     private final Sequences sequences;
+    private final FileGrades grades;
 
     /**
      * Creates the service.
      *
      * @param mongo MongoDB
      * @param sequences ids
+     * @param grades a file's cutoff and score in its series' profile
      */
-    public EpisodeFileService(MongoTemplate mongo, Sequences sequences) {
+    public EpisodeFileService(MongoTemplate mongo, Sequences sequences, FileGrades grades) {
         this.mongo = mongo;
         this.sequences = sequences;
+        this.grades = grades;
     }
 
     /**
@@ -116,12 +122,13 @@ public class EpisodeFileService {
     }
 
     /**
-     * Keeps a file; the episodes it holds leave any other file.
+     * Keeps a file, graded against its series' profile; the episodes it holds leave any other file and point at it.
      *
      * @param file the file
-     * @return the file
+     * @return the file as kept, with its grade
      */
     public EpisodeFile save(EpisodeFile file) {
+        EpisodeFile graded = grades.graded(file);
         Query others = Query.query(Criteria.where("seriesId").is(file.seriesId()).and("id").ne(file.id())
                 .and("episodeIds").in(file.episodeIds()));
         for (EpisodeFile other : mongo.find(others, EpisodeFile.class)) {
@@ -132,11 +139,20 @@ public class EpisodeFileService {
                 mongo.save(new EpisodeFile(other.id(), other.seriesId(), other.seasonNumber(), left,
                         other.relativePath(), other.size(), other.dateAdded(), other.sceneName(), other.releaseGroup(),
                         other.quality(), other.languages(), other.mediaInfo(), other.originalFilePath(),
-                        other.indexerFlags(), other.releaseType()));
+                        other.indexerFlags(), other.releaseType(), other.cutoffNotMet(), other.customFormatScore()));
             }
         }
-        mongo.save(file);
-        return file;
+        mongo.save(graded);
+        linkEpisodes(graded);
+        return graded;
+    }
+
+    /** Points a file's episodes at it, and those it no longer holds at no file. */
+    private void linkEpisodes(EpisodeFile file) {
+        mongo.updateMulti(Query.query(Criteria.where("episodeFileId").is(file.id()).and("id").nin(file.episodeIds())),
+                Update.update("episodeFileId", 0), Episode.class);
+        mongo.updateMulti(Query.query(Criteria.where("id").in(file.episodeIds())),
+                Update.update("episodeFileId", file.id()), Episode.class);
     }
 
     /**
@@ -146,6 +162,8 @@ public class EpisodeFileService {
      */
     public void delete(int id) {
         mongo.remove(Query.query(Criteria.where("id").is(id)), EpisodeFile.class);
+        mongo.updateMulti(Query.query(Criteria.where("episodeFileId").is(id)), Update.update("episodeFileId", 0),
+                Episode.class);
     }
 
     /**
@@ -155,5 +173,7 @@ public class EpisodeFileService {
      */
     public void deleteBySeries(int seriesId) {
         mongo.remove(Query.query(Criteria.where("seriesId").is(seriesId)), EpisodeFile.class);
+        mongo.updateMulti(Query.query(Criteria.where("seriesId").is(seriesId).and("episodeFileId").ne(0)),
+                Update.update("episodeFileId", 0), Episode.class);
     }
 }

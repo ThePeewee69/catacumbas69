@@ -70,4 +70,14 @@ public class CatasonarrEvents {
         events.publish(entity, action, subject, EventData.action(actor, details), Flow.current());
         local.publishEvent(new Changed(entity, action));
     }
+
+    /**
+     * Tells the Wanted that files may have moved above or below their cutoff (orch.md decision 149); its
+     * recalculation sends its own event, with the counts.
+     *
+     * @param stale what changed
+     */
+    public void wantedStale(WantedStale stale) {
+        local.publishEvent(stale);
+    }
 }

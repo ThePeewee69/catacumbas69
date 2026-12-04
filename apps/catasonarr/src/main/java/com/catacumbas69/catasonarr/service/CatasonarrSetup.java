@@ -90,6 +90,11 @@ public class CatasonarrSetup implements ApplicationListener<ApplicationReadyEven
         mongo.indexOps(Command.class).createIndex(asc("queued").expire(commandKeep).named("commands_ttl"));
         mongo.indexOps(EpisodeFile.class).createIndex(asc("seriesId").named("episodefiles_series"));
         mongo.indexOps(EpisodeFile.class).createIndex(asc("episodeIds").named("episodefiles_episodes"));
+        // The Wanted (orch.md decision 149): the missing by file and air date, the cutoff unmet by grade and series
+        mongo.indexOps(Episode.class).createIndex(asc("episodeFileId").on("airDateUtc", Sort.Direction.DESC)
+                .named("episodes_wanted"));
+        mongo.indexOps(EpisodeFile.class).createIndex(asc("cutoffNotMet").on("seriesId", Sort.Direction.ASC)
+                .named("episodefiles_cutoff"));
         mongo.indexOps(History.class).createIndex(new Index().on("date", Sort.Direction.DESC).named("history_date"));
         mongo.indexOps(History.class).createIndex(asc("seriesId").named("history_series"));
         mongo.indexOps(History.class).createIndex(asc("episodeId").named("history_episode"));

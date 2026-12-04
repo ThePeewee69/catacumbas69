@@ -814,6 +814,9 @@ Closed on 2026-10-30:
 - **2026-12-02, more memory for Catasonarr** (decision 148): 512 Mi / 1 Gi, heap ~512 Mi.
 - **2026-12-02, a series' names and the rename** (decisions 146 and 147): original, pt-PT, English or TVmaze's name,
   kept on each series; a rename of its folder and files only when asked, with a preview.
+- **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
+  keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
+  General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
 - **2026-12-02, Wanted** (decision 145): Missing and Cutoff unmet, as Sonarr's, in the API and on the page.
 - **2026-12-01, the history sorts at once** (decision 144): up to 2000 records it is read once and sorted in the
   browser; the quality column sorts again.
@@ -2269,3 +2272,47 @@ Catasonarr (2026-11-21):
 148. **More memory for Catasonarr.** Opening Wanted ended the pod (`OutOfMemoryError: Java heap space`, 320 Mi heap
      of a 640 Mi limit, `-XX:+ExitOnOutOfMemoryError`), the router answering 503. Besides the lighter reads of
      decision 145, its memory goes to **512 Mi requested, 1 Gi limit**; the heap stays 50 % of the limit (~512 Mi).
+
+149. **The Wanted from what is stored.** Decision 145 still worked every list out on each request (every file's
+     custom formats, every episode's id): slow, and heavy on the heap. Now (a) **each episode keeps its file's id**
+     (`episodeFileId`, 0 for none, as Sonarr's `EpisodeFileId`), and **each file its grade**: `cutoffNotMet` (below
+     its series' profile's cutoff, by quality or by the custom formats' score, Sonarr's `CutoffNotMet`) and
+     `customFormatScore`. (b) **Kept by the writes**: every save of a file (import, upgrade, rescan, rename) grades it
+     (`FileGrades`) and points its episodes at it, those it no longer holds at none; deleting a file (or a series'
+     files) leaves its episodes without one; a refresh from TVmaze updates only TVmaze's fields, never the
+     monitoring or the file. (c) **Recalculated in the background** (`WantedRecalculator`, one thread, one series at
+     a time) only for the series a change touches: a quality profile whose grading changed (not its name), a custom
+     format a profile scores (its specifications changed, or it was deleted), a series given another profile, an
+     import of profiles from Sonarr (every series). Only the files whose grade changed are written; **one event**
+     `wanted.recalculated` per change (reason, series, files, how many changed and are below the cutoff, and those
+     counts for each series), in the change's flow (rule EVT-9); imports and deletes keep their own events.
+     (d) **Backfill at start**, when episodes or files lack the fields (the first start with this version): in the
+     background, series by series, between `wanted.backfillStarted` (series, episodes, files) and
+     `wanted.backfillFinished` (files, below the cutoff, episodes linked, seconds), or `wanted.backfillFailed`
+     (tried again at the next start). Meanwhile the Wanted page says it is calculating, with the series done, and
+     looks again every 4 s. (e) **Queries**: Missing is `episodeFileId = 0` and aired (index `episodes_wanted`:
+     `episodeFileId`, `airDateUtc` descending); Cutoff unmet is the episodes of the files with `cutoffNotMet`
+     (index `episodefiles_cutoff`: `cutoffNotMet`, `seriesId`); monitored only adds the episode's flag and the
+     monitored series' ids. Sorted, skipped and limited by MongoDB by air date and by title; by series, episode or
+     quality only the matching episodes' ids, numbers and dates are read and sorted in Catasonarr; then only the
+     page's 50 episodes, series and files are read whole. (f) **Counts**: Catasonarr's own
+     `GET /api/v3/wanted/count?monitored=` (missing, cutoff unmet, calculating, series done and in all) for the
+     tabs' badges, two counts on the indexes. (g) **The page** pages only on the server, 50 at a time; the mode
+     that read 2000 into the browser is gone.
+
+150. **The settings in sub-tabs, and a quality profile editor.** (a) **Sub-tabs**, as Indexers' (decision 142):
+     General → Connections | API key | About | Root folders | Tags; Download clients → Clients | Finished and failed;
+     Profiles → Release profiles | Delay profiles | Remote path mappings; Media management → Episode naming |
+     Importing | Quality profiles (the quality profiles leave General). Plex stays one page. The tabs, the sub-tabs
+     and the section's buttons (Add…, Save) stay under the top bar while the page scrolls. Each page opens on the
+     **sub-tab last used in that browser** (`localStorage`, `catasonarr.settings.v1`); Indexers still opens on OK
+     (decision 140). About is no longer only for phones. (b) **Quality profiles**: each with its cutoff ("Upgrades
+     until WEB 1080p" or "No upgrades"), the qualities it allows and how many series use it; **Add profile** (from
+     Sonarr's schema), **Edit**, **Clone** ("… (copy)") and **Delete**, off while a series uses it (Catasonarr
+     refuses it too). (c) **The editor**: name; *Upgrades allowed* and *Upgrade until* (the cutoff, among the
+     qualities and groups allowed); the qualities **best first**, each ticked or not, moved with ▲▼, **grouped with
+     the one below** (a Sonarr group, its qualities equal; its name editable) or **ungrouped**; the custom formats'
+     *Minimum score*, *Upgrade until score*, *Minimum score increment* and each format's score. Saved through
+     Sonarr's API (`PUT`/`POST /api/v3/qualityprofile`), which sends `qualityprofile.*`, and the Wanted's
+     recalculation sends `wanted.recalculated` (decision 149). (d) **The series page** shows the profile with its
+     cutoff: "HD-1080p · until WEB 1080p", or "· no upgrades".

@@ -169,6 +169,7 @@ public class SonarrImport {
         details.put("profilesKept", kept);
         details.put("naming", namingImported ? naming.get().seriesFolderFormat() : "not imported");
         events.action("import", "sonarr-quality", "sonarr.db", actor, details);
+        events.wantedStale(WantedStale.everything("import", "sonarr.db", actor));
         LOG.info("Imported from Sonarr's database: {} definitions, {} custom formats, {} profiles, naming {} (by {})",
                 result.qualityDefinitions(), result.customFormats(), result.qualityProfiles(), namingImported, actor);
         return result;

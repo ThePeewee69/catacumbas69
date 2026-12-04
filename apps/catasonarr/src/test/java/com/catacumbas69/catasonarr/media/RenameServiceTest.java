@@ -46,7 +46,8 @@ class RenameServiceTest {
     private final CustomFormatCalculator formats = mock(CustomFormatCalculator.class);
     private final PlexNotifier plex = mock(PlexNotifier.class);
     private final CatasonarrEvents events = mock(CatasonarrEvents.class);
-    private final Episode pilot = new Episode(9, 7, 0, 1, 1, null, "Pilot", null, null, null, 0, true, List.of());
+    private final Episode pilot = new Episode(9, 7, 0, 1, 1, null, "Pilot", null, null, null, 0, true, List.of(),
+            3);
     private Series heist;
     private EpisodeFile file;
     private RenameService rename;
@@ -59,7 +60,7 @@ class RenameServiceTest {
         heist = series(root.resolve("Money Heist").toString());
         file = new EpisodeFile(3, 7, 1, List.of(9), "Season 1/old name.mkv", 5, null,
                 "La.Casa.de.Papel.S01E01.1080p.WEB.x264-GRP", "GRP", new QualityModel(Qualities.WEBDL_1080P, null),
-                List.of(), null, "La.Casa.de.Papel.S01E01.1080p.WEB.x264-GRP.mkv", 0, 0);
+                List.of(), null, "La.Casa.de.Papel.S01E01.1080p.WEB.x264-GRP.mkv", 0, 0, false, 0);
         when(seriesService.get(7)).thenReturn(heist);
         when(naming.get()).thenReturn(new NamingConfig("naming", "{Series Title}", "Season {season}",
                 "Specials", true, 4, "", true, "{Series Title} - S{season:00}E{episode:00} - {Episode Title}", "",

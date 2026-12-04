@@ -67,6 +67,6 @@ class FlowTest {
 
     private static Episode episode(int season, int number) {
         return new Episode(season * 100 + number, 7, 0, season, number, null, null, null, null, null, 0, true,
-                List.of());
+                List.of(), 0);
     }
 }

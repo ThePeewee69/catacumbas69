@@ -74,6 +74,6 @@ class HistoryOrderTest {
     }
 
     private static Episode episode(int id, int seriesId, int season, int number) {
-        return new Episode(id, seriesId, 0, season, number, null, null, null, null, null, 0, true, List.of());
+        return new Episode(id, seriesId, 0, season, number, null, null, null, null, null, 0, true, List.of(), 0);
     }
 }

@@ -2,6 +2,7 @@ package com.catacumbas69.catasonarr.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catacumbas69.catasonarr.model.FormatItem;
 import com.catacumbas69.catasonarr.model.ProfileItem;
 import com.catacumbas69.catasonarr.model.QualityProfile;
 import java.util.List;
@@ -33,6 +34,23 @@ class QualityServiceTest {
         assertThat(any.cutoff()).as("SDTV is alone").isEqualTo(1);
         assertThat(QualityService.weight(3)).isEqualTo(QualityService.weight(15));
         assertThat(QualityService.weight(0)).isLessThan(QualityService.weight(21));
+    }
+
+    @Test
+    void sameGrading_ignoresTheName_andScoresOfZero_butNotTheCutoffOrAScore() {
+        QualityProfile hd = QualityService.defaultProfiles().get(3);
+        QualityProfile renamed = profile(hd, "Full HD", hd.cutoff(), List.of(new FormatItem(7, 0)));
+        QualityProfile otherCutoff = profile(hd, hd.name(), 3, hd.formatItems());
+        QualityProfile scored = profile(hd, hd.name(), hd.cutoff(), List.of(new FormatItem(7, 10)));
+
+        assertThat(QualityService.sameGrading(hd, renamed)).isTrue();
+        assertThat(QualityService.sameGrading(hd, otherCutoff)).isFalse();
+        assertThat(QualityService.sameGrading(hd, scored)).isFalse();
+    }
+
+    private static QualityProfile profile(QualityProfile p, String name, int cutoff, List<FormatItem> formats) {
+        return new QualityProfile(p.id(), name, p.upgradeAllowed(), cutoff, p.items(), p.minFormatScore(),
+                p.cutoffFormatScore(), p.minUpgradeFormatScore(), formats);
     }
 
     private static List<Integer> allowed(List<ProfileItem> items) {

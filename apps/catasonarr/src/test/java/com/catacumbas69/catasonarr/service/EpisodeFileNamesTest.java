@@ -24,7 +24,7 @@ class EpisodeFileNamesTest {
     private static final Episode E3 = episode(3, 3, "The Third", "2024-01-04");
 
     private static Episode episode(int id, int number, String title, String airDate) {
-        return new Episode(id, 1, id, 1, number, number, title, null, airDate, null, 45, true, List.of());
+        return new Episode(id, 1, id, 1, number, number, title, null, airDate, null, 45, true, List.of(), 0);
     }
 
     private static NamingConfig naming(boolean rename, String standard, String anime, int style) {
@@ -34,7 +34,7 @@ class EpisodeFileNamesTest {
 
     private static EpisodeFile file(QualityModel quality, MediaInfo mediaInfo, String sceneName) {
         return new EpisodeFile(0, 1, 1, List.of(1), "Show.S01E01.1080p.WEB-DL-GRP.mkv", 1000, null, sceneName, "GRP",
-                quality, List.of(), mediaInfo, null, 0, 1);
+                quality, List.of(), mediaInfo, null, 0, 1, false, 0);
     }
 
     private static String name(NamingConfig n, String type, List<Episode> episodes, EpisodeFile f) {

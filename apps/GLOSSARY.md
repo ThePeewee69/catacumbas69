@@ -30,6 +30,10 @@ the same commit.
 | **goes by** (titleChoice) | The name a Catasonarr series uses as its title, folder and file names: original, pt-PT, English or TVmaze's; the others still find its releases (decision 146) |
 | **quarantine** | Catasonarr's indexers whose last test failed or that a search failure leaves out for a while: not asked until they pass a test (Settings → Indexers, decision 140) |
 | **flow** / **tracking id** | A request and everything it leads to (e.g. an episode's search, grab, download, import and Plex scan); its events share one `trackingid`, a UUID, which Catapulsar's audit filters by (EVT-9, decision 138) |
+| **cutoff** | The quality (or group) of a profile at which upgrades stop (*Upgrade until*), with the custom formats' *Upgrade until score*; a file below it is in Wanted → Cutoff unmet (decisions 145, 149 and 150) |
+| **grade** | What a Catasonarr file keeps about its series' profile: below the cutoff or not (`cutoffNotMet`) and its custom formats' score; worked out on each write and again when a profile changes (decision 149) |
+| **backfill** | Catasonarr's first start after decision 149: every episode's file id and every file's grade filled in, in the background, between `wanted.backfillStarted` and `wanted.backfillFinished` |
+| **sub-tab** | A section inside a settings page (e.g. Media management → Quality profiles), kept at the top with its buttons; each page opens on the last one used in the browser (decision 150) |
 
 ## Rule prefixes (orch.md)
 

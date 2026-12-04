@@ -63,7 +63,7 @@ class TrackedDownloadFlowTest {
     private final CatasonarrEvents events = mock(CatasonarrEvents.class);
     private final DownloadClient client = mock(DownloadClient.class);
     private final Series series = mock(Series.class);
-    private final Episode episode = new Episode(9, 7, 0, 5, 9, null, "Pilot", null, null, null, 30, true, List.of());
+    private final Episode episode = new Episode(9, 7, 0, 5, 9, null, "Pilot", null, null, null, 30, true, List.of(), 0);
     private final List<Told> told = new ArrayList<>();
     private TrackedDownloadService service;
 

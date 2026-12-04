@@ -4,6 +4,7 @@ import com.catacumbas69.catasonarr.download.QueueService;
 import com.catacumbas69.catasonarr.dto.PagingResource;
 import com.catacumbas69.catasonarr.dto.SeriesResource;
 import com.catacumbas69.catasonarr.model.Series;
+import com.catacumbas69.catasonarr.service.WantedRecalculator;
 import com.catacumbas69.catasonarr.service.WantedService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,9 +19,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Sonarr's {@code /api/v3/wanted/missing} and {@code /api/v3/wanted/cutoff} (orch.md decision 145): the episodes
- * missing and those below their profile's cutoff, paged and sorted over the whole list, as Sonarr answers them;
- * Homarr and the page read them.
+ * Sonarr's {@code /api/v3/wanted/missing} and {@code /api/v3/wanted/cutoff} (orch.md decisions 145 and 149): the
+ * episodes missing and those below their profile's cutoff, paged and sorted over the whole list by MongoDB, as Sonarr
+ * answers them; Homarr and the page read them. Catasonarr's own {@code /api/v3/wanted/count} gives both counts and
+ * whether they are still being calculated, for the badges.
  */
 @Tag(name = "Wanted (Sonarr API v3)")
 @RestController
@@ -30,17 +32,41 @@ public class WantedController {
     };
 
     private final WantedService wanted;
+    private final WantedRecalculator recalculator;
     private final ObjectMapper json;
 
     /**
      * Creates the controller.
      *
      * @param wanted the wanted episodes
+     * @param recalculator whether the stored fields are still being filled in
      * @param json writes the episodes as maps, to add their file
      */
-    public WantedController(WantedService wanted, ObjectMapper json) {
+    public WantedController(WantedService wanted, WantedRecalculator recalculator, ObjectMapper json) {
         this.wanted = wanted;
+        this.recalculator = recalculator;
         this.json = json;
+    }
+
+    /**
+     * Catasonarr's own: how many are missing and below the cutoff, and whether the backfill is still running (then
+     * the lists are not complete yet).
+     *
+     * @param monitored only monitored episodes of monitored series
+     * @return {@code missing}, {@code cutoffUnmet}, {@code calculating}, {@code done} and {@code total} (series)
+     */
+    @Operation(summary = "How many are missing and below the cutoff")
+    @GetMapping("/api/v3/wanted/count")
+    public Map<String, Object> count(@RequestParam(defaultValue = "true") boolean monitored) {
+        WantedRecalculator.Status status = recalculator.status();
+        WantedService.Counts counts = wanted.counts(monitored);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("missing", counts.missing());
+        m.put("cutoffUnmet", counts.cutoffUnmet());
+        m.put("calculating", status.calculating());
+        m.put("done", status.done());
+        m.put("total", status.total());
+        return m;
     }
 
     /**
@@ -67,7 +93,9 @@ public class WantedController {
             @RequestParam(defaultValue = "true") boolean monitored,
             @RequestParam(defaultValue = "false") boolean includeSeries,
             @RequestParam(defaultValue = "false") boolean lightSeries) {
-        return page(wanted.missing(monitored), page, pageSize, sortKey, sortDirection, includeSeries, lightSeries);
+        boolean ascending = "ascending".equalsIgnoreCase(sortDirection);
+        return page(wanted.missing(monitored, sortKey, ascending, page, pageSize), page, pageSize, sortKey,
+                sortDirection, includeSeries, lightSeries);
     }
 
     /**
@@ -94,28 +122,26 @@ public class WantedController {
             @RequestParam(defaultValue = "true") boolean monitored,
             @RequestParam(defaultValue = "false") boolean includeSeries,
             @RequestParam(defaultValue = "false") boolean lightSeries) {
-        return page(wanted.cutoffUnmet(monitored), page, pageSize, sortKey, sortDirection, includeSeries,
-                lightSeries);
+        boolean ascending = "ascending".equalsIgnoreCase(sortDirection);
+        return page(wanted.cutoffUnmet(monitored, sortKey, ascending, page, pageSize), page, pageSize, sortKey,
+                sortDirection, includeSeries, lightSeries);
     }
 
     @SuppressWarnings("checkstyle:parameternumber")
-    private PagingResource<Map<String, Object>> page(List<WantedService.Wanted> all, int page, int pageSize,
+    private PagingResource<Map<String, Object>> page(WantedService.Page found, int page, int pageSize,
                                                      String sortKey, String sortDirection, boolean includeSeries,
                                                      boolean lightSeries) {
-        int size = Math.max(1, pageSize);
-        int from = Math.max(0, page - 1) * size;
         Map<Integer, Object> seriesById = new HashMap<>();
-        List<Map<String, Object>> records = all.stream()
-                .sorted(WantedService.order(sortKey, "ascending".equalsIgnoreCase(sortDirection)))
-                .skip(from).limit(size)
+        List<Map<String, Object>> records = found.records().stream()
                 .map(w -> resource(w, includeSeries ? seriesById.computeIfAbsent(w.series().id(),
                         id -> lightSeries ? light(w.series()) : SonarrResources.series(w.series(), null)) : null))
                 .toList();
-        return new PagingResource<>(Math.max(1, page), size, sortKey, sortDirection, all.size(), records);
+        return new PagingResource<>(Math.max(1, page), Math.max(1, pageSize), sortKey, sortDirection,
+                (int) found.total(), records);
     }
 
     private Map<String, Object> resource(WantedService.Wanted w, Object series) {
-        int fileId = w.file() == null ? 0 : w.file().id();
+        int fileId = w.episode().episodeFileId();
         Map<String, Object> m = new LinkedHashMap<>(json.convertValue(
                 SonarrResources.episode(w.episode(), null, fileId), MAP));
         if (series != null) {
@@ -128,7 +154,7 @@ public class WantedController {
             f.put("size", w.file().size());
             f.put("quality", QueueService.quality(w.file().quality()));
             f.put("customFormatScore", w.score());
-            f.put("qualityCutoffNotMet", true);
+            f.put("qualityCutoffNotMet", w.file().cutoffNotMet());
             m.put("episodeFile", f);
         }
         return m;

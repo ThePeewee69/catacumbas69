@@ -22,6 +22,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param runtime minutes
  * @param monitored whether it is wanted
  * @param images its still, if any
+ * @param episodeFileId its file, {@code 0} when it has none; kept by the files' writes, as Sonarr keeps it, so the
+ *                      missing are one indexed query (orch.md decision 149)
  */
 @Document("catasonarr_episodes")
 public record Episode(
@@ -37,5 +39,6 @@ public record Episode(
         Instant airDateUtc,
         int runtime,
         boolean monitored,
-        List<MediaCover> images) {
+        List<MediaCover> images,
+        int episodeFileId) {
 }

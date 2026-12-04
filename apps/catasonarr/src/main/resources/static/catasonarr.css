@@ -355,10 +355,6 @@ input[type='checkbox'] {
   background: rgb(31 41 55 / 92%);
 }
 
-.phone-only {
-  display: none;
-}
-
 /* ══ A page that did not load (orch.md decision 127) ══ */
 .problem {
   max-width: 460px;
@@ -940,8 +936,9 @@ tbody tr:hover {
   border-bottom-color: #6366f1;
 }
 
-/* The indexers' groups: OK, Quarantine and Untested, with their counts (orch.md decision 140) */
-.indexer-groups {
+/* The sub-tabs of a settings page: the indexers' groups (OK, Quarantine and Untested, with their counts; orch.md
+   decision 140), and those of General, Download clients, Profiles and Media management (decision 150) */
+.sub-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
@@ -949,7 +946,7 @@ tbody tr:hover {
   border-bottom: 1px solid var(--border);
 }
 
-.indexer-groups .tab {
+.sub-tabs .tab {
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -1005,6 +1002,66 @@ tr.grabbed {
 
 .browser.wide {
   width: min(1200px, 96vw);
+}
+
+/* The quality profile editor (orch.md decision 150): the qualities, best first, each with its box and its buttons */
+.browser.quality-profile {
+  width: min(760px, 96vw);
+}
+
+.quality-items {
+  max-height: 45vh;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.quality-item {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.35rem 0.6rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.quality-item:last-child {
+  border-bottom: 0;
+}
+
+.quality-item.allowed {
+  color: var(--text);
+}
+
+.quality-item:hover {
+  background: var(--accent-soft);
+}
+
+.quality-name,
+.quality-group {
+  flex: 1;
+}
+
+.quality-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.quality-group input {
+  max-width: 14rem;
+  padding-block: 0.3rem;
+}
+
+.quality-item .actions {
+  display: flex;
+  gap: 0.3rem;
 }
 
 .search-results {
@@ -1128,12 +1185,34 @@ table.activity.releases th {
   margin-bottom: 0;
 }
 
-.activity-head .indexer-groups {
+.activity-head .sub-tabs {
   margin-bottom: 0.75rem;
 }
 
 table.activity.sticky-head {
   overflow: visible;
+}
+
+/* The Wanted while Catasonarr fills its lists in at the first start (orch.md decision 149) */
+.notice.calculating {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent-soft);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  animation: calculating 2s ease-in-out infinite;
+}
+
+@keyframes calculating {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(124 58 237 / 35%);
+  }
+
+  50% {
+    box-shadow: 0 0 0 6px rgb(124 58 237 / 0%);
+  }
 }
 
 /* The history's rows fade while Catasonarr sorts them (orch.md decision 144) */
@@ -2318,10 +2397,6 @@ section h2 {
   .sidebar > .brand,
   .sidebar-version {
     display: none;
-  }
-
-  .phone-only {
-    display: block;
   }
 
   :root {

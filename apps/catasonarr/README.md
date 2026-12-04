@@ -22,7 +22,8 @@ id for each flow, from the search to the end of each episode's download), 139 (t
 tabs, buttons and headings in place), 140 (the indexers in OK, Quarantine and Untested), 141 (*Search missing*
 for a series or a season), 142 (a faster activity; Jackett and RSS in their own tabs), 143 (each episode's
 *Info*), 144 (the history sorted in the browser; its quality column fixed), 145 (Wanted), 146 (a
-series' names) and 147 (rename, only when asked).
+series' names), 147 (rename, only when asked), 149 (the Wanted from what is stored) and 150 (the settings in
+sub-tabs; the quality profile editor).
 
 ## Status
 
@@ -78,7 +79,9 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/indexerstatus` | Each indexer's health (decisions 131 and 134): until when it is left out and why, and its last test (when, passed, why not) |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now |
 | `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147). The rename is a command: `Rename`, `RenameFiles`, `RenameSeries` |
-| `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries`) | The episodes missing, and those below their cutoff with their file (decision 145) |
+| `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged by MongoDB; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries`) | The episodes missing, and those below their cutoff with their file (decisions 145 and 149) |
+| Catasonarr's own `GET /api/v3/wanted/count?monitored=` | How many are missing and below the cutoff, and whether the start's backfill is still running (series done and in all), for the badges (decision 149) |
+| `GET/POST /api/v3/qualityprofile`, `GET/PUT/DELETE /qualityprofile/{id}`, `GET /qualityprofile/schema` | The quality profiles (cutoff, qualities and groups, custom formats' scores); delete refused while a series uses one; a change grades the files of its series again (decisions 149 and 150) |
 | `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`; Catasonarr's own `lightSeries=true`: the series as id and titles only, decision 142), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
 | `GET /api/v3/episodefile?seriesId=`, `GET/DELETE /api/v3/episodefile/{id}`, `DELETE /episodefile/bulk` | The episodes' files with quality, custom formats and MediaInfo; delete sends to the recycle bin |
@@ -167,11 +170,15 @@ files) and on the Series page (every series to rename, one name for all if wante
 page offers the list. A preview first: old names struck through above the new, each chosen or not. Extras
 (subtitles, .nfo) follow their video; the release's name stays on the file.
 
-**Wanted** (decision 145): **Missing** (episodes already aired, without a file) and **Cutoff unmet** (a file below
-its profile's cutoff: quality or custom formats' score), each tab with its count. Monitored only, or *Unmonitored
-too*; every column sorts, as the history (in the browser up to 2000 episodes); choose episodes (or the whole page)
-for *Search selected*, *Search* and *Interactive…* on each, and *Search all* (asks first: every episode is a search
-on every indexer).
+**Wanted** (decisions 145 and 149): **Missing** (episodes already aired, without a file) and **Cutoff unmet** (a
+file below its profile's cutoff: quality or custom formats' score), each tab with its count. Monitored only, or
+*Unmonitored too*; every column sorts, on the server, 50 a page; choose episodes (or the whole page) for *Search
+selected*, *Search* and *Interactive…* on each, and *Search all* (asks first: every episode is a search on every
+indexer). Each episode keeps its file's id and each file whether it is below the cutoff and its score, kept by
+every write of a file and graded again in the background when a profile, a custom format a profile scores or a
+series' profile changes (one `wanted.recalculated` event, with the counts of each series). The first start fills
+them in for every series (`wanted.backfillStarted` … `wanted.backfillFinished`); meanwhile the page says it is
+calculating.
 
 A series' page
 shows each episode's file (quality, size, below the cutoff) with *Search* and *Interactive…* per episode and per
@@ -180,9 +187,14 @@ monitored episodes already aired and without a file, never an upgrade; a season 
 is missing, else episode by episode (decision 141). Each episode has *Info* (decision 143): the episode, its file's
 full path (with *Copy*), size, quality, languages, release group, release and original name, custom formats, the
 video, audio and subtitles ffprobe read, and its last 10 events in the history. The interactive search lists every release found, best first, with its
-score and why it was rejected; any can be grabbed. **Settings** are in sections: General, Indexers (and RSS),
-Download clients (and finished or failed downloads), Profiles, Media management (episode naming, recycle bin,
-extras) and Plex.
+score and why it was rejected; any can be grabbed. **Settings** (decision 150) are in sections, each in sub-tabs
+that stay at the top with the section's buttons: General (Connections, API key, About, Root folders, Tags),
+Indexers (OK, Quarantine, Untested, Jackett, RSS and releases), Download clients (Clients, Finished and failed),
+Profiles (Release, Delay, Remote path mappings), Media management (Episode naming, Importing, Quality profiles) and
+Plex. Each opens on the sub-tab last used in the browser (Indexers on OK). **Quality profiles**: add, edit, clone,
+delete (not while a series uses one); the editor sets *Upgrades allowed* and *Upgrade until*, the qualities best
+first (tick, ▲▼, group with the one below, ungroup) and the custom formats' scores. The series' page shows its
+profile with its cutoff ("HD-1080p · until WEB 1080p").
 
 **Import of downloads**: a finished torrent in `catasonarr` (its path as Catasonarr sees it, through the remote path
 mappings) has each video file matched to its episodes and read with ffprobe; Sonarr's import rules decide (not a
