@@ -267,9 +267,11 @@ public class WantedService {
     record Light(int id, int seriesId, int season, int number, Instant aired, int fileId) {
         static Light of(Document d) {
             Object aired = d.get("airDateUtc");
-            return new Light(number(d.get("_id")), number(d.get("seriesId")), number(d.get("seasonNumber")),
-                    number(d.get("episodeNumber")), aired instanceof java.util.Date date ? date.toInstant() : null,
-                    number(d.get("episodeFileId")));
+            // WantedService.number: inside the record, number() is its own episode number
+            return new Light(WantedService.number(d.get("_id")), WantedService.number(d.get("seriesId")),
+                    WantedService.number(d.get("seasonNumber")), WantedService.number(d.get("episodeNumber")),
+                    aired instanceof java.util.Date date ? date.toInstant() : null,
+                    WantedService.number(d.get("episodeFileId")));
         }
     }
 
