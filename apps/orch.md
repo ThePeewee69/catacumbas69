@@ -820,6 +820,11 @@ Closed on 2026-10-30:
 - **2026-12-05, custom formats, scores and the default profile** (decision 151): Catasonarr edits its custom formats
   itself (Sonarr's import is only the start); each series shows its files' scores and qualities; a ★ default
   quality profile; an audit of what Sonarr does and Catasonarr does not yet, for Hugo to prioritize.
+- **2026-12-05, the series profile, recyclarr.yml and catasonarr.yml** (decision 152): "Séries 1080p" (WEB and
+  Bluray 1080p as the cutoff, HDTV-1080p and 720p after 24 hours, 45 MB/min, 2 GB an episode up to 45 minutes) kept
+  in the repository as Recyclarr's YAML plus Catasonarr's own; Recyclarr 9 syncs it every Sunday through
+  `/recyclarr`; quality sizes editable; custom formats matched with the TRaSH Guides; the page shows the files to
+  commit after each change.
 - **2026-12-02, Wanted** (decision 145): Missing and Cutoff unmet, as Sonarr's, in the API and on the page.
 - **2026-12-01, the history sorts at once** (decision 144): up to 2000 records it is read once and sorted in the
   browser; the quality column sorts again.
@@ -2353,3 +2358,69 @@ Catasonarr (2026-11-21):
      `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems`; moving to another root folder, tags and deleting
      are refused until they are done): one `series.updated` per series, and their files graded again together, with
      one `wanted.recalculated`.
+
+152. **The series profile, recyclarr.yml and catasonarr.yml.** Hugo's profile for series, from Plex on the Apple TV
+     (direct play; the Denon passes Dolby Digital Plus Atmos, the Apple TV does not send TrueHD or DTS-HD) and a NAS
+     short of space; films (Radarr) and a 4K favourites profile come later. (a) **"Séries 1080p"**: WEBDL-1080p,
+     WEBRip-1080p and Bluray-1080p in **one group, the cutoff** (no upgrade between them; the own custom format
+     **WEB**, Source Web or WebRip, gives WEB **+10**, so WEB wins when both are there); then HDTV-1080p; then
+     WEBDL-720p, WEBRip-720p and Bluray-720p in one group; no Remux, no 2160p, no SD. Upgrades until the cutoff
+     (score 0: a Bluray-1080p file meets it), not after. It is the default profile, applied to every series with
+     *Apply the default…*. (b) **The wait**: the default delay profile waits **24 hours from the release's
+     publication** (as Sonarr counts, not from the episode's air time), except the profile's best (*bypass if
+     highest quality*: the 1080p group), so HDTV-1080p and 720p come only when no WEB or Bluray 1080p showed up.
+     (c) **Sizes**: **45 MB per minute**, preferred and most, for every quality the profile allows (a 60-minute
+     episode up to ~2.6 GB); the TRaSH Guides' minimums (10–17.1) but **15 for Bluray-1080p** (the guides' 50.4 is
+     above 45); the qualities the profile does not use keep the guides' sizes, and those the guides do not size stay
+     as they are. Media management → **Qualities** edits them now (minimum, preferred, maximum; empty is unlimited),
+     through Sonarr's `PUT /api/v3/qualitydefinition/update` (`qualitydefinition.updated`). (d) **The cap on each
+     episode**, Catasonarr's own (Sonarr has none; its *Maximum Size* weighs the whole release and stops season
+     packs): **2 GB for episodes up to 45 minutes**, both editable in the profile's editor (*Size*), kept apart
+     from Sonarr's profile in `catasonarr_profilelimits` so a client that replaces the profile (Recyclarr) keeps it
+     (`GET`/`PUT /api/v1/qualityprofile/{id}/limits`, `qualityprofile.limitsChanged`). A release passes when its
+     size divided by its episodes fits; specials and episodes of unknown length get the cap too; longer episodes
+     have only the MB per minute. Rejection `episodeSizeCapExceeded`. (e) **recyclarr.yml**, Recyclarr's own
+     format: `quality_definition` (the 14 qualities the guides size), `custom_formats` by `trash_id` with
+     `assign_scores_to`, `quality_profiles` (every quality listed best first, `enabled: false` for those not
+     wanted; `reset_unmatched_scores` except the own formats). **catasonarr.yml**, what Recyclarr does not cover:
+     each profile's cap and whether it is the default, the delay profiles (tags by label), the sizes the guides do
+     not have, and the own custom formats (no `trash_id`) with their conditions and scores. Export and import in
+     Quality profiles (**Export YAML**, **Import YAML…**: pasted or from files, recyclarr.yml first) and in the
+     API (`GET`/`POST /api/v1/profiles/recyclarr.yml` and `/catasonarr.yml`), with `profiles.exported`,
+     `profiles.imported` (what changed and what was left out). **The export holds only what is Recyclarr's**: the
+     profiles and custom formats marked so (*Recyclarr* / *local* in Quality profiles and Custom formats, a click
+     changes it; `GET /api/v1/recyclarr/managed`, `PUT /api/v1/qualityprofile/{id}/recyclarr` and
+     `/customformat/{id}/recyclarr`, kept by id in `catasonarr_config`, `recyclarr.marked` / `.unmarked`). A
+     profile or format is marked by itself when Recyclarr creates or changes it through `/recyclarr`, or an import of
+     recyclarr.yml does. recyclarr.yml takes the marked profiles, their custom formats with a `trash_id` and the
+     marked formats; catasonarr.yml those profiles' own settings, their own custom formats, the delay profiles and the
+     sizes the guides do not have. The profiles from Sonarr's import stay Catasonarr's only. The import does what Recyclarr's sync would for what
+     Catasonarr supports: profiles by name, formats by `trash_id` or name; TRaSH Guides profiles by `trash_id`,
+     `include`, `score_set` and `preferred_ratio` are left out with a warning. (f) **TRaSH Guides' ids**: each
+     custom format may keep its `trash_id` (`trashId` in Sonarr's resource, Catasonarr's own; absent keeps it,
+     empty clears it). **Match with TRaSH** (`POST /api/v1/customformat/trash/match`, `customformat.trashMatched`)
+     gives one to each format without it whose name the guides have, case ignored; the full export does the same
+     first. The guides' formats are read from GitHub (one call of the API lists the files, then each raw file) and
+     kept a day in `catasonarr_trashformats` (`trash.fetched`, `trash.fetchFailed`). (g) **In the repository**: recyclarr.yml
+     in Recyclarr's own app, `microshift/apps/media/recyclarr/`, with only "Séries 1080p" (Recyclarr leaves the
+     other profiles as they are); catasonarr.yml in `microshift/apps/catacumbas69-apps/catasonarr/profiles/`. Each
+     is a ConfigMap of its app, hashed, so a commit restarts that app: `catasonarr-profiles` mounted in Catasonarr
+     (`CATASONARR_PROFILES_FILE`), `recyclarr-configs` in Recyclarr. Catasonarr does not mount recyclarr.yml
+     (`CATASONARR_RECYCLARR_FILE` stays empty). Catasonarr **applies catasonarr.yml at start** when it changed since it was last
+     applied whole (its hash in `catasonarr_config`); a profile it names that does not exist yet is applied as
+     soon as one is added. (h) **Recyclarr 9**, a server since 9.0 (2026-11-27): **an app of its own**, ArgoCD
+     Application `recyclarr`, in the namespace `media` beside Seerr (`ghcr.io/recyclarr/recyclarr:9`, state on a
+     1 Gi PVC, the guides' clones in an emptyDir; `recyclarr-secret.sh` makes its API key and copies Catasonarr's
+     into `media`), reaching Catasonarr at `catasonarr.catacumbas69-apps.svc.cluster.local:8086`, syncing **every
+     Sunday at 04:17** (Lisbon) and by hand with `oc -n media exec deploy/recyclarr -- recyclarr sync`; its metrics
+     through its own PodMonitor. Recyclarr refuses a
+     service whose `system/status` does not say Sonarr, so it goes through **`/recyclarr/api/v3/...`**, Sonarr's
+     API with the same key, where `appName` is `Sonarr`; every other client still sees Catasonarr. (i) **After
+     each change in Settings** that a mounted file holds (on meloes only catasonarr.yml: the cap, the default, delay
+     profiles, own custom formats), the page asks `GET /api/v1/profiles/changes`: each mounted file is compared,
+     as YAML (comments and quotes do not count; named entries by name, their order counting), with the same file
+     written again from Catasonarr for the profiles, formats, parts and entries it has; one that differs is shown
+     with what differs and the new text to copy or download and commit (`profiles.repoFileDiffers`). Without the
+     commit, Recyclarr's next sync, or Catasonarr's next start, undoes the change. A change recyclarr.yml holds
+     (profiles, sizes, the guides' custom formats) is taken from **Export YAML**, whose recyclarr.yml replaces the
+     one in Recyclarr's folder whole.

@@ -1,0 +1,42 @@
+# What Recyclarr does not cover, for Catasonarr (orch.md decision 152). Mounted in Catasonarr from the ConfigMap
+# catasonarr-profiles and applied when it starts, when this file changed since it was last applied (a profile named
+# here that does not exist yet is applied as soon as Recyclarr, or an import, creates it). After each change in
+# Settings Catasonarr compares itself with this file and shows the new one to commit here. Only the parts and
+# entries here are compared: the sizes of the qualities the TRaSH Guides do not size are left out, so they stay as
+# Catasonarr has them.
+catasonarr:
+  # The cap on each episode: 2 GB for episodes up to 45 minutes (also specials and episodes of unknown length); longer
+  # ones are held by the 45 MB per minute of recyclarr.yml. The default profile: new series get it.
+  quality_profiles:
+    - name: "Séries 1080p"
+      default: true
+      max_episode_size_mb: 2048
+      max_episode_size_up_to_minutes: 45
+  # The default delay profile: a release waits 24 hours for a better one, except the profile's best (WEB/Bluray
+  # 1080p), which is grabbed at once. HDTV-1080p and 720p only when no WEB/Bluray 1080p showed up within 24 hours.
+  delay_profiles:
+    - tags: []
+      delay_minutes: 1440
+      bypass_if_highest_quality: true
+      bypass_if_above_custom_format_score: false
+      minimum_custom_format_score: 0
+  # WEB-1080p and Bluray-1080p are one group in the profile: these points prefer WEB when both are there
+  custom_formats:
+    - name: "WEB"
+      include_when_renaming: false
+      specifications:
+        - name: "WEBDL"
+          implementation: "SourceSpecification"
+          negate: false
+          required: false
+          fields:
+            value: 3
+        - name: "WEBRip"
+          implementation: "SourceSpecification"
+          negate: false
+          required: false
+          fields:
+            value: 4
+      scores:
+        - profile: "Séries 1080p"
+          score: 10

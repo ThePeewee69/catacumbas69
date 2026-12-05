@@ -37,6 +37,13 @@ the same commit.
 | **score** | A release's or a file's custom format score: the sum of the points its formats have in the series' profile; a series' score is its files' lowest and average (decision 151) |
 | **default profile** (★) | The quality profile new series get when none is chosen, also through the API (decision 151) |
 | **sub-tab** | A section inside a settings page (e.g. Media management → Quality profiles), kept at the top with its buttons; each page opens on the last one used in the browser (decision 150) |
+| **Recyclarr** | The tool that syncs quality profiles, sizes and the TRaSH Guides' custom formats from a YAML file into Sonarr; on meloes it syncs `recyclarr.yml` into Catasonarr every Sunday through `/recyclarr` (decision 152) |
+| **TRaSH Guides** | The community's guides for Sonarr and Radarr: custom formats (each with a `trash_id`), sizes and profiles, which Recyclarr applies (decision 152) |
+| **trash_id** | A custom format's id in the TRaSH Guides; recyclarr.yml names formats by it, and Catasonarr keeps it on each format it matched (decision 152) |
+| **recyclarr.yml** / **catasonarr.yml** | The repository's profile files (`microshift/apps/media/recyclarr/` and `microshift/apps/catacumbas69-apps/catasonarr/profiles/`): Recyclarr's (profiles, sizes, the guides' custom formats) and Catasonarr's own (the cap on each episode, the default profile, delay profiles, other sizes, own custom formats) (decision 152) |
+| **Recyclarr's** (mark) | A quality profile or custom format that Recyclarr manages: marked by itself when Recyclarr or an import of recyclarr.yml creates or changes it; only these go to the exported YAML. The others are *local*, Catasonarr's only (decision 152) |
+| **cap on each episode** | Catasonarr's own limit in a quality profile: the most an episode may take, for episodes up to a length; a season pack passes when each episode fits (decision 152) |
+| **quality size** (quality definition) | A quality's minimum, preferred and maximum MB per minute of episode, as Sonarr's Settings → Quality (decision 152) |
 
 ## Rule prefixes (orch.md)
 

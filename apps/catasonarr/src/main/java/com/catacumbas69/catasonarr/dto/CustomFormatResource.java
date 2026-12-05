@@ -10,10 +10,12 @@ import java.util.List;
  * @param name the name
  * @param includeCustomFormatWhenRenaming whether its name goes into file names
  * @param specifications its conditions
+ * @param trashId its TRaSH Guides id (Catasonarr's own, orch.md decision 152): absent when it has none; a client
+ *        that does not send it keeps the one kept, and an empty one clears it
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record CustomFormatResource(int id, String name, boolean includeCustomFormatWhenRenaming,
-                                   List<Specification> specifications) {
+                                   List<Specification> specifications, String trashId) {
 
     /**
      * Sonarr's {@code CustomFormatSpecificationSchema}.
@@ -44,9 +46,20 @@ public record CustomFormatResource(int id, String name, boolean includeCustomFor
      * @param advanced {@code false}
      * @param privacy {@code normal}
      * @param isFloat whether a number may have decimals
+     * @param selectOptions a select's choices, as Sonarr sends them (orch.md decision 151); {@code null} otherwise
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Field(int order, String name, String label, String unit, Object value, String type,
-                        boolean advanced, String privacy, boolean isFloat) {
+                        boolean advanced, String privacy, boolean isFloat, List<SelectOption> selectOptions) {
+    }
+
+    /**
+     * Sonarr's {@code SelectOption}: one choice of a select field.
+     *
+     * @param value the value kept
+     * @param name what the user reads
+     * @param order its place
+     */
+    public record SelectOption(int value, String name, int order) {
     }
 }

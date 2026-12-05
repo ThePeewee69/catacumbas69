@@ -294,6 +294,14 @@ before its first Sync:
    `http://plex.catacumbas69.com:32400`: a one-word name does not resolve inside the pod), the path mapping when Plex
    sees the library elsewhere (both with the final `/`), *Save*, *Test*.
 
+10. **The series profile** (decision 152): Catasonarr applies `catasonarr/profiles/catasonarr.yml` when it starts;
+    Recyclarr, an app of its own in `media` ([`../media/README.md`](../media/README.md)), syncs
+    `microshift/apps/media/recyclarr/recyclarr.yml` every Sunday. To have the profile at once: Catasonarr's
+    **Settings → Media management → Quality profiles → Import YAML…** with both files (or
+    `oc -n media exec deploy/recyclarr -- recyclarr sync`), then ★ on *Séries 1080p* if it is not the default yet and
+    **Apply the default…** to the series. After a change in Catasonarr's settings that catasonarr.yml holds, the page
+    shows the new file: commit it in `catasonarr/profiles/`, or the next start undoes the change.
+
 The PVC `catasonarr-mediacover` (10 Gi, `topolvm-provisioner`, decision 128), where Catasonarr keeps the series'
 posters and fanart, comes with the Sync: nothing to do; lost, the pictures are only downloaded again.
 

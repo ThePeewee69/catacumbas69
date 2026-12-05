@@ -81,7 +81,14 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147). The rename is a command: `Rename`, `RenameFiles`, `RenameSeries` |
 | `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged by MongoDB; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries`) | The episodes missing, and those below their cutoff with their file (decisions 145 and 149) |
 | Catasonarr's own `GET /api/v3/wanted/count?monitored=` | How many are missing and below the cutoff, and whether the start's backfill is still running (series done and in all), for the badges (decision 149) |
-| `GET/POST /api/v3/customformat`, `GET/PUT/DELETE /customformat/{id}`, `GET /customformat/schema` | The custom formats and their conditions, with Sonarr's choices for each select (decision 151) |
+| `GET/POST /api/v3/customformat`, `GET/PUT/DELETE /customformat/{id}`, `GET /customformat/schema` | The custom formats and their conditions, with Sonarr's choices for each select (decision 151); Catasonarr's own `trashId`, the TRaSH Guides' id (decision 152) |
+| Catasonarr's own `POST /api/v1/customformat/trash/match` | Gives each custom format without a `trashId` the one of the TRaSH Guides' format of the same name (decision 152) |
+| `GET /api/v3/qualitydefinition`, `PUT /qualitydefinition/update` | The quality sizes, MB per minute: minimum, preferred, maximum (decision 152) |
+| Catasonarr's own `GET/PUT /api/v1/qualityprofile/{id}/limits` | A profile's cap on each episode: `maxEpisodeSizeMb` for episodes up to `upToMinutes` (decision 152) |
+| Catasonarr's own `GET/POST /api/v1/profiles/recyclarr.yml`, `/api/v1/profiles/catasonarr.yml` | Export (YAML) and import (YAML in the body; answers what changed and what was left out) of Recyclarr's file and Catasonarr's own (decision 152) |
+| Catasonarr's own `GET /api/v1/recyclarr/managed`, `PUT /api/v1/qualityprofile/{id}/recyclarr`, `PUT /api/v1/customformat/{id}/recyclarr` (`{"managed": true}`) | The profiles and custom formats that are Recyclarr's, which the export holds; marked by themselves when Recyclarr or an import of recyclarr.yml creates or changes them (decision 152) |
+| Catasonarr's own `GET /api/v1/profiles/changes` | The repository's recyclarr.yml and catasonarr.yml, as mounted, against what Catasonarr has: each that differs written again, with what differs (decision 152) |
+| `/recyclarr/api/v3/**` | Sonarr's API for Recyclarr, with the same key: `system/status` says `appName` `Sonarr`, which Recyclarr requires (decision 152) |
 | Catasonarr's own `GET /api/v1/series/scores?seriesId=&profileId=&qualityId=` | Each series' files: lowest and average custom format score, files by score and by quality, below the cutoff (decision 151) |
 | Catasonarr's own `GET/PUT /api/v1/qualityprofile/default` | The profile new series get when none is chosen (decision 151) |
 | `PUT /api/v3/series/editor` | Sonarr's series editor: `seriesIds` with `qualityProfileId`, `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems` (decision 151) |
@@ -204,6 +211,17 @@ each file's score (the points of its custom formats in the profile) beside its q
 and average with how it comes about, on its page (*On disk*) and in the lists of a profile's series and of the
 series with files of a quality (Media management → Qualities). **★ Default profile**: Add series and the library
 import start on it, the API uses it when no profile is sent, and *Apply the default…* gives it to series chosen.
+**Sizes** (decision 152, Media management → Qualities): each quality's minimum, preferred and maximum MB per minute.
+**Cap on each episode** (the profile's editor, *Size*): Catasonarr's own, e.g. 2 GB for episodes up to 45 minutes;
+a season pack passes when each episode fits. **TRaSH Guides**: *Match with TRaSH* gives the custom formats their
+`trash_id` by name. **Export YAML / Import YAML…** (Quality profiles): recyclarr.yml (profiles, the sizes the guides
+have, their custom formats by `trash_id`, as Recyclarr reads it) and catasonarr.yml (the cap, the default profile,
+delay profiles, other sizes, own custom formats), with only the profiles and custom formats marked **Recyclarr**
+(a badge in each list; a click makes it *local*, Catasonarr's only). After each change that a mounted file holds (on meloes
+catasonarr.yml, `CATASONARR_PROFILES_FILE`), the page shows it written again, with what differs, to commit in
+`microshift/apps/catacumbas69-apps/catasonarr/profiles/`: otherwise the next start undoes the change. A change that
+recyclarr.yml holds goes, from Export YAML, to `microshift/apps/media/recyclarr/recyclarr.yml`, or Recyclarr's
+Sunday sync undoes it.
 
 **Import of downloads**: a finished torrent in `catasonarr` (its path as Catasonarr sees it, through the remote path
 mappings) has each video file matched to its episodes and read with ffprobe; Sonarr's import rules decide (not a
@@ -237,7 +255,8 @@ API key without showing it. `CATASONARR_URL=http://localhost:8086` sends it to t
 
 `GET /api/v3/system/status` answers with Sonarr's field names, `appName` `Catasonarr` and, as `version`, the
 version of the Sonarr it replaces (`CATASONARR_SONARR_VERSION`, default `4.0.20.0`), so the clients' version
-checks pass.
+checks pass. Through `/recyclarr/api/v3/...` (Recyclarr, decision 152) the same API, with the same key, says
+`appName` `Sonarr`: Recyclarr syncs nothing else.
 
 ## Configuration
 
@@ -251,6 +270,8 @@ checks pass.
 | `CATASONARR_TVMAZE_URL`, `CATASONARR_TMDB_URL` | `https://api.tvmaze.com`, `https://api.themoviedb.org/3` | The tests point TVmaze at a fake |
 | `CATASONARR_METADATA_REFRESHINTERVAL`, `CATASONARR_METADATA_REFRESHINITIALDELAY` | `PT12H`, `PT10M` | The refresh of every series |
 | `CATASONARR_COMMANDS_KEEP` | `7d` | How long finished commands are kept |
+| `CATASONARR_PROFILES_FILE`, `CATASONARR_RECYCLARR_FILE` | *(empty: none)* | The repository's catasonarr.yml (applied at start when it changed; on meloes from the ConfigMap `catasonarr-profiles`) and recyclarr.yml (not mounted on meloes), each compared after each change in Settings (decision 152) |
+| `CATASONARR_TRASH_API_URL`, `CATASONARR_TRASH_RAW_URL` | `https://api.github.com`, `https://raw.githubusercontent.com` | Where the TRaSH Guides' custom formats are read (kept a day) |
 | `CATASONARR_OUTSIDE_PULSAR_SERVICE_URL`, `CATASONARR_OUTSIDE_PULSAR_BROKER_URL`, `CATASONARR_OUTSIDE_MONGODB_HOSTS` | `http://meloes:31080`, `pulsar://meloes:31650`, `meloes:32017` | Shown in Settings → Connections as the way in from outside (IntelliJ, Compass); Catasonarr itself uses the cluster's names |
 | `SPRING_DATA_MONGODB_URI` | the ReplicaSet in the cluster | Secret `catacumbas69-apps-mongodb` (key `uri`) |
 | `PULSAR_SERVICE_URL`, `PULSAR_BROKER_URL`, `PULSAR_LISTENER_NAME` | the cluster's | As the other apps (§2.1) |

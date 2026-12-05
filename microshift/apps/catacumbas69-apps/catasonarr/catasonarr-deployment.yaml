@@ -88,6 +88,10 @@ spec:
             # Where the series' pictures are kept (decision 128): the PVC catasonarr-mediacover
             - name: CATASONARR_MEDIA_COVER_PATH
               value: /mediacover
+            # The repository's catasonarr.yml, from the ConfigMap catasonarr-profiles (decision 152): applied at start
+            # when it changed, compared with Catasonarr after each change in Settings
+            - name: CATASONARR_PROFILES_FILE
+              value: /config/profiles/catasonarr.yml
             # TMDB's API Read Access Token (decision 112), made by catasonarr-secret.sh tmdb; without it TMDB is off
             # and TVmaze's poster and English summary stay
             - name: CATASONARR_TMDB_TOKEN
@@ -191,6 +195,9 @@ spec:
             # The pictures kept (catasonarr-storage.yaml, decision 128)
             - name: mediacover
               mountPath: /mediacover
+            - name: profiles
+              mountPath: /config/profiles
+              readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -212,3 +219,7 @@ spec:
         - name: mediacover
           persistentVolumeClaim:
             claimName: catasonarr-mediacover
+        # profiles/catasonarr.yml (kustomization.yaml's configMapGenerator)
+        - name: profiles
+          configMap:
+            name: catasonarr-profiles

@@ -1,0 +1,18 @@
+# Recyclarr (orch.md decision 152): syncs Catasonarr's series profile (recyclarr.yml) every Sunday, with the TRaSH
+# Guides' custom formats. In the shared namespace media, beside Seerr. Its own API key and the copy of Catasonarr's
+# come from recyclarr-secret.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: media
+resources:
+  - recyclarr-pvc.yaml
+  - recyclarr-deployment.yaml
+# Recyclarr reads its files only when it starts: their names carry a hash of their content, so a commit that changes
+# them restarts it
+configMapGenerator:
+  - name: recyclarr-configs
+    files:
+      - recyclarr.yml
+  - name: recyclarr-settings
+    files:
+      - settings.yml

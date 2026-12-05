@@ -25,6 +25,8 @@ brackets is the one seen running on the date given.
 | TVmaze API | public REST, no key | `catasonarr.metadata.tvmaze-url` in `apps/catasonarr/src/main/resources/application.properties` | Catasonarr's series, episodes and other titles (decision 112); CC BY-SA, credited in its page |
 | TMDB API | v3, API Read Access Token | `catasonarr.metadata.tmdb-url` (same file); Secret `catasonarr-tmdb` | Catasonarr's pictures and pt-PT summaries, optional (decision 112) |
 | JDK `HttpClient` (Spring `RestClient`) | Java 21 | `CoreConfig` in `apps/catasonarr` | Catasonarr's calls to TVmaze and TMDB, following TVmaze's redirects |
+| SnakeYAML | managed by Spring Boot (2.4) | `apps/catasonarr/pom.xml` | Catasonarr reads recyclarr.yml and catasonarr.yml, safely, keeping Recyclarr's `!env_var` (decision 152) |
+| TRaSH Guides (GitHub) | `master` of `TRaSH-Guides/Guides`, read through GitHub's API and raw files | `catasonarr.trash.*` in `apps/catasonarr/src/main/resources/application.properties` | The custom formats' `trash_id`, conditions and scores, kept a day (decision 152) |
 | FFmpeg's `ffprobe` | Alpine's `ffmpeg` package (the image's Alpine) | `RUN apk add --no-cache ffmpeg` in `apps/catasonarr/Dockerfile` | Catasonarr reads each episode file's MediaInfo, as Sonarr (decision 122) |
 | Sonarr's parser and file naming | Sonarr 4.0.20 (GPL-3.0), translated | `apps/catasonarr/.../parser/`, `EpisodeFileNames`; Sonarr's test cases in `src/test/resources/sonarr/parser-cases.json` | Release and file names, qualities, languages; episode file names (decision 122) |
 | Torznab | Newznab-style XML API | Catasonarr's `TorznabClient` | Indexers (Prowlarr on K3s), searches and RSS (decision 122) |
@@ -77,6 +79,7 @@ brackets is the one seen running on the date given.
 | Technology | Version | Pinned in | Used for |
 |---|---|---|---|
 | Seerr | v3.5.2 | `microshift/apps/media/seerr/seerr-deployment.yaml` | Requests for series and films, with Plex accounts; sends series to Catasonarr (decision 116) |
+| Recyclarr | `9` = newest 9.x (9.0.0 on 2026-11-27) | `microshift/apps/media/recyclarr/recyclarr-deployment.yaml` | Syncs `recyclarr.yml` into Catasonarr every Sunday (decision 152) |
 
 ## Build, tests and CI
 

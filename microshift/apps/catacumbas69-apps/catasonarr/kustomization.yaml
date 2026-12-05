@@ -10,6 +10,13 @@ resources:
   - catasonarr-deployment.yaml
   - catasonarr-service.yaml
   - catasonarr-route.yaml
+# catasonarr.yml (orch.md decision 152): what Recyclarr (microshift/apps/media/recyclarr) does not cover, mounted in
+# Catasonarr, applied at start when it changed and compared after each change in Settings. The name gets a hash of
+# the content, so a commit that changes it restarts Catasonarr.
+configMapGenerator:
+  - name: catasonarr-profiles
+    files:
+      - profiles/catasonarr.yml
 images:
   - name: registry.catacumbas69.com/catasonarr
     newTag: "0.1.0-SNAPSHOT-527e743"

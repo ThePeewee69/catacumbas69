@@ -181,6 +181,39 @@ public class SeriesController {
     }
 
     /**
+     * Sonarr's series editor (orch.md decision 151): many series at once. Takes {@code seriesIds} and any of
+     * {@code qualityProfileId}, {@code monitored}, {@code seasonFolder}, {@code seriesType} and
+     * {@code monitorNewItems}; moving to another root folder, tags and deleting are not done yet, and are refused.
+     *
+     * @param body Sonarr's {@code SeriesEditorResource}
+     * @param principal who
+     * @param request the request
+     * @return {@code 202} with the series
+     */
+    @Operation(summary = "Change many series at once (series editor)")
+    @PutMapping("/editor")
+    public ResponseEntity<List<SeriesResource>> editor(@RequestBody Map<String, Object> body, Principal principal,
+                                                       HttpServletRequest request) {
+        for (String notYet : List.of("rootFolderPath", "tags", "moveFiles", "deleteFiles")) {
+            Object v = body.get(notYet);
+            if (v != null && !Boolean.FALSE.equals(v) && !(v instanceof List<?> l && l.isEmpty())) {
+                throw new BadRequestException(notYet, notYet + " is not done yet in the series editor");
+            }
+        }
+        List<Integer> ids = body.get("seriesIds") instanceof List<?> l
+                ? l.stream().map(o -> ((Number) o).intValue()).toList() : List.of();
+        SeriesService.EditorChange change = new SeriesService.EditorChange(ids,
+                body.get("qualityProfileId") instanceof Number n ? n.intValue() : null,
+                body.get("monitored") instanceof Boolean b ? b : null,
+                body.get("seasonFolder") instanceof Boolean b ? b : null,
+                body.get("seriesType") instanceof String t ? t : null,
+                body.get("monitorNewItems") instanceof String m ? m : null);
+        List<SeriesResource> done = series.edit(change, RequestActor.of(principal, request)).stream()
+                .map(this::resource).toList();
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(done);
+    }
+
+    /**
      * Deletes a series; with {@code deleteFiles=true} its folder on the NAS too, as Sonarr.
      *
      * @param id the id

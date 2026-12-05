@@ -195,9 +195,8 @@ public class SeriesService {
         if (byTvdb(request.tvdbId()).isPresent()) {
             throw new BadRequestException("tvdbId", "This series has already been added");
         }
-        if (!quality.profileExists(request.qualityProfileId())) {
-            throw new BadRequestException("qualityProfileId", "QualityProfile does not exist");
-        }
+        // No profile, or one that does not exist (as Seerr may send): the default one (orch.md decision 151)
+        int profileId = quality.profileOrDefault(request.qualityProfileId());
         SeriesInfo info = metadata.byTvdb(request.tvdbId()).orElseThrow(() -> new BadRequestException("tvdbId",
                 "A series with this ID was not found (TVmaze does not know TheTVDB id " + request.tvdbId() + ")"));
         String path = path(request, info);
@@ -209,7 +208,7 @@ public class SeriesService {
         List<Season> seasons = seasons(info, request.seasons());
         AddOptions options = request.addOptions() == null
                 ? new AddOptions(false, false, "unknown", false, false) : request.addOptions();
-        Series series = fromInfo(id, info, null, slug(info, id), path, request.qualityProfileId(),
+        Series series = fromInfo(id, info, null, slug(info, id), path, profileId,
                 request.seasonFolder(), request.monitored(), orDefault(request.monitorNewItems(), "all"),
                 false, orDefault(request.seriesType(), "standard"),
                 request.tags() == null ? Set.of() : request.tags(), now, now, options, seasons);
@@ -238,6 +237,68 @@ public class SeriesService {
      * @return the series
      */
     public Series update(int id, Change change, String actor) {
+        return update(id, change, actor, true);
+    }
+
+    /**
+     * What Sonarr's series editor changes on many series at once (orch.md decision 151); a field left {@code null}
+     * stays as each series has it.
+     *
+     * @param seriesIds the series
+     * @param qualityProfileId their profile, or {@code null}
+     * @param monitored monitored or not, or {@code null}
+     * @param seasonFolder season folders or not, or {@code null}
+     * @param seriesType {@code standard}, {@code daily} or {@code anime}, or {@code null}
+     * @param monitorNewItems {@code all} or {@code none}, or {@code null}
+     */
+    public record EditorChange(List<Integer> seriesIds, Integer qualityProfileId, Boolean monitored,
+                               Boolean seasonFolder, String seriesType, String monitorNewItems) {
+    }
+
+    /**
+     * Sonarr's series editor: changes many series, each with its own {@code series.updated} event; the files of
+     * those given another profile are graded again together, with one {@code wanted.recalculated} (orch.md decision
+     * 151).
+     *
+     * @param change what changes, and on which series
+     * @param actor who did it
+     * @return the series as they are now
+     */
+    public List<Series> edit(EditorChange change, String actor) {
+        if (change.seriesIds() == null || change.seriesIds().isEmpty()) {
+            throw new BadRequestException("seriesIds", "No series chosen");
+        }
+        if (change.qualityProfileId() != null && !quality.profileExists(change.qualityProfileId())) {
+            throw new BadRequestException("qualityProfileId", "QualityProfile does not exist");
+        }
+        List<Series> done = new ArrayList<>();
+        Set<Integer> regrade = new LinkedHashSet<>();
+        for (int id : change.seriesIds()) {
+            Series before = get(id);
+            Change one = new Change(either(change.qualityProfileId(), before.qualityProfileId()), before.path(),
+                    either(change.seasonFolder(), before.seasonFolder()),
+                    either(change.monitored(), before.monitored()),
+                    orDefault(change.monitorNewItems(), before.monitorNewItems()),
+                    orDefault(change.seriesType(), before.seriesType()), before.useSceneNumbering(), before.tags(),
+                    null, null);
+            Series after = update(id, one, actor, false);
+            if (after.qualityProfileId() != before.qualityProfileId()) {
+                regrade.add(id);
+            }
+            done.add(after);
+        }
+        if (!regrade.isEmpty()) {
+            events.wantedStale(WantedStale.manySeries(regrade, "series editor (" + regrade.size() + " series)",
+                    actor));
+        }
+        return done;
+    }
+
+    private static <T> T either(T value, T fallback) {
+        return value == null ? fallback : value;
+    }
+
+    private Series update(int id, Change change, String actor, boolean regrade) {
         Series before = get(id);
         if (!quality.profileExists(change.qualityProfileId())) {
             throw new BadRequestException("qualityProfileId", "QualityProfile does not exist");
@@ -270,7 +331,7 @@ public class SeriesService {
         mongo.save(after);
         applySeasonFlags(id, before.seasons(), seasons, actor);
         events.change("series", "updated", subject(after), actor, describe(before), describe(after));
-        if (before.qualityProfileId() != after.qualityProfileId()) {
+        if (regrade && before.qualityProfileId() != after.qualityProfileId()) {
             events.wantedStale(WantedStale.series(id, subject(after), actor));
         }
         return after;

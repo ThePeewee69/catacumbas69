@@ -1,11 +1,13 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catasonarr.config.RecyclarrPathFilter;
 import com.catacumbas69.catasonarr.dto.CustomFormatResource;
 import com.catacumbas69.catasonarr.dto.QualityDefinitionResource;
 import com.catacumbas69.catasonarr.dto.QualityProfileResource;
 import com.catacumbas69.catasonarr.model.CustomFormat;
 import com.catacumbas69.catasonarr.model.QualityDefinition;
 import com.catacumbas69.catasonarr.service.QualityService;
+import com.catacumbas69.catasonarr.service.RecyclarrMarks;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,14 +34,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class QualityController {
 
     private final QualityService quality;
+    private final RecyclarrMarks marks;
 
     /**
      * Creates the controller.
      *
      * @param quality profiles, definitions and custom formats
+     * @param marks what is Recyclarr's (orch.md decision 152)
      */
-    public QualityController(QualityService quality) {
+    public QualityController(QualityService quality, RecyclarrMarks marks) {
         this.quality = quality;
+        this.marks = marks;
+    }
+
+    /** Through {@code /recyclarr}: Recyclarr's (orch.md decision 152). */
+    private static boolean fromRecyclarr(HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(RecyclarrPathFilter.ATTRIBUTE));
     }
 
     /**
@@ -89,7 +99,11 @@ public class QualityController {
     @PostMapping("/api/v3/qualityprofile")
     public ResponseEntity<QualityProfileResource> addProfile(@RequestBody QualityProfileResource body,
                                                              Principal principal, HttpServletRequest request) {
-        var saved = quality.addProfile(SonarrResources.qualityProfile(body), RequestActor.of(principal, request));
+        String actor = RequestActor.of(principal, request);
+        var saved = quality.addProfile(SonarrResources.qualityProfile(body), actor);
+        if (fromRecyclarr(request)) {
+            marks.profile(saved.id(), saved.name(), true, actor);
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(SonarrResources.qualityProfile(saved, formatNames()));
     }
 
@@ -107,8 +121,11 @@ public class QualityController {
     public ResponseEntity<QualityProfileResource> updateProfile(@PathVariable int id,
                                                                 @RequestBody QualityProfileResource body,
                                                                 Principal principal, HttpServletRequest request) {
-        var saved = quality.updateProfile(id, SonarrResources.qualityProfile(body),
-                RequestActor.of(principal, request));
+        String actor = RequestActor.of(principal, request);
+        var saved = quality.updateProfile(id, SonarrResources.qualityProfile(body), actor);
+        if (fromRecyclarr(request)) {
+            marks.profile(saved.id(), saved.name(), true, actor);
+        }
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(SonarrResources.qualityProfile(saved, formatNames()));
     }
 
@@ -245,7 +262,11 @@ public class QualityController {
     @PostMapping("/api/v3/customformat")
     public ResponseEntity<CustomFormatResource> addFormat(@RequestBody CustomFormatResource body, Principal principal,
                                                           HttpServletRequest request) {
-        CustomFormat saved = quality.addFormat(SonarrResources.customFormat(body), RequestActor.of(principal, request));
+        String actor = RequestActor.of(principal, request);
+        CustomFormat saved = quality.addFormat(SonarrResources.customFormat(body), actor);
+        if (fromRecyclarr(request)) {
+            marks.format(saved.id(), saved.name(), true, actor);
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(SonarrResources.customFormat(saved));
     }
 
@@ -263,8 +284,11 @@ public class QualityController {
     public ResponseEntity<CustomFormatResource> updateFormat(@PathVariable int id,
                                                              @RequestBody CustomFormatResource body,
                                                              Principal principal, HttpServletRequest request) {
-        CustomFormat saved = quality.updateFormat(id, SonarrResources.customFormat(body),
-                RequestActor.of(principal, request));
+        String actor = RequestActor.of(principal, request);
+        CustomFormat saved = quality.updateFormat(id, SonarrResources.customFormat(body), actor);
+        if (fromRecyclarr(request)) {
+            marks.format(saved.id(), saved.name(), true, actor);
+        }
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(SonarrResources.customFormat(saved));
     }
 

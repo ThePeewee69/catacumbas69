@@ -1,11 +1,15 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catasonarr.controller.SonarrResources;
 import com.catacumbas69.catasonarr.model.CustomFormat;
 import com.catacumbas69.catasonarr.model.FormatItem;
 import com.catacumbas69.catasonarr.model.ProfileItem;
+import com.catacumbas69.catasonarr.model.ProfileLimits;
 import com.catacumbas69.catasonarr.model.QualityDefinition;
 import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
+import com.catacumbas69.catasonarr.model.Specification;
+import com.catacumbas69.catasonarr.parser.NetRegex;
 import com.catacumbas69.catasonarr.quality.Qualities;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,8 +19,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -38,6 +44,10 @@ public class QualityService {
     public static final String FORMAT = "customformat";
 
     private static final int FIRST_GROUP_ID = 1000;
+
+    /** Where the default profile is kept: one document in {@code catasonarr_config} (orch.md decision 151). */
+    static final String DEFAULT_PROFILE = "defaultQualityProfile";
+    private static final String CONFIG = "catasonarr_config";
 
     private final MongoTemplate mongo;
     private final Sequences sequences;
@@ -138,8 +148,127 @@ public class QualityService {
         if (mongo.exists(Query.query(Criteria.where("qualityProfileId").is(id)), Series.class)) {
             throw new BadRequestException(null, "QualityProfile [" + before.name() + "] is in use.");
         }
+        if (id == defaultProfileId()) {
+            throw new BadRequestException(null, "QualityProfile [" + before.name()
+                    + "] is the default: choose another default first.");
+        }
         mongo.remove(Query.query(Criteria.where("id").is(id)), QualityProfile.class);
+        mongo.remove(Query.query(Criteria.where("profileId").is(id)), ProfileLimits.class);
         events.change("qualityprofile", "deleted", subject(before), actor, describe(before), null);
+    }
+
+    /**
+     * Finds a quality profile by name, as Recyclarr and the YAML files name them (orch.md decision 152).
+     *
+     * @param name the name; case is ignored
+     * @return the profile, if there is one
+     */
+    public Optional<QualityProfile> profileNamed(String name) {
+        return profiles().stream().filter(p -> p.name() != null && name != null && p.name().equalsIgnoreCase(name))
+                .findFirst();
+    }
+
+    // ── The cap on each episode (orch.md decision 152) ──────────────────────
+
+    /**
+     * A profile's cap on each episode.
+     *
+     * @param profileId the profile
+     * @return its limits; no cap when none were set
+     */
+    public ProfileLimits limits(int profileId) {
+        profile(profileId);
+        ProfileLimits kept = mongo.findById(profileId, ProfileLimits.class);
+        return kept == null ? new ProfileLimits(profileId, null, null) : kept;
+    }
+
+    /**
+     * Changes a profile's cap on each episode.
+     *
+     * @param profileId the profile
+     * @param maxEpisodeSizeMb the most an episode may take, in MB; {@code null} or {@code 0} for no cap
+     * @param upToMinutes for episodes up to this length; {@code null} or {@code 0} for every length
+     * @param actor who did it
+     * @return the limits as kept
+     */
+    public ProfileLimits setLimits(int profileId, Integer maxEpisodeSizeMb, Integer upToMinutes, String actor) {
+        QualityProfile p = profile(profileId);
+        if (maxEpisodeSizeMb != null && maxEpisodeSizeMb < 0) {
+            throw new BadRequestException("maxEpisodeSizeMb", "The cap cannot be below 0");
+        }
+        if (upToMinutes != null && upToMinutes < 0) {
+            throw new BadRequestException("upToMinutes", "The length cannot be below 0");
+        }
+        ProfileLimits before = limits(profileId);
+        ProfileLimits after = new ProfileLimits(profileId, positive(maxEpisodeSizeMb), positive(upToMinutes));
+        if (after.equals(before)) {
+            return before;
+        }
+        mongo.save(after);
+        events.change("qualityprofile", "limitsChanged", subject(p), actor, describe(before), describe(after));
+        return after;
+    }
+
+    private static Integer positive(Integer n) {
+        return n == null || n <= 0 ? null : n;
+    }
+
+    private static Map<String, Object> describe(ProfileLimits l) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("maxEpisodeSizeMb", l.maxEpisodeSizeMb());
+        d.put("upToMinutes", l.upToMinutes());
+        return d;
+    }
+
+    // ── The default profile (orch.md decision 151) ──────────────────────────
+
+    /**
+     * The profile new series get when none is chosen: the one chosen in Quality profiles (★), else the first.
+     *
+     * @return its id, or {@code 0} when there is no profile at all
+     */
+    public int defaultProfileId() {
+        Document kept = mongo.findById(DEFAULT_PROFILE, Document.class, CONFIG);
+        Object id = kept == null ? null : kept.get("profileId");
+        if (id instanceof Number n && profileExists(n.intValue())) {
+            return n.intValue();
+        }
+        return profiles().stream().mapToInt(QualityProfile::id).findFirst().orElse(0);
+    }
+
+    /**
+     * Chooses the default profile.
+     *
+     * @param id the profile
+     * @param actor who chose it
+     * @return the profile
+     */
+    public QualityProfile setDefaultProfile(int id, String actor) {
+        QualityProfile chosen = profile(id);
+        int before = defaultProfileId();
+        mongo.save(new Document("_id", DEFAULT_PROFILE).append("profileId", id), CONFIG);
+        Map<String, Object> was = new LinkedHashMap<>();
+        was.put("profileId", before);
+        events.change("qualityprofile", "defaultChanged", subject(chosen), actor, was, Map.of("profileId", id));
+        return chosen;
+    }
+
+    /**
+     * The profile a series is added with (orch.md decision 151): the one asked for, or the default when none was
+     * asked for or it does not exist (as Seerr may send).
+     *
+     * @param requested the profile asked for, or {@code 0}
+     * @return the profile to use
+     */
+    public int profileOrDefault(int requested) {
+        if (requested > 0 && profileExists(requested)) {
+            return requested;
+        }
+        int fallback = defaultProfileId();
+        if (fallback == 0) {
+            throw new BadRequestException("qualityProfileId", "QualityProfile does not exist");
+        }
+        return fallback;
     }
 
     /**
@@ -240,6 +369,17 @@ public class QualityService {
     }
 
     /**
+     * Finds a custom format by name, as Recyclarr does: case is ignored (orch.md decision 152).
+     *
+     * @param name the name
+     * @return the format, if there is one
+     */
+    public Optional<CustomFormat> formatNamed(String name) {
+        return formats().stream().filter(f -> f.name() != null && name != null && f.name().equalsIgnoreCase(name))
+                .findFirst();
+    }
+
+    /**
      * Returns a custom format.
      *
      * @param id the id
@@ -263,7 +403,7 @@ public class QualityService {
     public CustomFormat addFormat(CustomFormat format, String actor) {
         validateFormat(format, 0);
         CustomFormat saved = new CustomFormat(sequences.next(FORMAT), format.name(),
-                format.includeCustomFormatWhenRenaming(), format.specifications());
+                format.includeCustomFormatWhenRenaming(), format.specifications()).withTrashId(format.trashId());
         mongo.insert(saved);
         for (QualityProfile p : profiles()) {
             List<FormatItem> items = new ArrayList<>(p.formatItems() == null ? List.of() : p.formatItems());
@@ -286,7 +426,7 @@ public class QualityService {
         CustomFormat before = format(id);
         validateFormat(format, id);
         CustomFormat saved = new CustomFormat(id, format.name(), format.includeCustomFormatWhenRenaming(),
-                format.specifications());
+                format.specifications()).withTrashId(format.trashId() == null ? before.trashId() : format.trashId());
         mongo.save(saved);
         events.change("customformat", "updated", saved.name(), actor, Map.of("format", before),
                 Map.of("format", saved));
@@ -295,6 +435,41 @@ public class QualityService {
             events.wantedStale(WantedStale.profiles("customformat", scoring, saved.name() + " (" + id + ")", actor));
         }
         return saved;
+    }
+
+    /**
+     * Gives a custom format its TRaSH Guides id. The caller sends the event: one for every format matched together
+     * (orch.md decision 152).
+     *
+     * @param id the format
+     * @param trashId the guides' id
+     */
+    void setTrashId(int id, String trashId) {
+        mongo.save(format(id).withTrashId(trashId));
+    }
+
+    /**
+     * Sets a custom format's score in a profile, keeping the others (orch.md decision 152).
+     *
+     * @param profileId the profile
+     * @param scores the scores by format id; a format not in the map keeps its score
+     * @param actor who did it
+     * @return the profile
+     */
+    public QualityProfile setScores(int profileId, Map<Integer, Integer> scores, String actor) {
+        QualityProfile p = profile(profileId);
+        Map<Integer, Integer> merged = new LinkedHashMap<>();
+        if (p.formatItems() != null) {
+            p.formatItems().forEach(f -> merged.put(f.format(), f.score()));
+        }
+        formats().forEach(f -> merged.putIfAbsent(f.id(), 0));
+        merged.putAll(scores);
+        List<FormatItem> items = merged.entrySet().stream().map(e -> new FormatItem(e.getKey(), e.getValue()))
+                .toList();
+        if (Objects.equals(scores(p.formatItems()), scores(items))) {
+            return p;
+        }
+        return updateProfile(profileId, withFormats(p, items), actor);
     }
 
     /**
@@ -387,6 +562,57 @@ public class QualityService {
         Query sameName = Query.query(Criteria.where("name").is(f.name()).and("id").ne(id));
         if (mongo.exists(sameName, CustomFormat.class)) {
             throw new BadRequestException("name", "Must be unique");
+        }
+        if (f.specifications() == null || f.specifications().isEmpty()) {
+            throw new BadRequestException("specifications", "Must contain at least one condition");
+        }
+        f.specifications().forEach(QualityService::validateCondition);
+    }
+
+    /** One condition, as Sonarr checks it (orch.md decision 151): a known kind, a name, a valid expression or size. */
+    static void validateCondition(Specification c) {
+        if (!SonarrResources.knownCondition(c.implementation())) {
+            throw new BadRequestException("specifications", "Unknown condition: " + c.implementation());
+        }
+        if (c.name() == null || c.name().isBlank()) {
+            throw new BadRequestException("specifications", "A condition needs a name");
+        }
+        Map<String, Object> v = c.values() == null ? Map.of() : c.values();
+        switch (c.implementation()) {
+            case "ReleaseTitleSpecification", "ReleaseGroupSpecification" -> {
+                Object pattern = v.get("value");
+                if (pattern == null || pattern.toString().isBlank()) {
+                    throw new BadRequestException("specifications", c.name() + ": the expression is empty");
+                }
+                try {
+                    NetRegex.compile(pattern.toString(), NetRegex.IGNORE_CASE);
+                } catch (RuntimeException e) {
+                    throw new BadRequestException("specifications", c.name() + ": invalid expression ("
+                            + e.getMessage() + ")");
+                }
+            }
+            case "SizeSpecification" -> {
+                double min = decimal(v.get("min"));
+                double max = decimal(v.get("max"));
+                if (min < 0 || max <= min) {
+                    throw new BadRequestException("specifications", c.name()
+                            + ": the maximum size must be above the minimum, which is 0 or more");
+                }
+            }
+            default -> {
+                // A select: Sonarr keeps any number
+            }
+        }
+    }
+
+    private static double decimal(Object o) {
+        if (o instanceof Number n) {
+            return n.doubleValue();
+        }
+        try {
+            return o == null ? 0 : Double.parseDouble(o.toString());
+        } catch (NumberFormatException e) {
+            return -1;
         }
     }
 

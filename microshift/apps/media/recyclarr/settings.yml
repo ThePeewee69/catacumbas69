@@ -1,0 +1,6 @@
+# Recyclarr's settings (orch.md decision 152): one sync a week, on Sunday at 04:17, Lisbon time (TZ in
+# recyclarr-deployment.yaml). Recyclarr reads this only when it starts.
+server:
+  schedule:
+    enabled: true
+    cron: "17 4 * * 0"

@@ -123,6 +123,22 @@ public class CoreConfig {
         return tmdb.build();
     }
 
+    /**
+     * HTTP client for the TRaSH Guides on GitHub (orch.md decision 152): absolute addresses, GitHub's API and raw
+     * files.
+     *
+     * @param builder Spring Boot's builder, with its JSON converters
+     * @param properties timeouts
+     * @return the client
+     */
+    @Bean
+    public RestClient trashRestClient(RestClient.Builder builder, CatasonarrProperties properties) {
+        return builder.clone()
+                .requestFactory(requestFactory(properties.metadata()))
+                .defaultHeader(HttpHeaders.USER_AGENT, "Catasonarr (https://github.com/ThePeewee69/catacumbas69)")
+                .build();
+    }
+
     private static JdkClientHttpRequestFactory requestFactory(CatasonarrProperties.Metadata metadata) {
         HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(metadata.connectTimeout())

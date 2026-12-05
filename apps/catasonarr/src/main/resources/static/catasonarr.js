@@ -50,12 +50,13 @@ function csrfToken() {
  * @param {string} method GET, POST, PUT or DELETE
  * @param {string} path e.g. /api/v3/series
  * @param {object} [body] sent as JSON
+ * @param {{text: boolean}} [options] text: the body is YAML text, and a YAML answer comes back as text (decision 152)
  * @returns {Promise<any>} the answer's JSON, or null when empty
  */
-async function api(method, path, body) {
-  const headers = { Accept: 'application/json' };
+async function api(method, path, body, options = {}) {
+  const headers = { Accept: options.text ? 'application/yaml, application/json' : 'application/json' };
   if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
+    headers['Content-Type'] = options.text ? 'application/yaml' : 'application/json';
   }
   if (method !== 'GET') {
     headers['X-XSRF-TOKEN'] = csrfToken();
@@ -66,7 +67,7 @@ async function api(method, path, body) {
     response = await fetch(path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : options.text ? body : JSON.stringify(body),
     });
   } catch {
     throw notAnswering(request); // no answer at all: meloes out of reach
@@ -80,6 +81,12 @@ async function api(method, path, body) {
   const text = await response.text();
   if (response.status >= 502 && response.status <= 504) {
     throw notAnswering(request);
+  }
+  if (response.ok && method !== 'GET' && YAML_CHANGES.test(path)) {
+    checkYamlSoon();
+  }
+  if (options.text && response.ok && (response.headers.get('Content-Type') || '').includes('yaml')) {
+    return text;
   }
   let json;
   try {
@@ -3875,7 +3882,11 @@ const MEDIA_SUBTABS = [
     'Which qualities a series wants, until which one it upgrades, and the formats’ scores',
   ],
   ['formats', 'Custom formats', 'Conditions a release meets or not, which the profiles give points'],
-  ['qualities', 'Qualities', 'Which series have files of each quality, with their scores'],
+  [
+    'qualities',
+    'Qualities',
+    'The sizes of each quality (MB per minute), and which series have files of each, with their scores',
+  ],
 ];
 
 /** Where each settings page's last sub-tab is kept, in this browser (orch.md decision 150). */
@@ -5198,10 +5209,11 @@ function conditionText(c) {
  * @param {function(): Promise<void>} again draws this sub-tab again
  */
 async function customFormatsSettings(tabs, subTabs, again) {
-  const [formats, schema, profiles] = await Promise.all([
+  const [formats, schema, profiles, managed] = await Promise.all([
     api('GET', '/api/v3/customformat'),
     api('GET', '/api/v3/customformat/schema'),
     api('GET', '/api/v3/qualityprofile'),
+    api('GET', '/api/v1/recyclarr/managed'),
   ]);
   const scoredIn = (f) =>
     profiles
@@ -5225,10 +5237,24 @@ async function customFormatsSettings(tabs, subTabs, again) {
           textContent: scores.length ? scores.join(', ') : 'no points in any profile',
           tip: 'The points each quality profile gives it (Quality profiles → Edit → Custom formats)',
         }),
+        el('td', {}, [
+          f.trashId
+            ? el('span', {
+                className: 'badge',
+                textContent: 'TRaSH',
+                tip: `In the TRaSH Guides (trash_id ${f.trashId}): it goes to recyclarr.yml`,
+              })
+            : el('span', {
+                className: 'badge off',
+                textContent: 'own',
+                tip: 'Not in the TRaSH Guides (or not matched yet): it goes to catasonarr.yml',
+              }),
+        ]),
+        el('td', {}, [recyclarrMark('customformat', f, managed.formats.includes(f.id), again)]),
         el('td', { className: 'actions' }, [
           button('Edit', 'Change this custom format', () => customFormatDialog(f, schema, again)),
           button('Clone', 'A new custom format, the same as this one', () =>
-            customFormatDialog({ ...structuredClone(f), id: 0, name: `${f.name} (copy)` }, schema, again),
+            customFormatDialog({ ...structuredClone(f), id: 0, name: `${f.name} (copy)`, trashId: '' }, schema, again),
           ),
           button('Export', 'Its JSON, as Sonarr exports it (TRaSH Guides take the same)', () => exportFormatDialog(f)),
           button(
@@ -5247,6 +5273,29 @@ async function customFormatsSettings(tabs, subTabs, again) {
     ),
     button('Import JSON…', 'Paste a custom format’s JSON, from Sonarr’s Export or the TRaSH Guides', () =>
       customFormatDialog(empty, schema, again, true),
+    ),
+    button(
+      'Match with TRaSH',
+      'Give each custom format without a trash_id the one of the TRaSH Guides’ format of the same name (case ignored)',
+      async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true;
+        b.textContent = 'Reading the TRaSH Guides…';
+        try {
+          const m = await api('POST', '/api/v1/customformat/trash/match');
+          const found = Object.keys(m.matched).length;
+          toast(
+            found || m.unmatched.length
+              ? `${found} matched${m.unmatched.length ? `; not in the TRaSH Guides: ${m.unmatched.join(', ')}` : ''}`
+              : 'Every custom format has its trash_id already',
+          );
+          await again();
+        } catch (err) {
+          toast(err.message, true);
+          b.disabled = false;
+          b.textContent = 'Match with TRaSH';
+        }
+      },
     ),
   ]);
   const body = el('section', {}, [
@@ -5350,6 +5399,7 @@ function importedFormat(text, schema) {
     name: json.name || '',
     includeCustomFormatWhenRenaming: Boolean(json.includeCustomFormatWhenRenaming),
     specifications,
+    trashId: typeof json.trash_id === 'string' ? json.trash_id : '',
   };
 }
 
@@ -5404,6 +5454,26 @@ function customFormatDialog(format, schema, done, importFirst = false) {
   const f = structuredClone(format);
   const name = textField(f.name, 'A name, different from the other custom formats’');
   const renaming = tickBox(f.includeCustomFormatWhenRenaming, 'Put its name into {Custom Formats} in file names');
+  const trashHolder = el('span', { className: 'trash-id' });
+  const drawTrash = () => {
+    trashHolder.replaceChildren(
+      ...(f.trashId
+        ? [
+            el('code', { textContent: f.trashId, tip: 'Its id in the TRaSH Guides: recyclarr.yml names it so' }),
+            button('Clear', 'Forget this trash_id: the format goes to catasonarr.yml until matched again', () => {
+              f.trashId = '';
+              drawTrash();
+            }),
+          ]
+        : [
+            el('span', {
+              className: 'muted small',
+              textContent: 'none: Match with TRaSH finds it by the name; without one it goes to catasonarr.yml',
+            }),
+          ]),
+    );
+  };
+  drawTrash();
   const list = el('div', { className: 'conditions' });
   const draw = () => {
     list.replaceChildren(
@@ -5466,6 +5536,10 @@ function customFormatDialog(format, schema, done, importFirst = false) {
         name.value = imported.name;
         renaming.checked = imported.includeCustomFormatWhenRenaming;
         f.specifications = imported.specifications;
+        if (imported.trashId) {
+          f.trashId = imported.trashId;
+          drawTrash();
+        }
         draw();
         toast(`${imported.specifications.length} conditions filled in: check them and Save`);
       } catch (e) {
@@ -5478,6 +5552,7 @@ function customFormatDialog(format, schema, done, importFirst = false) {
       ...f,
       name: name.value.trim(),
       includeCustomFormatWhenRenaming: renaming.checked,
+      trashId: f.trashId || '',
     };
     try {
       await api(f.id ? 'PUT' : 'POST', f.id ? `/api/v3/customformat/${f.id}` : '/api/v3/customformat', body);
@@ -5491,7 +5566,11 @@ function customFormatDialog(format, schema, done, importFirst = false) {
   const dialog = modal(
     f.id ? `Edit ${f.name}` : 'Add a custom format',
     [
-      el('div', { className: 'form' }, [...formRow('Name', name), ...formRow('Include in file names', renaming)]),
+      el('div', { className: 'form' }, [
+        ...formRow('Name', name),
+        ...formRow('Include in file names', renaming),
+        ...formRow('TRaSH Guides id', trashHolder),
+      ]),
       importBox,
       el('h3', { textContent: 'Conditions' }),
       el('p', {
@@ -5510,18 +5589,104 @@ function customFormatDialog(format, schema, done, importFirst = false) {
   );
 }
 
-// ── Qualities: which series have files of each (orch.md decision 151) ─────────
+// ── Qualities: sizes (decision 152) and which series have files of each (decision 151) ──
 
 /**
- * Each quality with how many files and series have it; a quality's series in a list with their scores.
+ * The quality sizes, as Sonarr's Settings → Quality: MB per minute of episode, minimum, preferred and maximum, best
+ * quality first; an empty maximum or preferred is unlimited. Save sends the changed ones.
+ *
+ * @param {Array<object>} definitions Sonarr's quality definitions
+ * @param {function(): Promise<void>} done draws the sub-tab again
+ * @returns {HTMLElement} the section
+ */
+function qualitySizes(definitions, done) {
+  const rows = [...definitions].reverse().map((d) => {
+    const field = (value, tip) =>
+      textField(value ?? '', tip, { type: 'number', min: 0, step: 'any', size: 6, placeholder: 'unlimited' });
+    const min = field(d.minSize ?? 0, `${d.title}: a release below this many MB per minute is refused`);
+    const preferred = field(d.preferredSize, `${d.title}: releases nearest this size are preferred; empty: unlimited`);
+    const max = field(d.maxSize, `${d.title}: a release above this many MB per minute is refused; empty: unlimited`);
+    const hour = el('td', { className: 'muted small' });
+    const show = () => {
+      hour.textContent = max.value === '' ? 'no limit' : `60 min ≤ ${((Number(max.value) * 60) / 1024).toFixed(1)} GB`;
+    };
+    max.addEventListener('input', show);
+    show();
+    return {
+      d,
+      min,
+      preferred,
+      max,
+      row: el('tr', {}, [
+        el('td', { textContent: d.title }),
+        el('td', {}, [min]),
+        el('td', {}, [preferred]),
+        el('td', {}, [max]),
+        hour,
+      ]),
+    };
+  });
+  const number = (input) => (input.value === '' ? null : Number(input.value));
+  const save = async () => {
+    const changed = rows
+      .map((r) => ({ ...r.d, minSize: number(r.min) ?? 0, preferredSize: number(r.preferred), maxSize: number(r.max) }))
+      .filter((n, i) => {
+        const d = rows[i].d;
+        return (
+          n.minSize !== (d.minSize ?? 0) ||
+          n.preferredSize !== (d.preferredSize ?? null) ||
+          n.maxSize !== (d.maxSize ?? null)
+        );
+      });
+    if (!changed.length) {
+      toast('Nothing changed');
+      return;
+    }
+    try {
+      await api('PUT', '/api/v3/qualitydefinition/update', changed);
+      toast(`Sizes of ${changed.length === 1 ? changed[0].title : `${changed.length} qualities`} saved`);
+      await done();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  return el('section', {}, [
+    el('h2', { textContent: 'Sizes' }),
+    el('p', {
+      className: 'muted',
+      textContent:
+        'MB per minute of episode, as Sonarr’s: a release outside minimum and maximum is refused, and the one nearest the preferred size wins a tie. Recyclarr’s quality_definition syncs these.',
+    }),
+    el('table', { className: 'quality-sizes' }, [
+      el('thead', {}, [
+        el(
+          'tr',
+          {},
+          ['Quality', 'Minimum', 'Preferred', 'Maximum', ''].map((t) => el('th', { textContent: t })),
+        ),
+      ]),
+      el(
+        'tbody',
+        {},
+        rows.map((r) => r.row),
+      ),
+    ]),
+    el('div', { className: 'browser-actions' }, [button('Save sizes', 'Save the sizes changed', save, 'primary')]),
+  ]);
+}
+
+/**
+ * The quality sizes, then each quality with how many files and series have it; a quality's series in a list with
+ * their scores.
  *
  * @param {HTMLElement} tabs the settings' tabs
  * @param {HTMLElement} subTabs Media management's sub-tabs
  */
 async function qualitiesSettings(tabs, subTabs) {
-  const [all, profiles] = await Promise.all([
+  const [all, profiles, definitions] = await Promise.all([
     api('GET', '/api/v1/series/scores'),
     api('GET', '/api/v3/qualityprofile'),
+    api('GET', '/api/v3/qualitydefinition'),
   ]);
   const byQuality = new Map();
   all.forEach((sum) =>
@@ -5556,20 +5721,29 @@ async function qualitiesSettings(tabs, subTabs) {
       ]),
     );
   const empty = all.filter((sum) => !sum.files).length;
-  const body = el('section', {}, [
-    el('h2', { textContent: 'Qualities on disk' }),
-    el('p', {
-      className: 'muted',
-      textContent: `What the series have on disk, by quality${empty ? `; ${empty} series have no files yet` : ''}.`,
-    }),
-    rows.length
-      ? el('table', {}, [el('tbody', {}, rows)])
-      : el('p', { className: 'empty', textContent: 'No files yet.' }),
+  const again = () => qualitiesSettings(tabs, subTabs);
+  const body = el('div', {}, [
+    qualitySizes(definitions, again),
+    el('section', {}, [
+      el('h2', { textContent: 'Qualities on disk' }),
+      el('p', {
+        className: 'muted',
+        textContent: `What the series have on disk, by quality${empty ? `; ${empty} series have no files yet` : ''}.`,
+      }),
+      rows.length
+        ? el('table', {}, [el('tbody', {}, rows)])
+        : el('p', { className: 'empty', textContent: 'No files yet.' }),
+    ]),
   ]);
   settingsView(tabs, subTabs, body, null);
   onChange = (change) => {
-    if (['episodefile', 'series', 'wanted'].includes(change.entity) && !document.querySelector('dialog[open]')) {
-      redraw(() => qualitiesSettings(tabs, subTabs));
+    const editing = document.activeElement && document.activeElement.closest('.quality-sizes');
+    if (
+      ['episodefile', 'series', 'wanted', 'qualitydefinition'].includes(change.entity) &&
+      !document.querySelector('dialog[open]') &&
+      !editing
+    ) {
+      redraw(again);
     }
   };
 }
@@ -5595,11 +5769,12 @@ function allowedQualities(p) {
  * @param {function(): Promise<void>} again draws this sub-tab again
  */
 async function qualityProfilesSettings(tabs, subTabs, again) {
-  const [profiles, schema, series, chosen] = await Promise.all([
+  const [profiles, schema, series, chosen, managed] = await Promise.all([
     api('GET', '/api/v3/qualityprofile'),
     api('GET', '/api/v3/qualityprofile/schema'),
     api('GET', '/api/v3/series'),
     api('GET', '/api/v1/qualityprofile/default'),
+    api('GET', '/api/v1/recyclarr/managed'),
   ]);
   const used = new Map();
   series.forEach((s) => used.set(s.qualityProfileId, (used.get(s.qualityProfileId) || 0) + 1));
@@ -5643,6 +5818,7 @@ async function qualityProfilesSettings(tabs, subTabs, again) {
     return el('tr', {}, [
       el('td', {}, [star]),
       el('td', { textContent: p.name }),
+      el('td', {}, [recyclarrMark('qualityprofile', p, managed.profiles.includes(p.id), again)]),
       el('td', { textContent: p.upgradeAllowed ? `Upgrades until ${cutoffName(p)}` : 'No upgrades' }),
       el('td', { textContent: `${allowedQualities(p)} qualities allowed` }),
       el('td', {}, [
@@ -5689,6 +5865,12 @@ async function qualityProfilesSettings(tabs, subTabs, again) {
       'primary',
     ),
     el('span', { tip: apply.dataset.tip }, [apply]),
+    button('Export YAML', 'recyclarr.yml and catasonarr.yml of the profiles and custom formats marked Recyclarr', () =>
+      exportYamlDialog(),
+    ),
+    button('Import YAML…', 'Apply recyclarr.yml and catasonarr.yml, pasted or from files', () =>
+      importYamlDialog(again),
+    ),
   ]);
   const body = el('section', {}, [
     el('h2', { textContent: 'Quality profiles' }),
@@ -5709,6 +5891,264 @@ async function qualityProfilesSettings(tabs, subTabs, again) {
       }
     }
   };
+}
+
+// ── recyclarr.yml and catasonarr.yml (orch.md decision 152) ───────────────────
+
+/**
+ * Whether a profile or a custom format is Recyclarr's: what recyclarr.yml (and catasonarr.yml, for profiles) is
+ * exported with. Marked by itself when Recyclarr or an import of recyclarr.yml creates or changes it; a click
+ * changes it.
+ *
+ * @param {string} kind qualityprofile or customformat
+ * @param {object} item the profile or format
+ * @param {boolean} on whether it is marked
+ * @param {function(): Promise<void>} done draws the list again
+ * @returns {HTMLElement} the button
+ */
+function recyclarrMark(kind, item, on, done) {
+  return el('button', {
+    type: 'button',
+    className: on ? 'badge recyclarr-mark' : 'badge off recyclarr-mark',
+    textContent: on ? 'Recyclarr' : 'local',
+    tip: on
+      ? 'Recyclarr’s: it goes to the exported recyclarr.yml. Click: only Catasonarr’s'
+      : 'Only Catasonarr’s: not in the exported recyclarr.yml. Click: Recyclarr’s',
+    onclick: async () => {
+      try {
+        await api('PUT', `/api/v1/${kind}/${item.id}/recyclarr`, { managed: !on });
+        toast(`${item.name}: ${on ? 'only Catasonarr’s' : 'Recyclarr’s'}`);
+        await done();
+      } catch (e) {
+        toast(e.message, true);
+      }
+    },
+  });
+}
+
+/** The changes that may make the repository's recyclarr.yml or catasonarr.yml differ from Catasonarr. */
+const YAML_CHANGES =
+  /^\/api\/(v3\/(qualityprofile|customformat|qualitydefinition|delayprofile)|v1\/(qualityprofile|customformat\/trash))/;
+let yamlCheck = 0;
+
+/** After a change (several calls of one Save count once), compares the repository's files with Catasonarr. */
+function checkYamlSoon() {
+  clearTimeout(yamlCheck);
+  yamlCheck = setTimeout(showYamlChanges, 700);
+}
+
+/**
+ * Shows the repository's recyclarr.yml and catasonarr.yml written again, with what differs, when Catasonarr no longer
+ * matches them: to commit, or Recyclarr's next sync (and the next start) would undo the change. Nothing when the
+ * files are not mounted or still match.
+ */
+async function showYamlChanges() {
+  let files;
+  try {
+    files = await api('GET', '/api/v1/profiles/changes');
+  } catch {
+    return;
+  }
+  const changed = files.filter((f) => f.changed);
+  if (!changed.length) {
+    return;
+  }
+  const parts = changed.flatMap((f) => {
+    const area = el('textarea', { className: 'json', rows: 12, readOnly: true, value: f.text, 'aria-label': f.name });
+    return [
+      el('h3', { textContent: f.name, tip: f.path }),
+      el(
+        'ul',
+        { className: 'yaml-differences' },
+        f.differences.map((d) => el('li', { textContent: d })),
+      ),
+      area,
+      el('div', { className: 'toolbar' }, [
+        button('Copy', `Copy the new ${f.name}`, async () => {
+          try {
+            await navigator.clipboard.writeText(f.text);
+            toast('Copied');
+          } catch {
+            area.select();
+            toast('Select and copy it by hand', true);
+          }
+        }),
+        button('Download', `Save the new ${f.name}`, () => download(f.name, f.text)),
+      ]),
+    ];
+  });
+  const dialog = modal(
+    changed.length === 1 ? `${changed[0].name} changed` : 'recyclarr.yml and catasonarr.yml changed',
+    [
+      el('p', {
+        className: 'muted small',
+        textContent:
+          'Catasonarr no longer matches the repository’s file. Commit the new one in microshift/apps/catacumbas69-apps/catasonarr/profiles/, or Recyclarr’s next sync (and Catasonarr’s next start) undoes the change.',
+      }),
+      ...parts,
+      el('div', { className: 'browser-actions' }, [button('Close', 'Close', () => dialog.close(), 'primary')]),
+    ],
+    'quality-profile',
+  );
+}
+
+const YAML_FILES = [
+  {
+    name: 'recyclarr.yml',
+    tip: 'Profiles, sizes of the qualities the TRaSH Guides size, and their custom formats (by trash_id), as Recyclarr reads them',
+  },
+  {
+    name: 'catasonarr.yml',
+    tip: 'What Recyclarr does not cover: the cap on each episode, the default profile, delay profiles, other sizes and own custom formats',
+  },
+];
+
+/**
+ * Saves a text as a file in the browser's downloads.
+ *
+ * @param {string} name the file's name
+ * @param {string} text its content
+ */
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/yaml' }));
+  const a = el('a', { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Shows recyclarr.yml and catasonarr.yml, each to copy or download. Custom formats without a trash_id are matched
+ * with the TRaSH Guides first.
+ */
+async function exportYamlDialog() {
+  let texts;
+  try {
+    texts = await Promise.all(
+      YAML_FILES.map((f) => api('GET', `/api/v1/profiles/${f.name}`, undefined, { text: true })),
+    );
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
+  const parts = YAML_FILES.flatMap((f, i) => {
+    const area = el('textarea', { className: 'json', rows: 14, readOnly: true, value: texts[i], 'aria-label': f.name });
+    return [
+      el('h3', { textContent: f.name, tip: f.tip }),
+      area,
+      el('div', { className: 'toolbar' }, [
+        button('Copy', `Copy ${f.name}`, async () => {
+          try {
+            await navigator.clipboard.writeText(texts[i]);
+            toast('Copied');
+          } catch {
+            area.select();
+            toast('Select and copy it by hand', true);
+          }
+        }),
+        button('Download', `Save ${f.name}`, () => download(f.name, texts[i])),
+      ]),
+    ];
+  });
+  const dialog = modal(
+    'Export YAML',
+    [
+      el('p', {
+        className: 'muted small',
+        textContent:
+          'Only what is marked Recyclarr (Quality profiles, Custom formats) and those profiles’ own settings. For the repository: recyclarr.yml in microshift/apps/media/recyclarr/ (Recyclarr syncs it through /recyclarr), catasonarr.yml in microshift/apps/catacumbas69-apps/catasonarr/profiles/ (Catasonarr reads it at start).',
+      }),
+      ...parts,
+      el('div', { className: 'browser-actions' }, [button('Close', 'Close', () => dialog.close())]),
+    ],
+    'quality-profile',
+  );
+}
+
+/**
+ * Applies recyclarr.yml and catasonarr.yml, pasted or read from files, in that order (the second names the profiles
+ * the first makes); then shows what changed and what was left out.
+ *
+ * @param {function(): Promise<void>} done draws the list again
+ */
+function importYamlDialog(done) {
+  const areas = YAML_FILES.map((f) =>
+    el('textarea', {
+      className: 'json',
+      rows: 10,
+      placeholder: `Paste ${f.name}, or choose the file`,
+      'aria-label': f.name,
+    }),
+  );
+  const parts = YAML_FILES.flatMap((f, i) => {
+    const chooser = el('input', {
+      type: 'file',
+      accept: '.yml,.yaml,text/yaml,application/yaml',
+      'aria-label': `Choose ${f.name}`,
+      onchange: async (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          areas[i].value = await file.text();
+        }
+      },
+    });
+    return [el('h3', { textContent: f.name, tip: f.tip }), areas[i], el('div', { className: 'toolbar' }, [chooser])];
+  });
+  const report = el('div', { className: 'import-report' });
+  const run = async (e) => {
+    const b = e.currentTarget;
+    const chosen = YAML_FILES.map((f, i) => [f.name, areas[i].value]).filter(([, text]) => text.trim());
+    if (!chosen.length) {
+      toast('Paste or choose at least one file', true);
+      return;
+    }
+    b.disabled = true;
+    const lines = [];
+    try {
+      for (const [name, text] of chosen) {
+        const r = await api('POST', `/api/v1/profiles/${name}`, text, { text: true });
+        lines.push(el('h4', { textContent: name }));
+        lines.push(
+          el(
+            'ul',
+            {},
+            [
+              ...r.changes.map((c) => el('li', { textContent: c })),
+              ...r.warnings.map((w) => el('li', { className: 'warning', textContent: w })),
+              ...(r.missingProfiles || []).map((m) =>
+                el('li', { className: 'warning', textContent: `No profile ${m}: import recyclarr.yml first` }),
+              ),
+            ].concat(r.changes.length || r.warnings.length ? [] : [el('li', { textContent: 'Nothing to change' })]),
+          ),
+        );
+      }
+      toast('Imported');
+      await done();
+    } catch (err) {
+      lines.push(el('p', { className: 'warning', textContent: err.message }));
+      toast(err.message, true);
+    }
+    report.replaceChildren(...lines);
+    b.disabled = false;
+  };
+  const dialog = modal(
+    'Import YAML',
+    [
+      el('p', {
+        className: 'muted small',
+        textContent:
+          'recyclarr.yml is applied as Recyclarr would (custom formats by trash_id come from the TRaSH Guides), then catasonarr.yml. Profiles and formats are found by name.',
+      }),
+      ...parts,
+      report,
+      el('div', { className: 'browser-actions' }, [
+        button('Close', 'Close', () => dialog.close()),
+        button('Import', 'Apply the files given', run, 'primary'),
+      ]),
+    ],
+    'quality-profile',
+  );
 }
 
 /**
@@ -6032,6 +6472,48 @@ function qualityProfileDialog(profile, done) {
     f,
     score(f.score, `${f.name}: added to a release’s score when it has this format`),
   ]);
+  // Catasonarr's own cap on each episode (orch.md decision 152), kept apart from Sonarr's profile
+  const capMb = textField(
+    0,
+    'The most an episode may take, in MB; 0 for no cap. A season pack passes when each episode fits',
+    {
+      type: 'number',
+      min: 0,
+      step: 1,
+      size: 8,
+    },
+  );
+  const capMinutes = textField(0, 'The cap applies to episodes this long or shorter; 0 for every length', {
+    type: 'number',
+    min: 0,
+    step: 1,
+    size: 5,
+  });
+  const capHint = el('span', { className: 'muted small' });
+  const hint = () => {
+    const mb = Number(capMb.value);
+    const minutes = Number(capMinutes.value);
+    capHint.textContent =
+      mb > 0
+        ? `${(mb / 1024).toLocaleString(undefined, { maximumFractionDigits: 2 })} GB per episode, ${
+            minutes > 0 ? `episodes up to ${minutes} min` : 'every length'
+          }; also specials and episodes of unknown length`
+        : 'No cap: only the quality sizes (MB per minute) limit an episode';
+  };
+  capMb.addEventListener('input', hint);
+  capMinutes.addEventListener('input', hint);
+  hint();
+  let keptCap = { maxEpisodeSizeMb: null, upToMinutes: null };
+  if (p.id) {
+    api('GET', `/api/v1/qualityprofile/${p.id}/limits`)
+      .then((l) => {
+        keptCap = l;
+        capMb.value = l.maxEpisodeSizeMb || 0;
+        capMinutes.value = l.upToMinutes || 0;
+        hint();
+      })
+      .catch((e) => toast(e.message, true));
+  }
   const save = async () => {
     const body = {
       ...p,
@@ -6045,8 +6527,16 @@ function qualityProfileDialog(profile, done) {
       minUpgradeFormatScore: Number(minUpgrade.value),
       formatItems: formatScores.map(([f, c]) => ({ ...f, score: Number(c.value) })),
     };
+    const cap = { maxEpisodeSizeMb: Number(capMb.value) || 0, upToMinutes: Number(capMinutes.value) || 0 };
     try {
-      await api(p.id ? 'PUT' : 'POST', p.id ? `/api/v3/qualityprofile/${p.id}` : '/api/v3/qualityprofile', body);
+      const saved = await api(
+        p.id ? 'PUT' : 'POST',
+        p.id ? `/api/v3/qualityprofile/${p.id}` : '/api/v3/qualityprofile',
+        body,
+      );
+      if (cap.maxEpisodeSizeMb !== (keptCap.maxEpisodeSizeMb || 0) || cap.upToMinutes !== (keptCap.upToMinutes || 0)) {
+        await api('PUT', `/api/v1/qualityprofile/${saved.id}/limits`, cap);
+      }
       dialog.close();
       toast(`${body.name} saved`);
       await done();
@@ -6069,6 +6559,18 @@ function qualityProfileDialog(profile, done) {
         textContent: 'Ticked ones are wanted; a group’s qualities are equal, and the group is the cutoff when chosen.',
       }),
       list,
+      el('h3', { textContent: 'Size' }),
+      el('div', { className: 'form' }, [
+        ...formRow('Cap on each episode (MB)', capMb),
+        ...formRow('For episodes up to (min)', capMinutes),
+        el('span'),
+        capHint,
+      ]),
+      el('p', {
+        className: 'muted small',
+        textContent:
+          'Catasonarr’s own: Sonarr has no cap per episode. The sizes per minute of each quality are in Media management → Qualities.',
+      }),
       el('h3', { textContent: 'Custom formats' }),
       el('div', { className: 'form' }, [
         ...formRow('Minimum score', minScore),

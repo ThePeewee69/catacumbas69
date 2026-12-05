@@ -9,6 +9,7 @@ resources:
   - prometheus-route.yaml
   - apps-podmonitor.yaml
   - pulsar-podmonitor.yaml
+  - recyclarr-podmonitor.yaml
 generatorOptions:
   disableNameSuffixHash: true
   labels:

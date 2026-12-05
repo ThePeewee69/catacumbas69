@@ -57,6 +57,12 @@
             <groupId>io.opentelemetry</groupId>
             <artifactId>opentelemetry-api</artifactId>
         </dependency>
+        <!-- recyclarr.yml and catasonarr.yml read (orch.md decision 152); Spring Boot already brings it, named here
+             because the code uses it. Version from Spring Boot's BOM -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
         <!-- The pages that update themselves (orch.md decision 118) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

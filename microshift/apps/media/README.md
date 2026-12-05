@@ -1,11 +1,12 @@
 # Media apps on MicroShift
 
-The media apps that run on meloes, in the namespace `media` (orch.md decision 116). For now only **Seerr**; the
+The media apps that run on meloes, in the namespace `media` (orch.md decision 116): **Seerr** and **Recyclarr**; the
 others still run in K3s (`apps/media/`) and come here when they leave it.
 
 | App | Port | Route | Login |
 |---|---|---|---|
 | Seerr | 5055 | `https://seerr.catacumbas69.com` | Seerr's own, with Plex accounts |
+| Recyclarr | 7982 (API), 7983 (health, metrics) | none | its API key, only for its own CLI |
 
 ## Seerr
 
@@ -38,3 +39,37 @@ trust-manager writes in `media`), so it reaches Catasonarr through its Route.
 
 Change the tag in `seerr/seerr-deployment.yaml` to the new release (<https://github.com/seerr-team/seerr/releases>),
 commit, push and Sync. Read the release notes first: Seerr's own database is migrated when it starts.
+
+## Recyclarr
+
+[Recyclarr](https://recyclarr.dev) 9 (orch.md decision 152) syncs Catasonarr's series profile, `recyclarr/recyclarr.yml`
+(qualities, sizes, the TRaSH Guides' custom formats), into Catasonarr every **Sunday at 04:17** (Lisbon;
+`recyclarr/settings.yml`). Official image `ghcr.io/recyclarr/recyclarr:9` (every 9.x); ArgoCD Application `recyclarr`
+(manual Sync). Since 9.0 it is a server: it clones the TRaSH Guides from GitHub when it starts (an emptyDir) and keeps
+its sync state on a 1 Gi volume (`recyclarr-state`; lost, it finds the custom formats again by name). It reaches
+Catasonarr inside the cluster, `http://catasonarr.catacumbas69-apps.svc.cluster.local:8086/recyclarr`: under
+`/recyclarr` Catasonarr says it is Sonarr, which Recyclarr requires. What Recyclarr does not cover is in
+`microshift/apps/catacumbas69-apps/catasonarr/profiles/catasonarr.yml`, which Catasonarr applies itself.
+
+### First time
+
+1. **Secrets** (on the Mac; nothing to type; after `catasonarr-secret.sh api-key`):
+   ```
+   bash microshift/apps/media/recyclarr/recyclarr-secret.sh
+   ```
+   It makes Recyclarr's own API key (`media/recyclarr-api-key`) and copies Catasonarr's into `media`
+   (`media/catasonarr-api-key`), both on meloes. Run it again after changing Catasonarr's key.
+2. **Sync** `recyclarr` in ArgoCD (after the push that brings `microshift/argocd/recyclarr.yaml`). The first start
+   clones the guides: up to a few minutes before it is ready.
+3. A sync now, instead of waiting for Sunday:
+   ```
+   oc -n media exec deploy/recyclarr -- recyclarr sync
+   ```
+
+### Every change
+
+A change in Catasonarr's settings that recyclarr.yml holds (the profile, the sizes, the guides' custom formats):
+Catasonarr → Quality profiles → **Export YAML**: its recyclarr.yml holds only the profiles and custom formats marked
+**Recyclarr** (what Recyclarr synced, or an import of recyclarr.yml brought), so it replaces `recyclarr/recyclarr.yml`
+whole. Commit, push and Sync; the new ConfigMap restarts Recyclarr. Without it, Sunday's sync undoes the change.
+

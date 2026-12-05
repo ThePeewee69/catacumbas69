@@ -1,0 +1,21 @@
+# Recyclarr's metrics (orch.md decision 152): the management port's /metrics (syncs, their outcome and duration).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: recyclarr
+spec:
+  namespaceSelector:
+    matchNames:
+      - media
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: recyclarr
+  podMetricsEndpoints:
+    - port: management
+      path: /metrics
+      interval: 60s
+      # `action: replace` is the default, but written out: the CRD fills it in, and ArgoCD would show OutOfSync
+      relabelings:
+        - action: replace
+          sourceLabels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+          targetLabel: app

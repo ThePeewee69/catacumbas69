@@ -1,0 +1,15 @@
+# Recyclarr's state (orch.md decision 152): the sync state that ties each TRaSH Guides trash_id to its custom format's
+# id in Catasonarr, and the server's database. On meloes' own disk; the guides' clones are in an emptyDir.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: recyclarr-state
+  labels:
+    app.kubernetes.io/name: recyclarr
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: topolvm-provisioner

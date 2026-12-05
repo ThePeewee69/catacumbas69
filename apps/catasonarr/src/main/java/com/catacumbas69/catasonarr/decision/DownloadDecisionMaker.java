@@ -8,6 +8,7 @@ import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.History;
 import com.catacumbas69.catasonarr.model.Indexer;
 import com.catacumbas69.catasonarr.model.PendingRelease;
+import com.catacumbas69.catasonarr.model.ProfileLimits;
 import com.catacumbas69.catasonarr.model.QualityDefinition;
 import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.ReleaseInfo;
@@ -117,13 +118,14 @@ public class DownloadDecisionMaker {
         this.queue = queue;
         this.mongo = mongo;
         this.clock = clock;
-        this.specs = List.of(this::acceptableSize, this::maximumSize, this::minimumAge, this::torrentSeeding,
-                this::notSample, this::rawDisk, this::fullSeason, this::multiSeason, this::splitEpisode,
-                this::seasonPackOnly, this::qualityAllowed, this::customFormatAllowed, this::upgradeAllowed,
-                this::upgradeDisk, this::sameEpisodesGrab, this::repack, this::animeVersionUpgrade,
-                this::releaseRestrictions, this::protocol, this::indexerTag, this::blocklisted, this::queueSpec,
-                this::alreadyImported, this::historySpec, this::proper, this::monitoredEpisode, this::delay,
-                this::seriesSpec, this::seasonMatch, this::episodeRequested, this::singleEpisodeSearchMatch);
+        this.specs = List.of(this::acceptableSize, this::maximumSize, this::episodeSizeCap, this::minimumAge,
+                this::torrentSeeding, this::notSample, this::rawDisk, this::fullSeason, this::multiSeason,
+                this::splitEpisode, this::seasonPackOnly, this::qualityAllowed, this::customFormatAllowed,
+                this::upgradeAllowed, this::upgradeDisk, this::sameEpisodesGrab, this::repack,
+                this::animeVersionUpgrade, this::releaseRestrictions, this::protocol, this::indexerTag,
+                this::blocklisted, this::queueSpec, this::alreadyImported, this::historySpec, this::proper,
+                this::monitoredEpisode, this::delay, this::seriesSpec, this::seasonMatch, this::episodeRequested,
+                this::singleEpisodeSearchMatch);
         this.diskSpecs = List.of(this::freeSpace);
     }
 
@@ -294,6 +296,37 @@ public class DownloadDecisionMaker {
         }
         return Rejection.of("maximumSizeExceeded", size(r.release.size()) + " is too big, maximum size is "
                 + size(max) + " (Settings → Indexers → Maximum Size)");
+    }
+
+    /**
+     * Catasonarr's own: the quality profile's cap on each episode (orch.md decision 152). A season pack passes when
+     * each of its episodes fits, unlike Sonarr's Maximum Size, which weighs the whole release. It applies to specials
+     * and to episodes of unknown length too.
+     */
+    private Rejection episodeSizeCap(RemoteEpisode r, SearchCriteria c, Settings s) {
+        if (r.release.size() == 0 || r.episodes.isEmpty() || r.profile == null) {
+            return null;
+        }
+        ProfileLimits limits = mongo.findById(r.profile.id(), ProfileLimits.class);
+        if (limits == null || !limits.capped()) {
+            return null;
+        }
+        int runtime = 0;
+        for (Episode e : r.episodes) {
+            runtime = Math.max(runtime, e.runtime() > 0 ? e.runtime() : r.series.runtime());
+        }
+        if (!limits.appliesTo(runtime)) {
+            return null;
+        }
+        long each = r.release.size() / r.episodes.size();
+        long cap = limits.maxEpisodeSizeMb() * MB;
+        if (each <= cap) {
+            return null;
+        }
+        String upTo = limits.upToMinutes() == null || limits.upToMinutes() <= 0 ? ""
+                : ", episodes up to " + limits.upToMinutes() + " min";
+        return Rejection.of("episodeSizeCapExceeded", size(each) + (r.episodes.size() > 1 ? " per episode" : "")
+                + " is larger than the profile's cap " + size(cap) + " (" + r.profile.name() + upTo + ")");
     }
 
     /** Sonarr applies it to usenet only; Catasonarr, torrents only, applies it to torrents (decision 122). */

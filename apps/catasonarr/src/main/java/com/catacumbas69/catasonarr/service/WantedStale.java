@@ -31,6 +31,18 @@ public record WantedStale(String reason, String subject, String actor, Set<Integ
     }
 
     /**
+     * Several series' profiles changed at once, as the series editor changes them (orch.md decision 151).
+     *
+     * @param seriesIds the series
+     * @param subject what changed
+     * @param actor who changed it
+     * @return the notice
+     */
+    public static WantedStale manySeries(Set<Integer> seriesIds, String subject, String actor) {
+        return new WantedStale("series", subject, actor, Set.copyOf(seriesIds), Set.of(), false, Flow.current());
+    }
+
+    /**
      * Profiles changed, or a custom format they score.
      *
      * @param reason {@code qualityprofile} or {@code customformat}

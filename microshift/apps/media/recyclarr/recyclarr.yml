@@ -1,0 +1,133 @@
+# Catasonarr's series profile for Recyclarr (orch.md decision 152). Recyclarr (this folder) syncs it into Catasonarr
+# every Sunday at 04:17 through Catasonarr's /recyclarr path. After a change in Catasonarr's settings, take the new
+# file from Catasonarr's Export YAML and commit it here, or the next sync undoes the change. What Recyclarr does not
+# cover (the cap on each episode, the default profile, the delay profile, the other sizes and the WEB custom format)
+# is in microshift/apps/catacumbas69-apps/catasonarr/profiles/catasonarr.yml. Only "Séries 1080p" is here: Recyclarr
+# leaves the other profiles as they are.
+#
+# Plex on Apple TV plays files directly and the NAS is short of space: 1080p, 720p as the fallback, no Remux.
+# WEB-1080p and Bluray-1080p are one group, the cutoff: no upgrade between them, WEB preferred by the WEB custom
+# format's points. HDTV-1080p and 720p only after the delay profile's 24 hours (catasonarr.yml).
+sonarr:
+  catasonarr:
+    base_url: !env_var CATASONARR_URL
+    api_key: !env_var CATASONARR_API_KEY
+    delete_old_custom_formats: false
+    # MB per minute: 45 preferred and most for what the profile allows (a 60-minute episode up to ~2.6 GB); the
+    # TRaSH Guides' minimums, but 15 for Bluray-1080p (the guides' 50.4 is above 45). The rest as the guides have them.
+    quality_definition:
+      type: series
+      qualities:
+        - name: "HDTV-720p"
+          min: 10
+          preferred: 45
+          max: 45
+        - name: "HDTV-1080p"
+          min: 15
+          preferred: 45
+          max: 45
+        - name: "WEBRip-720p"
+          min: 10
+          preferred: 45
+          max: 45
+        - name: "WEBDL-720p"
+          min: 10
+          preferred: 45
+          max: 45
+        - name: "Bluray-720p"
+          min: 17.1
+          preferred: 45
+          max: 45
+        - name: "WEBRip-1080p"
+          min: 15
+          preferred: 45
+          max: 45
+        - name: "WEBDL-1080p"
+          min: 15
+          preferred: 45
+          max: 45
+        - name: "Bluray-1080p"
+          min: 15
+          preferred: 45
+          max: 45
+        - name: "Bluray-1080p Remux"
+          min: 69.1
+          preferred: 995
+          max: unlimited
+        - name: "HDTV-2160p"
+          min: 25
+          preferred: 995
+          max: unlimited
+        - name: "WEBRip-2160p"
+          min: 25
+          preferred: 995
+          max: unlimited
+        - name: "WEBDL-2160p"
+          min: 25
+          preferred: 995
+          max: unlimited
+        - name: "Bluray-2160p"
+          min: 94.6
+          preferred: 995
+          max: unlimited
+        - name: "Bluray-2160p Remux"
+          min: 187.4
+          preferred: 995
+          max: unlimited
+    quality_profiles:
+      - name: "Séries 1080p"
+        # The WEB custom format is Catasonarr's own (catasonarr.yml): Recyclarr keeps its score
+        reset_unmatched_scores:
+          enabled: true
+          except:
+            - "WEB"
+        upgrade:
+          allowed: true
+          until_quality: "WEB/Bluray 1080p"
+          until_score: 0
+        min_format_score: 0
+        min_upgrade_format_score: 1
+        quality_sort: top
+        # Best first; every quality listed, the ones not wanted with enabled: false
+        qualities:
+          - name: "WEB/Bluray 1080p"
+            qualities:
+              - "WEBDL-1080p"
+              - "WEBRip-1080p"
+              - "Bluray-1080p"
+          - name: "HDTV-1080p"
+          - name: "WEB/Bluray 720p"
+            qualities:
+              - "WEBDL-720p"
+              - "WEBRip-720p"
+              - "Bluray-720p"
+          - name: "Bluray-2160p Remux"
+            enabled: false
+          - name: "Bluray-2160p"
+            enabled: false
+          - name: "WEBDL-2160p"
+            enabled: false
+          - name: "WEBRip-2160p"
+            enabled: false
+          - name: "HDTV-2160p"
+            enabled: false
+          - name: "Bluray-1080p Remux"
+            enabled: false
+          - name: "Raw-HD"
+            enabled: false
+          - name: "HDTV-720p"
+            enabled: false
+          - name: "Bluray-576p"
+            enabled: false
+          - name: "Bluray-480p"
+            enabled: false
+          - name: "DVD"
+            enabled: false
+          - name: "WEBDL-480p"
+            enabled: false
+          - name: "WEBRip-480p"
+            enabled: false
+          - name: "SDTV"
+            enabled: false
+          - name: "Unknown"
+            enabled: false

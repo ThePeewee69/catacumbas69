@@ -1,11 +1,15 @@
 package com.catacumbas69.catasonarr.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catacumbas69.catasonarr.model.FormatItem;
 import com.catacumbas69.catasonarr.model.ProfileItem;
 import com.catacumbas69.catasonarr.model.QualityProfile;
+import com.catacumbas69.catasonarr.model.Specification;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -46,6 +50,26 @@ class QualityServiceTest {
         assertThat(QualityService.sameGrading(hd, renamed)).isTrue();
         assertThat(QualityService.sameGrading(hd, otherCutoff)).isFalse();
         assertThat(QualityService.sameGrading(hd, scored)).isFalse();
+    }
+
+    @Test
+    void conditions_areCheckedAsSonarrChecksThem() {
+        assertThatCode(() -> QualityService.validateCondition(condition("ReleaseTitleSpecification",
+                Map.of("value", "\\b(x|h)265\\b")))).doesNotThrowAnyException();
+        assertThatCode(() -> QualityService.validateCondition(condition("SizeSpecification",
+                Map.of("min", 1, "max", 4.5)))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> QualityService.validateCondition(condition("ReleaseTitleSpecification",
+                Map.of("value", "(x265")))).hasMessageContaining("invalid expression");
+        assertThatThrownBy(() -> QualityService.validateCondition(condition("SizeSpecification",
+                Map.of("min", 4, "max", 2)))).hasMessageContaining("maximum size");
+        assertThatThrownBy(() -> QualityService.validateCondition(condition("NopeSpecification", Map.of())))
+                .hasMessageContaining("Unknown condition");
+        assertThatThrownBy(() -> QualityService.validateCondition(new Specification("SourceSpecification", " ",
+                false, false, Map.of("value", 3)))).hasMessageContaining("needs a name");
+    }
+
+    private static Specification condition(String implementation, Map<String, Object> values) {
+        return new Specification(implementation, "x265", false, false, values);
     }
 
     private static QualityProfile profile(QualityProfile p, String name, int cutoff, List<FormatItem> formats) {

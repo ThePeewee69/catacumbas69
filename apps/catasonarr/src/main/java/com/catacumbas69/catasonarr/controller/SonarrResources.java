@@ -26,6 +26,7 @@ import com.catacumbas69.catasonarr.model.QualityDefinition;
 import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Season;
 import com.catacumbas69.catasonarr.model.Series;
+import com.catacumbas69.catasonarr.model.Languages;
 import com.catacumbas69.catasonarr.model.Specification;
 import com.catacumbas69.catasonarr.model.Tag;
 import com.catacumbas69.catasonarr.quality.Qualities;
@@ -51,15 +52,21 @@ import java.util.TreeSet;
 public final class SonarrResources {
 
     private static final String WIKI = "https://wiki.servarr.com/sonarr/settings#custom-formats-2";
-    private static final Map<String, String> IMPLEMENTATION_NAMES = Map.of(
-            "ReleaseTitleSpecification", "Release Title",
-            "ReleaseGroupSpecification", "Release Group",
-            "LanguageSpecification", "Language",
-            "SourceSpecification", "Source",
-            "ResolutionSpecification", "Resolution",
-            "SizeSpecification", "Size",
-            "IndexerFlagSpecification", "Indexer Flag",
-            "ReleaseTypeSpecification", "Release Type");
+    private static final Map<String, String> IMPLEMENTATION_NAMES = implementationNames();
+
+    /** Sonarr's indexer flags, as {@code TorznabClient} sets them (orch.md decision 151). */
+    private static final Map<Integer, String> INDEXER_FLAGS = indexerFlags();
+
+    /** Sonarr's resolutions. */
+    private static final List<Integer> RESOLUTIONS = List.of(0, 360, 480, 540, 576, 720, 1080, 2160);
+
+    /** Sonarr's sources, in the order of {@code QualitySource}. */
+    private static final List<String> SOURCES = List.of("Unknown", "Television", "TelevisionRaw", "Web", "WebRip",
+            "DVD", "Bluray", "BlurayRaw");
+
+    /** Sonarr's release types. */
+    private static final List<String> RELEASE_TYPES = List.of("Unknown", "Single Episode", "Multi-Episode",
+            "Season Pack");
 
     private SonarrResources() {
     }
@@ -219,7 +226,7 @@ public final class SonarrResources {
                         s.required(), fields(s)));
             }
         }
-        return new CustomFormatResource(f.id(), f.name(), f.includeCustomFormatWhenRenaming(), specs);
+        return new CustomFormatResource(f.id(), f.name(), f.includeCustomFormatWhenRenaming(), specs, f.trashId());
     }
 
     /**
@@ -239,7 +246,7 @@ public final class SonarrResources {
                 specs.add(new Specification(s.implementation(), s.name(), s.negate(), s.required(), values));
             }
         }
-        return new CustomFormat(r.id(), r.name(), r.includeCustomFormatWhenRenaming(), specs);
+        return new CustomFormat(r.id(), r.name(), r.includeCustomFormatWhenRenaming(), specs, r.trashId());
     }
 
     /**
@@ -295,19 +302,20 @@ public final class SonarrResources {
         return switch (impl) {
             case "SizeSpecification" -> List.of(
                     new CustomFormatResource.Field(0, "min", "Minimum Size", "GB", v.getOrDefault("min", 0),
-                            "number", false, "normal", true),
+                            "number", false, "normal", true, null),
                     new CustomFormatResource.Field(1, "max", "Maximum Size", "GB", v.getOrDefault("max", 0),
-                            "number", false, "normal", true));
+                            "number", false, "normal", true, null));
             case "LanguageSpecification" -> List.of(
                     new CustomFormatResource.Field(0, "value", "Language", null, v.getOrDefault("value", 0),
-                            "select", false, "normal", false),
+                            "select", false, "normal", false, selectOptions(impl)),
                     new CustomFormatResource.Field(1, "exceptLanguage", "Except Language", null,
-                            v.getOrDefault("exceptLanguage", false), "checkbox", false, "normal", false));
+                            v.getOrDefault("exceptLanguage", false), "checkbox", false, "normal", false, null));
             case "ReleaseTitleSpecification", "ReleaseGroupSpecification" -> List.of(
                     new CustomFormatResource.Field(0, "value", "Regular Expression", null, v.getOrDefault("value", ""),
-                            "textbox", false, "normal", false));
+                            "textbox", false, "normal", false, null));
             default -> List.of(new CustomFormatResource.Field(0, "value", IMPLEMENTATION_NAMES.getOrDefault(impl,
-                    "Value"), null, v.getOrDefault("value", 0), "select", false, "normal", false));
+                    "Value"), null, v.getOrDefault("value", 0), "select", false, "normal", false,
+                    selectOptions(impl)));
         };
     }
 
@@ -362,5 +370,68 @@ public final class SonarrResources {
     private static SeasonStatisticsResource seasonStatistics(Statistics s) {
         return new SeasonStatisticsResource(s.nextAiring(), s.previousAiring(), s.episodeFileCount(), s.episodeCount(),
                 s.totalEpisodeCount(), s.sizeOnDisk(), List.of(), s.percentOfEpisodes());
+    }
+
+    /** The kinds of condition, in the order the page offers them. */
+    private static Map<String, String> implementationNames() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("ReleaseTitleSpecification", "Release Title");
+        m.put("ReleaseGroupSpecification", "Release Group");
+        m.put("LanguageSpecification", "Language");
+        m.put("SourceSpecification", "Source");
+        m.put("ResolutionSpecification", "Resolution");
+        m.put("SizeSpecification", "Size");
+        m.put("IndexerFlagSpecification", "Indexer Flag");
+        m.put("ReleaseTypeSpecification", "Release Type");
+        return m;
+    }
+
+    private static Map<Integer, String> indexerFlags() {
+        Map<Integer, String> m = new LinkedHashMap<>();
+        m.put(1, "Freeleech");
+        m.put(2, "Halfleech");
+        m.put(4, "Double Upload");
+        m.put(8, "Internal");
+        m.put(16, "Scene");
+        m.put(32, "Freeleech 75%");
+        m.put(64, "Freeleech 25%");
+        m.put(128, "Nuked");
+        return m;
+    }
+
+    /**
+     * A select condition's choices, as Sonarr's page lists them (orch.md decision 151).
+     *
+     * @param implementation the condition's kind
+     * @return the choices, or {@code null} for a condition that is not a select
+     */
+    static List<CustomFormatResource.SelectOption> selectOptions(String implementation) {
+        List<CustomFormatResource.SelectOption> options = new ArrayList<>();
+        switch (implementation) {
+            case "LanguageSpecification" -> Languages.ALL.forEach(l -> options.add(
+                    new CustomFormatResource.SelectOption(l.id(), l.name(), options.size())));
+            case "SourceSpecification" -> SOURCES.forEach(n -> options.add(
+                    new CustomFormatResource.SelectOption(options.size(), n, options.size())));
+            case "ResolutionSpecification" -> RESOLUTIONS.forEach(r -> options.add(
+                    new CustomFormatResource.SelectOption(r, r == 0 ? "Unknown" : r + "p", options.size())));
+            case "IndexerFlagSpecification" -> INDEXER_FLAGS.forEach((v, n) -> options.add(
+                    new CustomFormatResource.SelectOption(v, n, options.size())));
+            case "ReleaseTypeSpecification" -> RELEASE_TYPES.forEach(n -> options.add(
+                    new CustomFormatResource.SelectOption(options.size(), n, options.size())));
+            default -> {
+                return null;
+            }
+        }
+        return options;
+    }
+
+    /**
+     * Whether a condition's kind is one Catasonarr knows.
+     *
+     * @param implementation e.g. {@code ReleaseTitleSpecification}
+     * @return it is
+     */
+    public static boolean knownCondition(String implementation) {
+        return implementation != null && IMPLEMENTATION_NAMES.containsKey(implementation);
     }
 }

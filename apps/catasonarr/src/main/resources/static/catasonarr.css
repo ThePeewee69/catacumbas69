@@ -758,6 +758,51 @@ textarea.json {
   cursor: pointer;
 }
 
+/* A custom format's TRaSH Guides id, the quality sizes, a YAML import's report (orch.md decision 152) */
+.trash-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.trash-id code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.quality-sizes input {
+  width: 7.5rem;
+}
+
+.import-report ul {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.25rem;
+}
+
+.import-report .warning {
+  color: var(--warning);
+}
+
+/* A profile's or a custom format's Recyclarr mark, a badge that is a button (orch.md decision 152) */
+button.recyclarr-mark {
+  min-height: 0;
+  cursor: pointer;
+  border: 0;
+  transition: opacity 0.2s;
+}
+
+button.recyclarr-mark:hover {
+  opacity: 0.8;
+}
+
+.yaml-differences {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.25rem;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
 /* A button that reads as a link: a profile's series (orch.md decision 151) */
 button.text-link {
   min-height: 0;

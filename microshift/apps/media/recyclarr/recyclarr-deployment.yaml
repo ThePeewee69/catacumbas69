@@ -1,0 +1,137 @@
+# Recyclarr 9 (orch.md decision 152): a server that syncs recyclarr.yml into Catasonarr on its own schedule
+# (settings.yml: Sunday at 04:17), with the TRaSH Guides' custom formats cloned from GitHub. It reaches Catasonarr in
+# its namespace through /recyclarr, the one path where Catasonarr says it is Sonarr (Recyclarr refuses anything
+# else), with Catasonarr's API key (copied into media by recyclarr-secret.sh). It reads its files only when it
+# starts: a commit that changes them restarts it (the ConfigMaps' names carry a hash of their content).
+# A sync by hand: oc -n media exec deploy/recyclarr -- recyclarr sync
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recyclarr
+  labels:
+    app.kubernetes.io/name: recyclarr
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # One server owns the state volume: the old pod stops before the new one mounts it
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: recyclarr
+  template:
+    metadata:
+      # Its metrics are on management /metrics (microshift/apps/monitoring/recyclarr-podmonitor.yaml)
+      labels:
+        app.kubernetes.io/name: recyclarr
+    spec:
+      automountServiceAccountToken: false
+      # restricted-v2: any user id of the namespace's range; the volumes are the pod's group's (fsGroup)
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: recyclarr
+          # Tag 9: every 9.x (Recyclarr publishes no latest); a major release only by changing it here
+          image: ghcr.io/recyclarr/recyclarr:9
+          imagePullPolicy: Always
+          env:
+            # The schedule's time zone
+            - name: TZ
+              value: Europe/Lisbon
+            # The server's API key from a file; RECYCLARR_API_KEY empty counts as unset (both set is refused)
+            - name: RECYCLARR_API_KEY
+              value: ""
+            - name: RECYCLARR_API_KEY_FILE
+              value: /secrets/api-key
+            - name: RECYCLARR_DATA_DIR
+              value: /data
+            - name: RECYCLARR_STATE_DIR
+              value: /state
+            - name: HOME
+              value: /tmp
+            # Read by recyclarr.yml (!env_var): Catasonarr's Recyclarr path, inside the cluster, and its API key
+            # (the copy recyclarr-secret.sh keeps in media)
+            - name: CATASONARR_URL
+              value: http://catasonarr.catacumbas69-apps.svc.cluster.local:8086/recyclarr
+            - name: CATASONARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: catasonarr-api-key
+                  key: api-key
+          ports:
+            - name: http
+              containerPort: 7982
+            - name: management
+              containerPort: 7983
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi   # Recyclarr measured near 280 Mi with the guides' clones
+          # The first start clones the TRaSH Guides before the server listens: up to 5 minutes
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: management
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: management
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: management
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: api-key
+              mountPath: /secrets
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: state
+              mountPath: /state
+            - name: tmp
+              mountPath: /tmp
+            - name: configs
+              mountPath: /config/configs
+              readOnly: true
+            - name: settings
+              mountPath: /config/settings.yml
+              subPath: settings.yml
+              readOnly: true
+      volumes:
+        - name: api-key
+          secret:
+            secretName: recyclarr-api-key
+            items:
+              - key: api-key
+                path: api-key
+        # The TRaSH Guides' clones: fetched again when the pod starts
+        - name: data
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: state
+          persistentVolumeClaim:
+            claimName: recyclarr-state
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        # recyclarr.yml (kustomization.yaml's configMapGenerator)
+        - name: configs
+          configMap:
+            name: recyclarr-configs
+        - name: settings
+          configMap:
+            name: recyclarr-settings

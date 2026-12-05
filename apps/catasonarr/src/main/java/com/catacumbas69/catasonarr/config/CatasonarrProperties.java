@@ -25,7 +25,9 @@ public record CatasonarrProperties(
         @Valid @NotNull Compat compat,
         @Valid @NotNull Metadata metadata,
         @Valid @NotNull Commands commands,
-        @Valid @NotNull Outside outside) {
+        @Valid @NotNull Outside outside,
+        @Valid @NotNull Trash trash,
+        @Valid @NotNull Profiles profiles) {
 
     /**
      * Pulsar clients.
@@ -121,5 +123,33 @@ public record CatasonarrProperties(
      */
     public record Outside(@NotBlank String pulsarServiceUrl, @NotBlank String pulsarBrokerUrl,
                           @NotBlank String mongodbHosts) {
+    }
+
+    /**
+     * The TRaSH Guides' custom formats on GitHub, for each format's {@code trash_id} (orch.md decision 152).
+     *
+     * @param apiUrl GitHub's API, e.g. {@code https://api.github.com}: one call lists the files
+     * @param rawUrl GitHub's raw files, e.g. {@code https://raw.githubusercontent.com}
+     * @param repository the guides' repository, {@code TRaSH-Guides/Guides}
+     * @param branch its branch, {@code master}
+     * @param maxAge how long the list fetched is kept before it is fetched again
+     */
+    public record Trash(
+            @NotBlank String apiUrl,
+            @NotBlank String rawUrl,
+            @NotBlank String repository,
+            @NotBlank String branch,
+            @NotNull Duration maxAge) {
+    }
+
+    /**
+     * The repository's profile files, mounted from a ConfigMap (orch.md decision 152). {@code catasonarr.yml} is
+     * applied at start when it changed; both are compared with what Catasonarr has after each change in Settings, so
+     * the page can show the files to commit.
+     *
+     * @param file catasonarr.yml's path, e.g. {@code /config/profiles/catasonarr.yml}; empty for none
+     * @param recyclarrFile recyclarr.yml's path, e.g. {@code /config/profiles/recyclarr.yml}; empty for none
+     */
+    public record Profiles(String file, String recyclarrFile) {
     }
 }
