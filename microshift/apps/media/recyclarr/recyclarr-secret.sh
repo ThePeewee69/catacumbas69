@@ -25,24 +25,32 @@ fail() {  # a refusal that cannot go unnoticed: red on a terminal, and NOTHING C
   exit 1
 }
 
-[[ $# -eq 0 ]] || { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ $# -eq 0 ]] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 on_meloes 'oc whoami' >/dev/null || fail "ssh $MELOES 'oc whoami' failed: is the ssh key set up?"
 on_meloes "oc -n catacumbas69-apps get secret catasonarr-api-key" >/dev/null 2>&1 \
   || fail "catacumbas69-apps/catasonarr-api-key does not exist: run catasonarr-secret.sh api-key first."
 on_meloes "oc create namespace $NS --dry-run=client -o yaml | oc apply -f -" >/dev/null
 
-# The copy: read and written inside one shell on meloes, the key only in its variable (printf is a builtin)
-on_meloes "k=\$(oc -n catacumbas69-apps get secret catasonarr-api-key -o go-template='{{index .data \"api-key\"}}') \
-  && printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: catasonarr-api-key\n  namespace: $NS\ntype: Opaque\ndata:\n  api-key: %s\n' \"\$k\" \
-  | oc apply -f -" >/dev/null
+# The copy: read and written inside one bash on meloes (its login shell is fish, which has no k=...), the key only
+# in its variable (printf is a builtin). The script is quoted ('SCRIPT'): nothing in it is expanded on the Mac; NS
+# goes as bash's first argument.
+ssh -o BatchMode=yes "$MELOES" bash -s -- "$NS" >/dev/null <<'SCRIPT'
+set -euo pipefail
+k=$(oc -n catacumbas69-apps get secret catasonarr-api-key -o go-template='{{index .data "api-key"}}')
+printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: catasonarr-api-key\n  namespace: %s\ntype: Opaque\ndata:\n  api-key: %s\n' \
+  "$1" "$k" | oc apply -f -
+SCRIPT
 echo "Secret $NS/catasonarr-api-key written (a copy of Catasonarr's)."
 
 if on_meloes "oc -n $NS get secret recyclarr-api-key" >/dev/null 2>&1; then
   echo "Secret $NS/recyclarr-api-key kept."
 else
-  on_meloes "k=\$(openssl rand -hex 32) \
-    && printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: recyclarr-api-key\n  namespace: $NS\ntype: Opaque\nstringData:\n  api-key: %s\n' \"\$k\" \
-    | oc apply -f -" >/dev/null
+  ssh -o BatchMode=yes "$MELOES" bash -s -- "$NS" >/dev/null <<'SCRIPT'
+set -euo pipefail
+k=$(openssl rand -hex 32)
+printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: recyclarr-api-key\n  namespace: %s\ntype: Opaque\nstringData:\n  api-key: %s\n' \
+  "$1" "$k" | oc apply -f -
+SCRIPT
   echo "Secret $NS/recyclarr-api-key written."
 fi
 
