@@ -693,6 +693,135 @@ input[type='checkbox'] {
   border-color: transparent;
 }
 
+/* A score below 0 (orch.md decision 151) */
+.badge.off {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: transparent;
+}
+
+/* The custom format editor (orch.md decision 151): each condition in its card, its fields beneath */
+.conditions {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.condition {
+  padding: 0.6rem 0.8rem;
+  background: var(--panel-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: border-color 0.2s;
+}
+
+.condition:hover {
+  border-color: var(--border-strong);
+}
+
+.condition-head,
+.condition-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.condition-fields {
+  margin-top: 0.5rem;
+}
+
+.condition-head strong {
+  min-width: 7.5rem;
+}
+
+.condition-expression {
+  flex: 1;
+}
+
+.condition-expression input {
+  width: 100%;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+textarea.json {
+  width: 100%;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.import-json {
+  margin: 0.5rem 0;
+}
+
+.import-json summary {
+  cursor: pointer;
+}
+
+/* A button that reads as a link: a profile's series (orch.md decision 151) */
+button.text-link {
+  min-height: 0;
+  padding: 0;
+  color: var(--accent-text);
+  background: none;
+  border: 0;
+  transition: color 0.2s;
+}
+
+button.text-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* The default quality profile's star, and the stars that make another the default */
+.default-star {
+  min-height: 0;
+  padding: 0 0.2rem;
+  font-size: 1.1rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  transition:
+    color 0.2s,
+    transform 0.2s;
+}
+
+button.default-star:hover {
+  color: #facc15;
+  transform: scale(1.15);
+}
+
+.default-star.on {
+  color: #facc15;
+}
+
+/* The series of a profile or a quality, with their scores */
+.quality-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.choose-list {
+  max-height: 50vh;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.choose-list li {
+  padding: 0.2rem 0;
+}
+
+/* The scores and qualities of a series' files, on its page (orch.md decision 151) */
+.on-disk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin: 0.25rem 0;
+}
+
 .form-note {
   margin: -0.4rem 0 0;
 }

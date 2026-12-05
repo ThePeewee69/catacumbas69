@@ -778,12 +778,24 @@ async function forceRefreshAll() {
   await command({ name: 'RefreshSeries', forceMediaCovers: true }, 'Force refresh of every series and picture');
 }
 
+/**
+ * The quality profiles with the default first and marked ★ (orch.md decision 151): Add series and the library
+ * import start on it, and another can still be chosen.
+ *
+ * @returns {Promise<Array<object>>} the profiles
+ */
+async function profilesDefaultFirst() {
+  const [profiles, chosen] = await Promise.all([
+    api('GET', '/api/v3/qualityprofile'),
+    api('GET', '/api/v1/qualityprofile/default'),
+  ]);
+  const first = profiles.filter((p) => p.id === chosen.id).map((p) => ({ ...p, name: `${p.name} ★` }));
+  return first.concat(profiles.filter((p) => p.id !== chosen.id));
+}
+
 /** Searches TVmaze and adds a series. */
 async function addPage() {
-  const [folders, profiles] = await Promise.all([
-    api('GET', '/api/v3/rootfolder'),
-    api('GET', '/api/v3/qualityprofile'),
-  ]);
+  const [folders, profiles] = await Promise.all([api('GET', '/api/v3/rootfolder'), profilesDefaultFirst()]);
   const results = el('div', { className: 'results' });
   const input = el('input', { type: 'search', placeholder: 'Series name, tvdb:<id> or imdb:<id>', size: 40 });
   const search = async () => {
@@ -968,10 +980,7 @@ function select(options, value, props = {}) {
  */
 async function importPage() {
   const mine = generation;
-  const [folders, profiles] = await Promise.all([
-    api('GET', '/api/v3/rootfolder'),
-    api('GET', '/api/v3/qualityprofile'),
-  ]);
+  const [folders, profiles] = await Promise.all([api('GET', '/api/v3/rootfolder'), profilesDefaultFirst()]);
   if (!folders.length) {
     page.replaceChildren(
       el('div', { className: 'empty' }, [
@@ -1289,6 +1298,8 @@ async function detailPage(id) {
         textContent: `Quality profile: ${profile ? profileSummary(profile) : s.qualityProfileId}`,
         tip: 'Its cutoff: with upgrades, a file is replaced by better releases until it has this quality',
       }),
+      // What is on disk: its files' qualities and custom format scores (orch.md decision 151)
+      files.length ? onDisk(fileSummary(s, files), profile) : null,
       el('div', {}, ['Goes by: ', nameChoice(s)]),
       el('div', { className: 'toolbar' }, [
         el('label', {}, [monitored, ' Monitored']),
@@ -1325,7 +1336,7 @@ async function detailPage(id) {
   ]);
   const seasons = [...s.seasons]
     .sort((a, b) => b.seasonNumber - a.seasonNumber)
-    .map((season) => seasonBlock(s, season, episodes, fileById));
+    .map((season) => seasonBlock(s, season, episodes, fileById, profile));
   page.replaceChildren(el('div', { className: 'hero' }, [backdrop, head]), ...seasons);
   onChange = (change) => {
     if (change.entity === 'series' && change.seriesId === id && change.action === 'deleted') {
@@ -1454,9 +1465,10 @@ function followQueue(query, drawAgain) {
  * @param {object} season the season
  * @param {Array<object>} episodes every episode of the series
  * @param {Map<number, object>} fileById the series' files by id
+ * @param {object} [profile] the series' quality profile, for the files' scores
  * @returns {HTMLElement} the block
  */
-function seasonBlock(s, season, episodes, fileById) {
+function seasonBlock(s, season, episodes, fileById, profile) {
   const mine = episodes
     .filter((e) => e.seasonNumber === season.seasonNumber)
     .sort((a, b) => b.episodeNumber - a.episodeNumber);
@@ -1490,7 +1502,7 @@ function seasonBlock(s, season, episodes, fileById) {
       el('td', { textContent: e.episodeNumber }),
       el('td', { textContent: e.title || 'TBA' }),
       el('td', { textContent: date(e.airDateUtc) }),
-      episodeFileCell(s, e, fileById.get(e.episodeFileId)),
+      episodeFileCell(s, e, fileById.get(e.episodeFileId), profile),
       el('td', { className: 'actions' }, [
         button('Info', 'The episode, its file (full path, size, video, audio, subtitles) and its history', () =>
           episodeInfo(s, e, fileById.get(e.episodeFileId)),
@@ -1707,9 +1719,10 @@ async function episodeInfo(s, e, f) {
  * @param {object} s the series
  * @param {object} e the episode
  * @param {object} [f] its file
+ * @param {object} [profile] the series' quality profile, for its score's tooltip (orch.md decision 151)
  * @returns {HTMLElement} the cell
  */
-function episodeFileCell(s, e, f) {
+function episodeFileCell(s, e, f, profile) {
   const q = episodeQueue.get(e.id);
   const badge = q ? queueBadge(q) : null;
   if (badge) {
@@ -1729,6 +1742,12 @@ function episodeFileCell(s, e, f) {
       textContent: qualityName(f.quality),
       // The release grabbed keeps its name, also after a rename (orch.md decision 147)
       title: `${f.relativePath}${cut}${f.sceneName ? `\nRelease: ${f.sceneName}` : ''}`,
+    }),
+    ' ',
+    el('span', {
+      className: `badge score ${scoreClass(f.customFormatScore)}`,
+      textContent: signed(f.customFormatScore || 0),
+      title: fileScoreTip(f, profile),
     }),
     ` ${bytes(f.size)} `,
     button(
@@ -2341,6 +2360,182 @@ function cutoffName(p) {
  */
 function profileSummary(p) {
   return p.upgradeAllowed ? `${p.name} · until ${cutoffName(p)}` : `${p.name} · no upgrades`;
+}
+
+// ── Scores (orch.md decision 151) ────────────────────────────────────────────
+
+/**
+ * A score with its sign, as Sonarr shows it.
+ *
+ * @param {number} n the score
+ * @returns {string} e.g. +50, 0 or −100
+ */
+function signed(n) {
+  if (n > 0) {
+    return `+${n}`;
+  }
+  return n < 0 ? `−${Math.abs(n)}` : '0';
+}
+
+/**
+ * A score's look: above 0, 0, or below.
+ *
+ * @param {number} n the score
+ * @returns {string} the class
+ */
+function scoreClass(n) {
+  if (n > 0) {
+    return 'on';
+  }
+  return n < 0 ? 'off' : '';
+}
+
+/**
+ * The points a profile gives each custom format, those that are not 0.
+ *
+ * @param {object} [profile] the profile
+ * @returns {Map<number, {name: string, score: number}>} by format id
+ */
+function formatPoints(profile) {
+  return new Map(
+    ((profile && profile.formatItems) || [])
+      .filter((f) => f.score !== 0)
+      .map((f) => [f.format, { name: f.name, score: f.score }]),
+  );
+}
+
+/**
+ * How a file's score comes about: each of its custom formats with its points in the series' profile.
+ *
+ * @param {object} f Sonarr's episode file
+ * @param {object} [profile] the series' profile
+ * @returns {string} the tooltip
+ */
+function fileScoreTip(f, profile) {
+  const points = formatPoints(profile);
+  const formats = f.customFormats || [];
+  if (!formats.length) {
+    return 'No custom format matches this file: its score is 0.';
+  }
+  const lines = formats.map((c) => `${c.name}: ${signed((points.get(c.id) || { score: 0 }).score)}`);
+  return `Score ${signed(f.customFormatScore || 0)}: the points of its custom formats in ${
+    profile ? profile.name : 'its profile'
+  }\n${lines.join('\n')}`;
+}
+
+/**
+ * A series' files summed up as Catasonarr's /api/v1/series/scores does: the lowest and the average score, the files
+ * by score and by quality, and how many are below the cutoff.
+ *
+ * @param {object} s the series
+ * @param {Array<object>} files its files
+ * @returns {object} the summary
+ */
+function fileSummary(s, files) {
+  const byScore = new Map();
+  const byQuality = new Map();
+  let total = 0;
+  files.forEach((f) => {
+    const score = f.customFormatScore || 0;
+    byScore.set(score, (byScore.get(score) || 0) + 1);
+    const name = qualityName(f.quality);
+    byQuality.set(name, (byQuality.get(name) || 0) + 1);
+    total += score;
+  });
+  const scores = [...byScore].sort((a, b) => b[0] - a[0]).map(([score, n]) => ({ score, files: n }));
+  return {
+    seriesId: s.id,
+    title: s.title,
+    qualityProfileId: s.qualityProfileId,
+    files: files.length,
+    minScore: scores.length ? scores[scores.length - 1].score : null,
+    averageScore: files.length ? Math.round((total * 10) / files.length) / 10 : null,
+    cutoffUnmet: files.filter((f) => f.qualityCutoffNotMet).length,
+    scores,
+    qualities: [...byQuality].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, files: n })),
+  };
+}
+
+/**
+ * How a series' score comes about: its lowest and average file score, its files by score, and the points its
+ * profile gives each custom format.
+ *
+ * @param {object} sum the series' summary (fileSummary, or /api/v1/series/scores)
+ * @param {object} [profile] its profile
+ * @returns {string} the tooltip
+ */
+function seriesScoreTip(sum, profile) {
+  if (!sum.files) {
+    return 'No files yet: no score.';
+  }
+  const plural = (n) => (n === 1 ? '1 file' : `${n} files`);
+  const points = [...formatPoints(profile).values()];
+  return [
+    `Lowest ${signed(sum.minScore)}, average ${signed(sum.averageScore)} over ${plural(sum.files)}.`,
+    sum.scores.map((x) => `${signed(x.score)}: ${plural(x.files)}`).join(' · '),
+    profile && points.length
+      ? `A file's score is the sum of the points its custom formats have in ${profile.name}: ${points
+          .map((x) => `${x.name} ${signed(x.score)}`)
+          .join(', ')}.`
+      : `${profile ? profile.name : 'Its profile'} gives no custom format any points, so every score is 0.`,
+  ].join('\n');
+}
+
+/**
+ * A series' score: lowest and average, with how it comes about in its tooltip.
+ *
+ * @param {object} sum the series' summary
+ * @param {object} [profile] its profile
+ * @returns {HTMLElement} the badge
+ */
+function seriesScoreBadge(sum, profile) {
+  if (!sum.files) {
+    return el('span', { className: 'muted', textContent: 'no files', title: seriesScoreTip(sum, profile) });
+  }
+  return el('span', {
+    className: `badge score ${scoreClass(sum.minScore)}`,
+    textContent: `${signed(sum.minScore)} · avg ${signed(sum.averageScore)}`,
+    title: seriesScoreTip(sum, profile),
+  });
+}
+
+/**
+ * A series' files by quality: e.g. WEBDL-1080p ×10, HDTV-720p ×2.
+ *
+ * @param {object} sum the series' summary
+ * @returns {Array<HTMLElement>} one badge per quality
+ */
+function qualityBadges(sum) {
+  return sum.qualities.map((q) =>
+    el('span', {
+      className: 'badge',
+      textContent: `${q.name} ×${q.files}`,
+      title: `${q.files === 1 ? '1 file' : `${q.files} files`} in ${q.name}`,
+    }),
+  );
+}
+
+/**
+ * What a series has on disk, on its page: its score and its files by quality, and how many are below the cutoff.
+ *
+ * @param {object} sum the series' summary
+ * @param {object} [profile] its profile
+ * @returns {HTMLElement} the line
+ */
+function onDisk(sum, profile) {
+  return el('div', { className: 'on-disk' }, [
+    'On disk: ',
+    seriesScoreBadge(sum, profile),
+    ' ',
+    ...qualityBadges(sum),
+    sum.cutoffUnmet
+      ? el('span', {
+          className: 'muted',
+          textContent: ` ${sum.cutoffUnmet} below the cutoff`,
+          title: 'Files Wanted → Cutoff unmet lists: below the quality or the score the profile upgrades to',
+        })
+      : null,
+  ]);
 }
 
 /**
@@ -3679,6 +3874,8 @@ const MEDIA_SUBTABS = [
     'Quality profiles',
     'Which qualities a series wants, until which one it upgrades, and the formats’ scores',
   ],
+  ['formats', 'Custom formats', 'Conditions a release meets or not, which the profiles give points'],
+  ['qualities', 'Qualities', 'Which series have files of each quality, with their scores'],
 ];
 
 /** Where each settings page's last sub-tab is kept, in this browser (orch.md decision 150). */
@@ -4760,6 +4957,14 @@ async function mediaSettings(tabs, sub) {
     await qualityProfilesSettings(tabs, subTabs, () => mediaSettings(tabs, sub));
     return;
   }
+  if (sub === 'formats') {
+    await customFormatsSettings(tabs, subTabs, () => mediaSettings(tabs, sub));
+    return;
+  }
+  if (sub === 'qualities') {
+    await qualitiesSettings(tabs, subTabs);
+    return;
+  }
   const forms = {
     naming: () =>
       settingsForm(
@@ -4956,6 +5161,419 @@ async function mediaSettings(tabs, sub) {
   settingsView(tabs, subTabs, await forms[sub]());
 }
 
+// ── Custom formats (orch.md decision 151) ────────────────────────────────────
+
+/**
+ * A condition in a few words, for the list: e.g. Release Title \bx265\b, or not Source Web.
+ *
+ * @param {object} c Sonarr's condition
+ * @returns {string} the words
+ */
+function conditionText(c) {
+  const fields = c.fields || [];
+  const value = fields.find((f) => f.name === 'value');
+  let shown = '';
+  if (c.implementation === 'SizeSpecification') {
+    const min = fields.find((f) => f.name === 'min');
+    const max = fields.find((f) => f.name === 'max');
+    shown = `${min ? min.value : 0}–${max ? max.value : 0} GB`;
+  } else if (value && value.selectOptions) {
+    const option = value.selectOptions.find((o) => o.value === Number(value.value));
+    shown = option ? option.name : String(value.value);
+  } else if (value) {
+    shown = String(value.value);
+  }
+  const except = fields.find((f) => f.name === 'exceptLanguage' && f.value) ? 'except ' : '';
+  return `${c.negate ? 'not ' : ''}${c.required ? 'must ' : ''}${c.implementationName} ${except}${shown}`.trim();
+}
+
+/**
+ * The custom formats, in Media management (orch.md decision 151), as Sonarr's Settings → Custom Formats: each with
+ * its conditions, whether it goes into file names and the points each profile gives it; Add, Import JSON…, and on
+ * each Edit, Clone, Export and Delete. Each change sends its customformat event; a change to one a profile scores
+ * grades those profiles' files again.
+ *
+ * @param {HTMLElement} tabs the settings' tabs
+ * @param {HTMLElement} subTabs Media management's sub-tabs
+ * @param {function(): Promise<void>} again draws this sub-tab again
+ */
+async function customFormatsSettings(tabs, subTabs, again) {
+  const [formats, schema, profiles] = await Promise.all([
+    api('GET', '/api/v3/customformat'),
+    api('GET', '/api/v3/customformat/schema'),
+    api('GET', '/api/v3/qualityprofile'),
+  ]);
+  const scoredIn = (f) =>
+    profiles
+      .map((p) => [p, (p.formatItems || []).find((i) => i.format === f.id)])
+      .filter(([, i]) => i && i.score !== 0)
+      .map(([p, i]) => `${p.name} ${signed(i.score)}`);
+  const rows = formats
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((f) => {
+      const scores = scoredIn(f);
+      return el('tr', {}, [
+        el('td', { textContent: f.name }),
+        el('td', { className: 'muted', textContent: (f.specifications || []).map(conditionText).join(' · ') }),
+        el('td', {
+          textContent: f.includeCustomFormatWhenRenaming ? 'In file names' : '',
+          tip: 'Its name goes into {Custom Formats} in the episode file names',
+        }),
+        el('td', {
+          className: scores.length ? '' : 'muted',
+          textContent: scores.length ? scores.join(', ') : 'no points in any profile',
+          tip: 'The points each quality profile gives it (Quality profiles → Edit → Custom formats)',
+        }),
+        el('td', { className: 'actions' }, [
+          button('Edit', 'Change this custom format', () => customFormatDialog(f, schema, again)),
+          button('Clone', 'A new custom format, the same as this one', () =>
+            customFormatDialog({ ...structuredClone(f), id: 0, name: `${f.name} (copy)` }, schema, again),
+          ),
+          button('Export', 'Its JSON, as Sonarr exports it (TRaSH Guides take the same)', () => exportFormatDialog(f)),
+          button(
+            'Delete',
+            'Delete this custom format and its points in every profile; asks first',
+            () => deleteAfterAsking(`/api/v3/customformat/${f.id}`, `the custom format ${f.name}`),
+            'danger',
+          ),
+        ]),
+      ]);
+    });
+  const empty = { id: 0, name: '', includeCustomFormatWhenRenaming: false, specifications: [] };
+  const actions = el('div', { className: 'toolbar' }, [
+    button('Add custom format', 'A new custom format, with its conditions', () =>
+      customFormatDialog(empty, schema, again),
+    ),
+    button('Import JSON…', 'Paste a custom format’s JSON, from Sonarr’s Export or the TRaSH Guides', () =>
+      customFormatDialog(empty, schema, again, true),
+    ),
+  ]);
+  const body = el('section', {}, [
+    el('h2', { textContent: 'Custom formats' }),
+    el('p', {
+      className: 'muted',
+      textContent:
+        'A custom format is a set of conditions a release or a file meets or not. Each quality profile gives it points; a release’s score is the sum of the points of the formats it meets.',
+    }),
+    rows.length
+      ? el('table', {}, [el('tbody', {}, rows)])
+      : el('p', { className: 'empty', textContent: 'No custom formats yet: add one, or import its JSON.' }),
+  ]);
+  settingsView(tabs, subTabs, body, actions);
+  onChange = (change) => {
+    if (
+      ['customformat', 'qualityprofile', 'import'].includes(change.entity) &&
+      !document.querySelector('dialog[open]')
+    ) {
+      redraw(again);
+    }
+  };
+}
+
+/**
+ * A custom format as Sonarr exports it: each condition's fields as one object, as the TRaSH Guides publish them.
+ *
+ * @param {object} f Sonarr's custom format
+ * @returns {object} the JSON
+ */
+function exportedFormat(f) {
+  return {
+    name: f.name,
+    includeCustomFormatWhenRenaming: f.includeCustomFormatWhenRenaming,
+    specifications: (f.specifications || []).map((c) => ({
+      name: c.name,
+      implementation: c.implementation,
+      negate: c.negate,
+      required: c.required,
+      fields: Object.fromEntries((c.fields || []).map((x) => [x.name, x.value])),
+    })),
+  };
+}
+
+/**
+ * Shows a custom format's JSON, to copy.
+ *
+ * @param {object} f Sonarr's custom format
+ */
+function exportFormatDialog(f) {
+  const text = JSON.stringify(exportedFormat(f), null, 2);
+  const area = el('textarea', { className: 'json', rows: 18, readOnly: true, value: text, 'aria-label': 'JSON' });
+  const dialog = modal(`Export ${f.name}`, [
+    area,
+    el('div', { className: 'browser-actions' }, [
+      button('Copy', 'Copy the JSON', async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          toast('Copied');
+        } catch {
+          area.select();
+          toast('Select and copy it by hand', true);
+        }
+      }),
+      button('Close', 'Close', () => dialog.close()),
+    ]),
+  ]);
+}
+
+/**
+ * A custom format from pasted JSON (Sonarr's export or the TRaSH Guides), its conditions made from the schema.
+ *
+ * @param {string} text the JSON
+ * @param {Array<object>} schema Sonarr's condition templates
+ * @returns {object} the format, as Sonarr's API takes it
+ */
+function importedFormat(text, schema) {
+  const json = JSON.parse(text);
+  const unknown = [];
+  const specifications = (json.specifications || []).flatMap((c) => {
+    const template = schema.find((t) => t.implementation === c.implementation);
+    if (!template) {
+      unknown.push(c.implementation);
+      return [];
+    }
+    const given = Array.isArray(c.fields) ? Object.fromEntries(c.fields.map((x) => [x.name, x.value])) : c.fields || {};
+    return [
+      {
+        ...structuredClone(template),
+        name: c.name || template.implementationName,
+        negate: Boolean(c.negate),
+        required: Boolean(c.required),
+        fields: template.fields.map((x) => ({ ...x, value: x.name in given ? given[x.name] : x.value })),
+      },
+    ];
+  });
+  if (unknown.length) {
+    throw new Error(`Conditions Catasonarr does not know: ${[...new Set(unknown)].join(', ')}`);
+  }
+  return {
+    name: json.name || '',
+    includeCustomFormatWhenRenaming: Boolean(json.includeCustomFormatWhenRenaming),
+    specifications,
+  };
+}
+
+/**
+ * One field of a condition, as its type asks: an expression, a choice, a number or a box.
+ *
+ * @param {object} x Sonarr's field
+ * @returns {HTMLElement} the input
+ */
+function conditionField(x) {
+  if (x.type === 'select') {
+    const choice = select(
+      (x.selectOptions || []).map((o) => [o.value, o.name]),
+      Number(x.value),
+      { 'aria-label': x.label, onchange: (e) => (x.value = Number(e.target.value)) },
+    );
+    return el('label', {}, [`${x.label} `, choice]);
+  }
+  if (x.type === 'checkbox') {
+    const box = tickBox(Boolean(x.value), x.label);
+    box.addEventListener('change', () => (x.value = box.checked));
+    return el('label', {}, [box, ` ${x.label}`]);
+  }
+  if (x.type === 'number') {
+    const n = textField(x.value ?? 0, `${x.label}${x.unit ? ` (${x.unit})` : ''}`, {
+      type: 'number',
+      step: x.isFloat ? 'any' : '1',
+      size: 6,
+      oninput: (e) => (x.value = Number(e.target.value)),
+    });
+    return el('label', {}, [`${x.label} `, n, x.unit ? ` ${x.unit}` : '']);
+  }
+  const t = textField(x.value ?? '', 'A regular expression, as Sonarr’s (.NET), matched without case', {
+    size: 34,
+    'aria-label': x.label,
+    oninput: (e) => (x.value = e.target.value),
+  });
+  return el('label', { className: 'condition-expression' }, [`${x.label} `, t]);
+}
+
+/**
+ * Edits a custom format (orch.md decision 151): its name, whether it goes into file names, and its conditions, each
+ * with its name, its value, Negate and Required, as Sonarr's: the format applies when every required condition
+ * matches and, of each kind, at least one. Import JSON fills it from a paste; Save sends it through Sonarr's API.
+ *
+ * @param {object} format the format (id 0 for a new one)
+ * @param {Array<object>} schema Sonarr's condition templates
+ * @param {function(): Promise<void>} done draws the list again
+ * @param {boolean} [importFirst] open with the paste box
+ */
+function customFormatDialog(format, schema, done, importFirst = false) {
+  const f = structuredClone(format);
+  const name = textField(f.name, 'A name, different from the other custom formats’');
+  const renaming = tickBox(f.includeCustomFormatWhenRenaming, 'Put its name into {Custom Formats} in file names');
+  const list = el('div', { className: 'conditions' });
+  const draw = () => {
+    list.replaceChildren(
+      ...(f.specifications.length
+        ? f.specifications.map((c, i) => {
+            const cname = textField(c.name, 'The condition’s name', {
+              size: 18,
+              'aria-label': 'Condition name',
+              oninput: (e) => (c.name = e.target.value),
+            });
+            const negate = tickBox(c.negate, 'Negate: the condition is met when this does not match');
+            negate.addEventListener('change', () => (c.negate = negate.checked));
+            const required = tickBox(c.required, 'Required: the format applies only when this matches');
+            required.addEventListener('change', () => (c.required = required.checked));
+            return el('div', { className: 'condition' }, [
+              el('div', { className: 'condition-head' }, [
+                el('strong', { textContent: c.implementationName }),
+                cname,
+                el('label', {}, [negate, ' Negate']),
+                el('label', {}, [required, ' Required']),
+                button(
+                  '✕',
+                  'Remove this condition',
+                  () => {
+                    f.specifications.splice(i, 1);
+                    draw();
+                  },
+                  'danger',
+                ),
+              ]),
+              el('div', { className: 'condition-fields' }, (c.fields || []).map(conditionField)),
+            ]);
+          })
+        : [el('p', { className: 'muted', textContent: 'No conditions yet: add one below.' })]),
+    );
+  };
+  draw();
+  const kind = select(
+    schema.map((t) => [t.implementation, t.implementationName]),
+    schema.length ? schema[0].implementation : '',
+    { 'aria-label': 'Kind of condition' },
+  );
+  const add = button('Add condition', 'Add a condition of the kind chosen', () => {
+    const template = schema.find((t) => t.implementation === kind.value);
+    f.specifications.push({ ...structuredClone(template), name: template.implementationName });
+    draw();
+  });
+  const paste = el('textarea', {
+    className: 'json',
+    rows: 8,
+    placeholder: '{ "name": "x265", "specifications": [ … ] }',
+    'aria-label': 'Custom format JSON',
+  });
+  const importBox = el('details', { className: 'import-json', open: importFirst }, [
+    el('summary', { textContent: 'Import JSON', tip: 'Paste Sonarr’s Export or a TRaSH Guides custom format' }),
+    paste,
+    button('Fill in', 'Replace what is in this dialog with the JSON pasted', () => {
+      try {
+        const imported = importedFormat(paste.value, schema);
+        name.value = imported.name;
+        renaming.checked = imported.includeCustomFormatWhenRenaming;
+        f.specifications = imported.specifications;
+        draw();
+        toast(`${imported.specifications.length} conditions filled in: check them and Save`);
+      } catch (e) {
+        toast(`Not imported: ${e.message}`, true);
+      }
+    }),
+  ]);
+  const save = async () => {
+    const body = {
+      ...f,
+      name: name.value.trim(),
+      includeCustomFormatWhenRenaming: renaming.checked,
+    };
+    try {
+      await api(f.id ? 'PUT' : 'POST', f.id ? `/api/v3/customformat/${f.id}` : '/api/v3/customformat', body);
+      dialog.close();
+      toast(`${body.name} saved`);
+      await done();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const dialog = modal(
+    f.id ? `Edit ${f.name}` : 'Add a custom format',
+    [
+      el('div', { className: 'form' }, [...formRow('Name', name), ...formRow('Include in file names', renaming)]),
+      importBox,
+      el('h3', { textContent: 'Conditions' }),
+      el('p', {
+        className: 'muted small',
+        textContent:
+          'It applies when every Required condition matches and, of each kind, at least one condition does. Negate turns a condition around.',
+      }),
+      list,
+      el('div', { className: 'toolbar' }, [kind, add]),
+      el('div', { className: 'browser-actions' }, [
+        button('Cancel', 'Close without saving', () => dialog.close()),
+        button('Save', 'Save the custom format', save, 'primary'),
+      ]),
+    ],
+    'quality-profile',
+  );
+}
+
+// ── Qualities: which series have files of each (orch.md decision 151) ─────────
+
+/**
+ * Each quality with how many files and series have it; a quality's series in a list with their scores.
+ *
+ * @param {HTMLElement} tabs the settings' tabs
+ * @param {HTMLElement} subTabs Media management's sub-tabs
+ */
+async function qualitiesSettings(tabs, subTabs) {
+  const [all, profiles] = await Promise.all([
+    api('GET', '/api/v1/series/scores'),
+    api('GET', '/api/v3/qualityprofile'),
+  ]);
+  const byQuality = new Map();
+  all.forEach((sum) =>
+    sum.qualities.forEach((q) => {
+      const kept = byQuality.get(q.name) || { name: q.name, id: q.qualityId, files: 0, series: 0 };
+      kept.files += q.files;
+      kept.series += 1;
+      byQuality.set(q.name, kept);
+    }),
+  );
+  const rows = [...byQuality.values()]
+    .sort((a, b) => b.files - a.files)
+    .map((q) =>
+      el('tr', {}, [
+        el('td', {}, [el('span', { className: 'badge', textContent: q.name })]),
+        el('td', { textContent: q.files === 1 ? '1 file' : `${q.files} files` }),
+        el('td', {}, [
+          el('button', {
+            type: 'button',
+            className: 'text-link',
+            textContent: q.series === 1 ? '1 series' : `${q.series} series`,
+            tip: 'The series with files in this quality, with their scores',
+            onclick: () =>
+              seriesListDialog(
+                `Series with ${q.name}`,
+                all.filter((sum) => sum.qualities.some((x) => x.name === q.name)),
+                profiles,
+                q.name,
+              ),
+          }),
+        ]),
+      ]),
+    );
+  const empty = all.filter((sum) => !sum.files).length;
+  const body = el('section', {}, [
+    el('h2', { textContent: 'Qualities on disk' }),
+    el('p', {
+      className: 'muted',
+      textContent: `What the series have on disk, by quality${empty ? `; ${empty} series have no files yet` : ''}.`,
+    }),
+    rows.length
+      ? el('table', {}, [el('tbody', {}, rows)])
+      : el('p', { className: 'empty', textContent: 'No files yet.' }),
+  ]);
+  settingsView(tabs, subTabs, body, null);
+  onChange = (change) => {
+    if (['episodefile', 'series', 'wanted'].includes(change.entity) && !document.querySelector('dialog[open]')) {
+      redraw(() => qualitiesSettings(tabs, subTabs));
+    }
+  };
+}
+
 // ── Quality profiles (orch.md decision 150) ──────────────────────────────────
 
 /**
@@ -4977,27 +5595,72 @@ function allowedQualities(p) {
  * @param {function(): Promise<void>} again draws this sub-tab again
  */
 async function qualityProfilesSettings(tabs, subTabs, again) {
-  const [profiles, schema, series] = await Promise.all([
+  const [profiles, schema, series, chosen] = await Promise.all([
     api('GET', '/api/v3/qualityprofile'),
     api('GET', '/api/v3/qualityprofile/schema'),
     api('GET', '/api/v3/series'),
+    api('GET', '/api/v1/qualityprofile/default'),
   ]);
   const used = new Map();
   series.forEach((s) => used.set(s.qualityProfileId, (used.get(s.qualityProfileId) || 0) + 1));
+  const makeDefault = async (p) => {
+    try {
+      await api('PUT', '/api/v1/qualityprofile/default', { id: p.id });
+      toast(`${p.name} is now the default profile`);
+      await again();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
   const rows = profiles.map((p) => {
     const users = used.get(p.id) || 0;
+    const isDefault = p.id === chosen.id;
     const remove = button(
       'Delete',
-      users ? `${users} series use this profile: give them another first` : 'Delete this profile; asks first',
+      users
+        ? `${users} series use this profile: give them another first`
+        : isDefault
+          ? 'This is the default profile: choose another default first'
+          : 'Delete this profile; asks first',
       () => deleteAfterAsking(`/api/v3/qualityprofile/${p.id}`, `the quality profile ${p.name}`),
       'danger',
     );
-    remove.disabled = users > 0;
+    remove.disabled = users > 0 || isDefault;
+    const star = isDefault
+      ? el('span', {
+          className: 'default-star on',
+          textContent: '★',
+          tip: 'The default profile: new series get it unless another is chosen, also when Seerr sends none',
+        })
+      : el('button', {
+          type: 'button',
+          className: 'default-star',
+          textContent: '☆',
+          'aria-label': `Make ${p.name} the default profile`,
+          tip: 'Make this the default profile for new series',
+          onclick: () => makeDefault(p),
+        });
     return el('tr', {}, [
+      el('td', {}, [star]),
       el('td', { textContent: p.name }),
       el('td', { textContent: p.upgradeAllowed ? `Upgrades until ${cutoffName(p)}` : 'No upgrades' }),
       el('td', { textContent: `${allowedQualities(p)} qualities allowed` }),
-      el('td', { textContent: users === 1 ? '1 series' : `${users} series` }),
+      el('td', {}, [
+        users
+          ? el('button', {
+              type: 'button',
+              className: 'text-link',
+              textContent: users === 1 ? '1 series' : `${users} series`,
+              tip: 'The series of this profile, with their scores and qualities',
+              onclick: async () =>
+                seriesListDialog(
+                  `Series of ${p.name}`,
+                  await api('GET', `/api/v1/series/scores?profileId=${p.id}`),
+                  profiles,
+                ),
+            })
+          : el('span', { className: 'muted', textContent: 'no series' }),
+      ]),
       el('td', { className: 'actions' }, [
         button('Edit', 'Change this profile', () => qualityProfileDialog(p, again)),
         button('Clone', 'A new profile, the same as this one', () =>
@@ -5008,6 +5671,16 @@ async function qualityProfilesSettings(tabs, subTabs, again) {
       ]),
     ]);
   });
+  const fallback = profiles.find((p) => p.id === chosen.id);
+  const others = series.filter((s) => s.qualityProfileId !== chosen.id);
+  const apply = button(
+    'Apply the default…',
+    fallback
+      ? `Give series the default profile, ${fallback.name}: you choose which; asks first`
+      : 'There is no default profile',
+    () => applyDefaultDialog(fallback, others, profiles, again),
+  );
+  apply.disabled = !fallback || !others.length;
   const actions = el('div', { className: 'toolbar' }, [
     button(
       'Add profile',
@@ -5015,13 +5688,14 @@ async function qualityProfilesSettings(tabs, subTabs, again) {
       () => qualityProfileDialog({ ...schema, id: 0, name: '' }, again),
       'primary',
     ),
+    el('span', { tip: apply.dataset.tip }, [apply]),
   ]);
   const body = el('section', {}, [
     el('h2', { textContent: 'Quality profiles' }),
     el('p', {
       className: 'muted',
       textContent:
-        'Which qualities a series wants, best first; with upgrades, a file is replaced by a better release until it reaches the cutoff (Upgrade until) and the custom formats’ score. A change grades the files of its series again in the background (Wanted → Cutoff unmet).',
+        'Which qualities a series wants, best first; with upgrades, a file is replaced by a better release until it reaches the cutoff (Upgrade until) and the custom formats’ score. A change grades the files of its series again in the background (Wanted → Cutoff unmet). ★ is the profile new series get unless another is chosen.',
     }),
     rows.length
       ? el('table', {}, [el('tbody', {}, rows)])
@@ -5035,6 +5709,184 @@ async function qualityProfilesSettings(tabs, subTabs, again) {
       }
     }
   };
+}
+
+/**
+ * Series with their scores and qualities, in a dialog (orch.md decision 151): those of a profile, or those with files
+ * of a quality. Sorted by title, by the lowest score or by the average; each opens its page.
+ *
+ * @param {string} title the dialog's title
+ * @param {Array<object>} list Catasonarr's series scores
+ * @param {Array<object>} profiles the quality profiles
+ * @param {string} [quality] the quality the list is of: how many of each series' files have it
+ */
+function seriesListDialog(title, list, profiles, quality) {
+  const byId = new Map(profiles.map((p) => [p.id, p]));
+  const order = select(
+    [
+      ['title', 'By title'],
+      ['lowest', 'Lowest score first'],
+      ['average', 'Lowest average first'],
+      ['unmet', 'Most below the cutoff first'],
+    ],
+    'title',
+    { 'aria-label': 'Order', tip: 'The order of the series' },
+  );
+  const tbody = el('tbody');
+  const draw = () => {
+    const by = {
+      title: () => 0,
+      lowest: (a, b) => (a.minScore ?? Infinity) - (b.minScore ?? Infinity),
+      average: (a, b) => (a.averageScore ?? Infinity) - (b.averageScore ?? Infinity),
+      unmet: (a, b) => b.cutoffUnmet - a.cutoffUnmet,
+    }[order.value];
+    tbody.replaceChildren(
+      ...[...list].sort(by).map((sum) => {
+        const profile = byId.get(sum.qualityProfileId);
+        const inQuality = quality ? (sum.qualities.find((q) => q.name === quality) || { files: 0 }).files : null;
+        return el('tr', {}, [
+          el('td', {}, [
+            el('a', {
+              href: `#/series/${sum.seriesId}`,
+              textContent: sum.title,
+              tip: 'Open the series',
+              onclick: () => dialog.close(),
+            }),
+          ]),
+          el('td', { textContent: profile ? profile.name : '' }),
+          quality ? el('td', { textContent: `${inQuality} of ${sum.files}` }) : null,
+          el('td', {}, [seriesScoreBadge(sum, profile)]),
+          el('td', { className: 'quality-badges' }, qualityBadges(sum)),
+          el('td', {
+            className: sum.cutoffUnmet ? '' : 'muted',
+            textContent: sum.cutoffUnmet ? `${sum.cutoffUnmet} below the cutoff` : '—',
+          }),
+        ]);
+      }),
+    );
+  };
+  order.addEventListener('change', draw);
+  draw();
+  const dialog = modal(
+    `${title} (${list.length})`,
+    [
+      el('div', { className: 'toolbar' }, [order]),
+      list.length
+        ? el('table', { className: 'series-scores' }, [
+            el('thead', {}, [
+              el('tr', {}, [
+                el('th', { textContent: 'Series' }),
+                el('th', { textContent: 'Profile' }),
+                quality ? el('th', { textContent: `In ${quality}` }) : null,
+                el('th', {
+                  textContent: 'Score',
+                  tip: 'Its files’ lowest custom format score · their average; the tooltip says how it comes about',
+                }),
+                el('th', { textContent: 'Qualities' }),
+                el('th', { textContent: 'Cutoff' }),
+              ]),
+            ]),
+            tbody,
+          ])
+        : el('p', { className: 'empty', textContent: 'No series.' }),
+      el('div', { className: 'browser-actions' }, [button('Close', 'Close the list', () => dialog.close())]),
+    ],
+    'wide',
+  );
+}
+
+/**
+ * Gives series the default profile (orch.md decision 151): the series on another profile, each chosen or not, then
+ * Sonarr's series editor after asking. Each series sends its series.updated, and their files are graded again
+ * together, with one wanted.recalculated.
+ *
+ * @param {object} fallback the default profile
+ * @param {Array<object>} others the series on another profile
+ * @param {Array<object>} profiles the quality profiles
+ * @param {function(): Promise<void>} done draws the list again
+ */
+function applyDefaultDialog(fallback, others, profiles, done) {
+  const byId = new Map(profiles.map((p) => [p.id, p]));
+  const chosen = new Set();
+  const save = button('Apply', `Give the series chosen ${fallback.name}`, async () => {
+    if (!window.confirm(`Give ${chosen.size} series the profile ${fallback.name}? Their files are graded again.`)) {
+      return;
+    }
+    try {
+      await api('PUT', '/api/v3/series/editor', { seriesIds: [...chosen], qualityProfileId: fallback.id });
+      dialog.close();
+      toast(`${chosen.size} series now on ${fallback.name}`);
+      await done();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+  const refresh = () => {
+    save.disabled = chosen.size === 0;
+    save.textContent = chosen.size ? `Apply to ${chosen.size}` : 'Apply';
+  };
+  const boxes = others
+    .slice()
+    .sort((a, b) => a.sortTitle.localeCompare(b.sortTitle))
+    .map((s) => {
+      const box = el('input', {
+        type: 'checkbox',
+        'aria-label': `Choose ${s.title}`,
+        onchange: (e) => {
+          if (e.target.checked) {
+            chosen.add(s.id);
+          } else {
+            chosen.delete(s.id);
+          }
+          refresh();
+        },
+      });
+      return [s, box];
+    });
+  const all = el('input', {
+    type: 'checkbox',
+    'aria-label': 'Choose every series',
+    onchange: (e) => {
+      boxes.forEach(([s, box]) => {
+        box.checked = e.target.checked;
+        if (e.target.checked) {
+          chosen.add(s.id);
+        } else {
+          chosen.delete(s.id);
+        }
+      });
+      refresh();
+    },
+  });
+  refresh();
+  const dialog = modal(
+    `Give series ${fallback.name}`,
+    [
+      el('p', {
+        className: 'muted',
+        textContent: `The series on another profile. Those chosen get ${fallback.name}; their files are graded again in the background.`,
+      }),
+      el('label', {}, [all, ' All of them']),
+      el(
+        'ul',
+        { className: 'choose-list' },
+        boxes.map(([s, box]) =>
+          el('li', {}, [
+            el('label', {}, [
+              box,
+              ` ${s.title} `,
+              el('span', {
+                className: 'muted',
+                textContent: (byId.get(s.qualityProfileId) || { name: '' }).name,
+              }),
+            ]),
+          ]),
+        ),
+      ),
+      el('div', { className: 'browser-actions' }, [button('Cancel', 'Change nothing', () => dialog.close()), save]),
+    ],
+    'quality-profile',
+  );
 }
 
 /**

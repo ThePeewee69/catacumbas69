@@ -817,6 +817,9 @@ Closed on 2026-10-30:
 - **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
   keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
+- **2026-12-05, custom formats, scores and the default profile** (decision 151): Catasonarr edits its custom formats
+  itself (Sonarr's import is only the start); each series shows its files' scores and qualities; a ★ default
+  quality profile; an audit of what Sonarr does and Catasonarr does not yet, for Hugo to prioritize.
 - **2026-12-02, Wanted** (decision 145): Missing and Cutoff unmet, as Sonarr's, in the API and on the page.
 - **2026-12-01, the history sorts at once** (decision 144): up to 2000 records it is read once and sorted in the
   browser; the quality column sorts again.
@@ -2317,3 +2320,36 @@ Catasonarr (2026-11-21):
      Sonarr's API (`PUT`/`POST /api/v3/qualityprofile`), which sends `qualityprofile.*`, and the Wanted's
      recalculation sends `wanted.recalculated` (decision 149). (d) **The series page** shows the profile with its
      cutoff: "HD-1080p · until WEB 1080p", or "· no upgrades".
+
+151. **Custom formats, scores and the default profile.** Catasonarr must do all that Sonarr does without Sonarr; its
+     import is only a start, to behave the same. (a) **An audit**, Sonarr screen by screen against Catasonarr, is a
+     Sheet ("Catasonarr vs Sonarr — auditoria") with a state for each row (Tem, Parcial, Falta, Em curso, Por
+     verificar, Não se aplica) and a priority Hugo chooses; what is missing is done in that order. (b) **Custom
+     formats** in Media management → Custom formats, as Sonarr's Settings → Custom Formats: each with its conditions
+     in a few words, whether it goes into file names and the points each profile gives it; **Add**, **Import
+     JSON…** (Sonarr's Export or the TRaSH Guides, `fields` as an object or a list), and on each **Edit**,
+     **Clone**, **Export** (the same JSON) and **Delete** (its points leave every profile). The editor: name,
+     *Include in file names*, and the conditions, each with its kind, name, value, *Negate* and *Required*: Release
+     Title and Release Group (a .NET regular expression), Language (with *Except*), Source, Resolution, Size (GB),
+     Indexer Flag and Release Type, the selects with Sonarr's choices (`selectOptions` in each field). Catasonarr
+     checks them as Sonarr does: a name, at least one condition, a known kind, each condition named, an
+     expression that compiles, a size whose maximum is above its minimum. Through Sonarr's API
+     (`/api/v3/customformat`), which sends `customformat.added`, `.updated` or `.deleted`; one a profile scores
+     grades those profiles' files again (decision 149). (c) **Scores**: a file's score is the sum of the points its
+     custom formats have in its series' profile; a **series' score** is its files' **lowest** and **average**, with
+     a tooltip of how it comes about (the files by score, and the points the profile gives each format). Catasonarr's
+     own `GET /api/v1/series/scores?seriesId=&profileId=&qualityId=` counts them in MongoDB (one group per series,
+     score, quality and grade), with each series' files by quality and how many are below the cutoff. (d) **Series
+     by profile and by quality**: in Quality profiles, a profile's *N series* opens its series with their scores and
+     qualities; Media management → **Qualities** lists each quality with its files and series, and opens the series
+     with files of it. Each list sorts by title, lowest score, lowest average or most below the cutoff. (e) **The
+     series page** shows *On disk*: its score and its files by quality; each episode's file has its score beside its
+     quality, with its custom formats and their points in the tooltip. (f) **The default profile** (★ in Quality
+     profiles; `GET`/`PUT /api/v1/qualityprofile/default`, kept in `catasonarr_config`, `qualityprofile.defaultChanged`):
+     the first profile until one is chosen; Add series and the library import start on it (another can be chosen); a
+     series added through the API with no profile, or one that does not exist (Seerr), gets it; it cannot be deleted
+     while it is the default. **Apply the default…** gives the series chosen on other profiles the default, after
+     asking, through Sonarr's series editor (`PUT /api/v3/series/editor`: `seriesIds` with `qualityProfileId`,
+     `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems`; moving to another root folder, tags and deleting
+     are refused until they are done): one `series.updated` per series, and their files graded again together, with
+     one `wanted.recalculated`.

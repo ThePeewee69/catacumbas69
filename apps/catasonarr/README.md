@@ -22,8 +22,8 @@ id for each flow, from the search to the end of each episode's download), 139 (t
 tabs, buttons and headings in place), 140 (the indexers in OK, Quarantine and Untested), 141 (*Search missing*
 for a series or a season), 142 (a faster activity; Jackett and RSS in their own tabs), 143 (each episode's
 *Info*), 144 (the history sorted in the browser; its quality column fixed), 145 (Wanted), 146 (a
-series' names), 147 (rename, only when asked), 149 (the Wanted from what is stored) and 150 (the settings in
-sub-tabs; the quality profile editor).
+series' names), 147 (rename, only when asked), 149 (the Wanted from what is stored), 150 (the settings in
+sub-tabs; the quality profile editor) and 151 (custom formats, scores and the default profile).
 
 ## Status
 
@@ -81,6 +81,10 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147). The rename is a command: `Rename`, `RenameFiles`, `RenameSeries` |
 | `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged by MongoDB; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries`) | The episodes missing, and those below their cutoff with their file (decisions 145 and 149) |
 | Catasonarr's own `GET /api/v3/wanted/count?monitored=` | How many are missing and below the cutoff, and whether the start's backfill is still running (series done and in all), for the badges (decision 149) |
+| `GET/POST /api/v3/customformat`, `GET/PUT/DELETE /customformat/{id}`, `GET /customformat/schema` | The custom formats and their conditions, with Sonarr's choices for each select (decision 151) |
+| Catasonarr's own `GET /api/v1/series/scores?seriesId=&profileId=&qualityId=` | Each series' files: lowest and average custom format score, files by score and by quality, below the cutoff (decision 151) |
+| Catasonarr's own `GET/PUT /api/v1/qualityprofile/default` | The profile new series get when none is chosen (decision 151) |
+| `PUT /api/v3/series/editor` | Sonarr's series editor: `seriesIds` with `qualityProfileId`, `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems` (decision 151) |
 | `GET/POST /api/v3/qualityprofile`, `GET/PUT/DELETE /qualityprofile/{id}`, `GET /qualityprofile/schema` | The quality profiles (cutoff, qualities and groups, custom formats' scores); delete refused while a series uses one; a change grades the files of its series again (decisions 149 and 150) |
 | `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`; Catasonarr's own `lightSeries=true`: the series as id and titles only, decision 142), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
@@ -190,11 +194,16 @@ video, audio and subtitles ffprobe read, and its last 10 events in the history. 
 score and why it was rejected; any can be grabbed. **Settings** (decision 150) are in sections, each in sub-tabs
 that stay at the top with the section's buttons: General (Connections, API key, About, Root folders, Tags),
 Indexers (OK, Quarantine, Untested, Jackett, RSS and releases), Download clients (Clients, Finished and failed),
-Profiles (Release, Delay, Remote path mappings), Media management (Episode naming, Importing, Quality profiles) and
-Plex. Each opens on the sub-tab last used in the browser (Indexers on OK). **Quality profiles**: add, edit, clone,
+Profiles (Release, Delay, Remote path mappings), Media management (Episode naming, Importing, Quality profiles,
+Custom formats, Qualities) and Plex. Each opens on the sub-tab last used in the browser (Indexers on OK). **Quality profiles**: add, edit, clone,
 delete (not while a series uses one); the editor sets *Upgrades allowed* and *Upgrade until*, the qualities best
 first (tick, ▲▼, group with the one below, ungroup) and the custom formats' scores. The series' page shows its
-profile with its cutoff ("HD-1080p · until WEB 1080p").
+profile with its cutoff ("HD-1080p · until WEB 1080p"). **Custom formats** (decision 151): add, edit, clone,
+delete, import and export their JSON (Sonarr's and the TRaSH Guides'), with every condition Sonarr has. **Scores**:
+each file's score (the points of its custom formats in the profile) beside its quality, and each series' lowest
+and average with how it comes about, on its page (*On disk*) and in the lists of a profile's series and of the
+series with files of a quality (Media management → Qualities). **★ Default profile**: Add series and the library
+import start on it, the API uses it when no profile is sent, and *Apply the default…* gives it to series chosen.
 
 **Import of downloads**: a finished torrent in `catasonarr` (its path as Catasonarr sees it, through the remote path
 mappings) has each video file matched to its episodes and read with ffprobe; Sonarr's import rules decide (not a
