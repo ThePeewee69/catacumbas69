@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * A regular expression written for .NET, as Sonarr's parser writes them, run by Java's engine (orch.md decision 122).
@@ -300,6 +301,10 @@ public final class NetRegex {
 
         NetRegex translate(String original, int flags) {
             String java = sequence(false);
+            if (pos < p.length()) {
+                // As .NET: a ')' without its '(' is an error, not the end of the pattern (orch.md decision 152)
+                throw new PatternSyntaxException("Too many )'s", p, pos);
+            }
             List<String> numbered = new ArrayList<>(numberedUnnamed);
             named.stream().filter(n -> !numbered.contains(n)).forEach(numbered::add);
             return new NetRegex(original, Pattern.compile(java, flags), groups, repeats, numbered);
@@ -396,6 +401,10 @@ public final class NetRegex {
             String inside = sequence(inRepeat);
             if (behind) {
                 lookbehind--;
+            }
+            if (pos >= p.length()) {
+                // As .NET: a group never closed is an error, not closed at the end (orch.md decision 152)
+                throw new PatternSyntaxException("Not enough )'s", p, pos);
             }
             pos++;
             return head + inside + ")";

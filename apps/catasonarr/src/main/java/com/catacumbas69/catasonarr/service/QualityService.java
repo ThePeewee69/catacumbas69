@@ -587,8 +587,9 @@ public class QualityService {
                 try {
                     NetRegex.compile(pattern.toString(), NetRegex.IGNORE_CASE);
                 } catch (RuntimeException e) {
-                    throw new BadRequestException("specifications", c.name() + ": invalid expression ("
-                            + e.getMessage() + ")");
+                    String why = e instanceof java.util.regex.PatternSyntaxException x ? x.getDescription()
+                            : e.getMessage();
+                    throw new BadRequestException("specifications", c.name() + ": invalid expression (" + why + ")");
                 }
             }
             case "SizeSpecification" -> {

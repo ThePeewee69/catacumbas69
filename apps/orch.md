@@ -2423,4 +2423,7 @@ Catasonarr (2026-11-21):
      with what differs and the new text to copy or download and commit (`profiles.repoFileDiffers`). Without the
      commit, Recyclarr's next sync, or Catasonarr's next start, undoes the change. A change recyclarr.yml holds
      (profiles, sizes, the guides' custom formats) is taken from **Export YAML**, whose recyclarr.yml replaces the
-     one in Recyclarr's folder whole.
+     one in Recyclarr's folder whole. (j) **`NetRegex` refuses unbalanced parentheses**, as .NET does: a group never
+     closed (`(x265`) or a `)` without its `(` (`x265)`) was closed at the end, or cut the pattern there, without a
+     word; now it is "Not enough )'s" / "Too many )'s", so a custom format with one is refused (decision 151's test
+     expected it). Every pattern of the parser and every TRaSH Guides custom format still compiles.
