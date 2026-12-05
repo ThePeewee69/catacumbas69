@@ -48,6 +48,15 @@ public record EpisodeFile(
         String originalFilePath,
         int indexerFlags,
         int releaseType,
-        boolean cutoffNotMet,
-        int customFormatScore) {
+        Boolean cutoffNotMet,
+        Integer customFormatScore) {
+
+    /**
+     * A file written before decision 149 has no grade until the start's backfill gives it one: read as not below the
+     * cutoff and a score of 0, never {@code null}.
+     */
+    public EpisodeFile {
+        cutoffNotMet = cutoffNotMet != null && cutoffNotMet;
+        customFormatScore = customFormatScore == null ? 0 : customFormatScore;
+    }
 }

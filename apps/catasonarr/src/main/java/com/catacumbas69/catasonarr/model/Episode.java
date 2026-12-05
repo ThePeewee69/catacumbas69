@@ -22,8 +22,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param runtime minutes
  * @param monitored whether it is wanted
  * @param images its still, if any
- * @param episodeFileId its file, {@code 0} when it has none; kept by the files' writes, as Sonarr keeps it, so the
- *                      missing are one indexed query (orch.md decision 149)
+ * @param episodeFileId its file, {@code 0} when it has none (never {@code null}); kept by the files' writes, as
+ *                      Sonarr keeps it, so the missing are one indexed query (orch.md decision 149)
  */
 @Document("catasonarr_episodes")
 public record Episode(
@@ -40,5 +40,13 @@ public record Episode(
         int runtime,
         boolean monitored,
         List<MediaCover> images,
-        int episodeFileId) {
+        Integer episodeFileId) {
+
+    /**
+     * An episode written before decision 149 has no {@code episodeFileId} until the start's backfill gives it one:
+     * read as no file ({@code 0}), never {@code null}.
+     */
+    public Episode {
+        episodeFileId = episodeFileId == null ? 0 : episodeFileId;
+    }
 }

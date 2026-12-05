@@ -2290,7 +2290,8 @@ Catasonarr (2026-11-21):
      background, series by series, between `wanted.backfillStarted` (series, episodes, files) and
      `wanted.backfillFinished` (files, below the cutoff, episodes linked, seconds), or `wanted.backfillFailed`
      (tried again at the next start). Meanwhile the Wanted page says it is calculating, with the series done, and
-     looks again every 4 s. (e) **Queries**: Missing is `episodeFileId = 0` and aired (index `episodes_wanted`:
+     looks again every 4 s; an episode or a file written before this version reads as no file, not below the cutoff
+     and a score of 0 until the backfill reaches it (the records take the missing fields as those, never `null`). (e) **Queries**: Missing is `episodeFileId = 0` and aired (index `episodes_wanted`:
      `episodeFileId`, `airDateUtc` descending); Cutoff unmet is the episodes of the files with `cutoffNotMet`
      (index `episodefiles_cutoff`: `cutoffNotMet`, `seriesId`); monitored only adds the episode's flag and the
      monitored series' ids. Sorted, skipped and limited by MongoDB by air date and by title; by series, episode or

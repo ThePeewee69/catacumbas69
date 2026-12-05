@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.CustomFormat;
+import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.FormatItem;
 import com.catacumbas69.catasonarr.model.QualityProfile;
@@ -70,6 +71,17 @@ class FileGradesTest {
             assertThat(c.customFormatScore()).isEqualTo(5);
             assertThat(c.relativePath()).isEqualTo(f.relativePath());
         });
+    }
+
+    @Test
+    void writtenBeforeTheGrade_readsAsNotBelowAndNoScore_untilTheBackfill() {
+        EpisodeFile old = new EpisodeFile(3, 1, 1, List.of(9), "Season 1/x.mkv", 1, null, null, null,
+                new QualityModel(Qualities.SDTV, null), List.of(), null, null, 0, 0, null, null);
+        Episode episode = new Episode(9, 1, 0, 1, 1, null, "Pilot", null, null, null, 0, true, List.of(), null);
+
+        assertThat(old.cutoffNotMet()).isFalse();
+        assertThat(old.customFormatScore()).isZero();
+        assertThat(episode.episodeFileId()).isZero();
     }
 
     private static EpisodeFile file(Quality quality) {
