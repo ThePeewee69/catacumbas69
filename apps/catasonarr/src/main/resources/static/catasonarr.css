@@ -784,6 +784,64 @@ textarea.json {
   color: var(--warning);
 }
 
+/* What a file's score is made of (orch.md decision 152) */
+button.score-button {
+  min-height: 0;
+  cursor: pointer;
+  border: 0;
+  transition: opacity 0.2s;
+}
+
+button.score-button:hover {
+  opacity: 0.8;
+}
+
+.check.yes {
+  color: var(--success);
+}
+
+.check.no {
+  color: var(--muted);
+}
+
+.score-line {
+  margin: 0.25rem 0;
+}
+
+.score-verdict {
+  margin: 0.5rem 0 1rem;
+  color: var(--warning);
+}
+
+.score-verdict.met {
+  color: var(--success);
+}
+
+.score-parts .part {
+  vertical-align: top;
+}
+
+.score-parts {
+  width: 100%;
+}
+
+.score-parts .mark-cell {
+  width: 1.5rem;
+}
+
+.score-parts .points {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-conditions {
+  margin: 0.25rem 0 0;
+  padding-left: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
 /* A profile's or a custom format's Recyclarr mark, a badge that is a button (orch.md decision 152) */
 button.recyclarr-mark {
   min-height: 0;

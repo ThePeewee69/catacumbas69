@@ -2,6 +2,7 @@ package com.catacumbas69.catasonarr.controller;
 
 import com.catacumbas69.catasonarr.dto.QualityProfileResource;
 import com.catacumbas69.catasonarr.service.BadRequestException;
+import com.catacumbas69.catasonarr.service.FileScores;
 import com.catacumbas69.catasonarr.service.QualityService;
 import com.catacumbas69.catasonarr.service.SeriesScores;
 import io.swagger.v3.oas.annotations.Operation;
@@ -12,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -27,16 +29,33 @@ public class ScoresController {
 
     private final SeriesScores scores;
     private final QualityService quality;
+    private final FileScores files;
 
     /**
      * Creates the controller.
      *
      * @param scores the series' scores
      * @param quality the profiles
+     * @param files what a file's score is made of
      */
-    public ScoresController(SeriesScores scores, QualityService quality) {
+    public ScoresController(SeriesScores scores, QualityService quality, FileScores files) {
         this.scores = scores;
         this.quality = quality;
+        this.files = files;
+    }
+
+    /**
+     * What a file's score is made of (orch.md decision 152): each custom format checked, condition by condition,
+     * with its points; the quality against the cutoff; the score against the one the profile aims for; the most in
+     * theory.
+     *
+     * @param id the file
+     * @return the breakdown
+     */
+    @Operation(summary = "What an episode file's score is made of, and what it lacks for the cutoff")
+    @GetMapping("/api/v1/episodefile/{id}/score")
+    public FileScores.FileScore fileScore(@PathVariable int id) {
+        return files.score(id);
     }
 
     /**

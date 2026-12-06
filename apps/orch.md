@@ -2430,3 +2430,10 @@ Catasonarr (2026-11-21):
      on a series' page, as Sonarr's Edit: its quality profile (★ the default first), new seasons monitored or not,
      series type and season folders, through `PUT /api/v3/series/editor` (`series.updated`, and a new profile grades
      its files again: Wanted → Cutoff unmet). Nothing is searched for; the folder and tags stay as they are.
+     (l) **What a file's score is made of**: a click on an episode file's score opens it
+     (`GET /api/v1/episodefile/{id}/score`): the quality against the profile's cutoff (without upgrades, the worst
+     quality allowed), the score against the one aimed for (*Upgrade until* score; without upgrades the minimum),
+     the points it lacks, and the most in theory (every custom format with points above 0, though not all can come
+     together); then each custom format it has, with its points and each condition ✓/✗ (Sonarr's rule: per kind,
+     no required one fails and one holds), the ones with points it lacks, and the penalties it avoids; and the
+     name the release titles were checked against (the release's, else the file's).

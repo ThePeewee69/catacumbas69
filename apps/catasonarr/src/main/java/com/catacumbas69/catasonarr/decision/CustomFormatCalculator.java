@@ -56,6 +56,29 @@ public class CustomFormatCalculator {
                         List<Language> languages, long size, int indexerFlags, int releaseType, Series series) {
     }
 
+    /**
+     * One condition of a format, checked (orch.md decision 152).
+     *
+     * @param name its name
+     * @param implementation its kind
+     * @param required whether it must hold
+     * @param negate whether it is negated
+     * @param satisfied whether it holds for the file (after negation)
+     */
+    public record ConditionCheck(String name, String implementation, boolean required, boolean negate,
+                                 boolean satisfied) {
+    }
+
+    /**
+     * A format checked against a file, condition by condition (orch.md decision 152).
+     *
+     * @param format the format
+     * @param matched whether the file has it
+     * @param conditions its conditions
+     */
+    public record FormatCheck(CustomFormat format, boolean matched, List<ConditionCheck> conditions) {
+    }
+
     private static final Map<String, NetRegex> REGEXES = new ConcurrentHashMap<>();
 
     /** How many names' formats are kept. */
@@ -131,11 +154,23 @@ public class CustomFormatCalculator {
     }
 
     private List<CustomFormat> fileFormatsOf(EpisodeFile file, Series series) {
+        return formats(inputOf(file, series));
+    }
+
+    /**
+     * What a file's formats are checked against: its release's name (else its original or its own file name), its
+     * file name, group, quality, languages, size, flags and type.
+     *
+     * @param file the file
+     * @param series its series
+     * @return the input
+     */
+    public static Input inputOf(EpisodeFile file, Series series) {
         String title = !ParserText.isBlank(file.sceneName()) ? file.sceneName()
                 : !ParserText.isBlank(file.originalFilePath()) ? ParserText.fileName(file.originalFilePath())
                 : ParserText.fileName(file.relativePath());
-        return formats(new Input(title, ParserText.fileName(file.relativePath()), file.releaseGroup(), file.quality(),
-                file.languages(), file.size(), file.indexerFlags(), file.releaseType(), series));
+        return new Input(title, ParserText.fileName(file.relativePath()), file.releaseGroup(), file.quality(),
+                file.languages(), file.size(), file.indexerFlags(), file.releaseType(), series);
     }
 
     /**
@@ -223,20 +258,44 @@ public class CustomFormatCalculator {
     public List<CustomFormat> formats(Input input) {
         List<CustomFormat> matches = new ArrayList<>();
         for (CustomFormat format : all()) {
-            Map<String, List<Boolean[]>> byType = new LinkedHashMap<>();
-            for (Specification spec : format.specifications()) {
-                boolean match = satisfied(spec, input);
-                byType.computeIfAbsent(spec.implementation(), k -> new ArrayList<>())
-                        .add(new Boolean[] {spec.required(), match});
-            }
-            boolean all = byType.values().stream().allMatch(group ->
-                    group.stream().noneMatch(m -> m[0] && !m[1]) && group.stream().anyMatch(m -> m[1]));
-            if (all) {
+            if (check(format, input).matched()) {
                 matches.add(format);
             }
         }
         matches.sort(Comparator.comparing(CustomFormat::name));
         return matches;
+    }
+
+    /**
+     * Every format checked against a file, condition by condition: what its score is made of (orch.md decision 152).
+     * Not kept: asked for one file at a time.
+     *
+     * @param file the file
+     * @param series its series
+     * @return every format, by name
+     */
+    public List<FormatCheck> explain(EpisodeFile file, Series series) {
+        Input input = inputOf(file, series);
+        return all().stream().map(f -> check(f, input))
+                .sorted(Comparator.comparing(c -> c.format().name())).toList();
+    }
+
+    /**
+     * Sonarr's rule: for each kind of condition, none of the required ones fails and at least one holds.
+     */
+    private static FormatCheck check(CustomFormat format, Input input) {
+        Map<String, List<Boolean[]>> byType = new LinkedHashMap<>();
+        List<ConditionCheck> conditions = new ArrayList<>();
+        for (Specification spec : format.specifications()) {
+            boolean match = satisfied(spec, input);
+            byType.computeIfAbsent(spec.implementation(), k -> new ArrayList<>())
+                    .add(new Boolean[] {spec.required(), match});
+            conditions.add(new ConditionCheck(spec.name(), spec.implementation(), spec.required(), spec.negate(),
+                    match));
+        }
+        boolean all = byType.values().stream().allMatch(group ->
+                group.stream().noneMatch(m -> m[0] && !m[1]) && group.stream().anyMatch(m -> m[1]));
+        return new FormatCheck(format, all, conditions);
     }
 
     private static boolean satisfied(Specification spec, Input input) {

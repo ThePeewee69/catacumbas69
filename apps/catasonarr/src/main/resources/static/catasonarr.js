@@ -1752,10 +1752,12 @@ function episodeFileCell(s, e, f, profile) {
       title: `${f.relativePath}${cut}${f.sceneName ? `\nRelease: ${f.sceneName}` : ''}`,
     }),
     ' ',
-    el('span', {
-      className: `badge score ${scoreClass(f.customFormatScore)}`,
+    el('button', {
+      type: 'button',
+      className: `badge score score-button ${scoreClass(f.customFormatScore)}`,
       textContent: signed(f.customFormatScore || 0),
-      title: fileScoreTip(f, profile),
+      title: `${fileScoreTip(f, profile)}\n\nClick: where each point comes from, and what it lacks for the cutoff`,
+      onclick: () => fileScoreDialog(f.id, `${episodeCode(e)} ${e.title || ''}`.trim()),
     }),
     ` ${bytes(f.size)} `,
     button(
@@ -2509,6 +2511,104 @@ function fileScoreTip(f, profile) {
   return `Score ${signed(f.customFormatScore || 0)}: the points of its custom formats in ${
     profile ? profile.name : 'its profile'
   }\n${lines.join('\n')}`;
+}
+
+/**
+ * What a file's score is made of (orch.md decision 152): its quality against the profile's cutoff, its score
+ * against the score the profile aims for, the custom formats it has with their points and the conditions that
+ * matched, the ones with points it lacks and why, and the most in theory.
+ *
+ * @param {number} id the file
+ * @param {string} what the episode, for the title
+ */
+async function fileScoreDialog(id, what) {
+  let sc;
+  let formats;
+  try {
+    [sc, formats] = await Promise.all([
+      api('GET', `/api/v1/episodefile/${id}/score`),
+      api('GET', '/api/v3/customformat'),
+    ]);
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
+  const byId = new Map(formats.map((f) => [f.id, f]));
+  const mark = (ok) => el('span', { className: ok ? 'check yes' : 'check no', textContent: ok ? '✓' : '✗' });
+  const conditions = (part) => {
+    const specs = (byId.get(part.id) || { specifications: [] }).specifications;
+    return el(
+      'ul',
+      { className: 'score-conditions' },
+      part.conditions.map((c, i) =>
+        el('li', {}, [
+          mark(c.satisfied),
+          ' ',
+          el('span', { textContent: c.name }),
+          el('span', { className: 'muted', textContent: specs[i] ? ` — ${conditionText(specs[i])}` : '' }),
+        ]),
+      ),
+    );
+  };
+  const row = (part) =>
+    el('tr', {}, [
+      el('td', { className: 'part mark-cell' }, [mark(part.matched)]),
+      el('td', { className: 'part' }, [el('div', { textContent: part.name }), conditions(part)]),
+      el('td', { className: `part points ${scoreClass(part.points)}`, textContent: signed(part.points) }),
+    ]);
+  const table = (rows, empty) =>
+    rows.length
+      ? el('table', { className: 'score-parts' }, [el('tbody', {}, rows.map(row))])
+      : el('p', { className: 'muted small', textContent: empty });
+  const have = sc.formats.filter((p) => p.matched);
+  const lack = sc.formats.filter((p) => !p.matched && p.points > 0).sort((a, b) => b.points - a.points);
+  const avoided = sc.formats.filter((p) => !p.matched && p.points < 0);
+  const line = (label, ok, text, tip) =>
+    el('div', { className: 'score-line', tip }, [mark(ok), ' ', el('strong', { textContent: `${label}: ` }), text]);
+  const dialog = modal(
+    `Score of ${what}`,
+    [
+      el('p', { className: 'muted small', textContent: `${sc.relativePath} · profile ${sc.profileName}` }),
+      line(
+        'Quality',
+        sc.qualityMet,
+        `${sc.quality}${sc.qualityAllowed ? '' : ' (not allowed in the profile)'} · cutoff ${sc.cutoff}`,
+        sc.upgradeAllowed
+          ? 'With upgrades, the file is replaced until its quality reaches the cutoff'
+          : 'Without upgrades: the cutoff is the worst quality the profile allows',
+      ),
+      line(
+        'Score',
+        sc.scoreMet,
+        `${signed(sc.score)} of ${signed(sc.untilScore)} aimed for${sc.missingPoints ? ` · ${sc.missingPoints} points short` : ''} · ${signed(sc.maxScore)} at most in theory`,
+        `Aimed for: ${sc.upgradeAllowed ? 'the profile’s Upgrade until score' : 'the profile’s minimum score'}. At most: every custom format with points above 0, though not all can come together (e.g. WEB and Bluray)`,
+      ),
+      el('p', {
+        className: sc.cutoffMet ? 'score-verdict met' : 'score-verdict',
+        textContent: sc.cutoffMet
+          ? 'Cutoff met: no release replaces it unless asked.'
+          : sc.upgradable
+            ? 'Below the cutoff: a better release replaces it (Wanted → Cutoff unmet).'
+            : 'Below the cutoff, but the profile allows no upgrades.',
+      }),
+      el('h3', { textContent: `Its custom formats (${signed(sc.score)})` }),
+      table(have, 'None: no custom format matches this file.'),
+      el('h3', { textContent: 'With points, not matched' }),
+      table(lack, 'None: every custom format with points above 0 is here, or the profile has none.'),
+      avoided.length
+        ? el('details', {}, [
+            el('summary', { textContent: `Penalties avoided (${avoided.length})` }),
+            table(avoided, ''),
+          ])
+        : null,
+      el('p', {
+        className: 'muted small',
+        textContent: `Release titles are checked against: ${sc.checkedName}${sc.releaseGroup ? ` · group ${sc.releaseGroup}` : ''}`,
+      }),
+      el('div', { className: 'browser-actions' }, [button('Close', 'Close', () => dialog.close(), 'primary')]),
+    ],
+    'quality-profile',
+  );
 }
 
 /**
