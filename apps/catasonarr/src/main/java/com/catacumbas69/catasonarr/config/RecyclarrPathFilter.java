@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -27,14 +28,15 @@ public class RecyclarrPathFilter extends OncePerRequestFilter {
 
     private static final String PREFIX = "/recyclarr";
 
-    private final RecyclarrSyncs syncs;
+    private final ObjectProvider<RecyclarrSyncs> syncs;
 
     /**
      * Creates the filter.
      *
-     * @param syncs Recyclarr's syncs, as System → Tasks shows them (orch.md decision 153)
+     * @param syncs Recyclarr's syncs, as System → Tasks shows them (orch.md decision 153); asked for only when
+     *        there is one, so the controller tests, which load the filters but not the services, still start
      */
-    public RecyclarrPathFilter(RecyclarrSyncs syncs) {
+    public RecyclarrPathFilter(ObjectProvider<RecyclarrSyncs> syncs) {
         this.syncs = syncs;
     }
 
@@ -54,7 +56,7 @@ public class RecyclarrPathFilter extends OncePerRequestFilter {
             return;
         }
         request.setAttribute(ATTRIBUTE, Boolean.TRUE);
-        syncs.request(request.getMethod());
+        syncs.ifAvailable(s -> s.request(request.getMethod()));
         chain.doFilter(new HttpServletRequestWrapper(request) {
             @Override
             public String getRequestURI() {
