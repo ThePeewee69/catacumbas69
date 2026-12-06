@@ -817,6 +817,9 @@ Closed on 2026-10-30:
 - **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
   keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
+- **2026-12-06, what runs in the background** (decision 153): a badge in the top bar while something runs or waits,
+  with a panel of it; **System → Tasks** with Now, Scheduled (Run now, on/off), a history of 7 days and a dashboard;
+  every run kept and told as an event; Recyclarr's next sync read from its API.
 - **2026-12-05, custom formats, scores and the default profile** (decision 151): Catasonarr edits its custom formats
   itself (Sonarr's import is only the start); each series shows its files' scores and qualities; a ★ default
   quality profile; an audit of what Sonarr does and Catasonarr does not yet, for Hugo to prioritize.
@@ -2437,3 +2440,55 @@ Catasonarr (2026-11-21):
      together); then each custom format it has, with its points and each condition ✓/✗ (Sonarr's rule: per kind,
      no required one fails and one holds), the ones with points it lacks, and the penalties it avoids; and the
      name the release titles were checked against (the release's, else the file's).
+
+153. **What runs in the background: the badge and System → Tasks.** Hugo wants to see, always, when something runs
+     in the background, what waits, what was done and what comes next; downloads stay in Activity. (a) **A run**
+     (`catasonarr_taskruns`, kept 7 days like the commands, `catasonarr.commands.keep`, by a TTL index on
+     `queuedAt`): the task (`rss-sync`, `command:seriessearch`…), its name, its **kind** (*scheduled*, *command*,
+     *internal*: Catasonarr's own work, *recyclarr*), why (*schedule*, *manual*, *event*, *start*, *recyclarr*), who,
+     its status (queued, running, completed, failed, cancelled, interrupted), when it was queued, started and ended,
+     how long it took, what it did (a short message; *Nothing to do* when it says nothing) and the command's id.
+     `TaskTracker` keeps them; a run left open when Catasonarr stopped is *interrupted* at the next start. Keeping a
+     run or telling it never stops the work: a failure there is only logged. (b) **Every run is told**, also those
+     that found nothing to do (Hugo's choice; a filter may come later): `task.queued`, `task.started`,
+     `task.completed`, `task.failed`, `task.cancelled`, with runId, task, kind, trigger, status, durationMs, message
+     and commandId; and `task.enabled` / `task.disabled` / `task.runNow`. The page shows no notice for them: the
+     badge is their notice. (c) **The scheduled tasks** leave Spring's `@Scheduled` for Catasonarr's own scheduler
+     (`ScheduledTasks`), as `@Scheduled` ran them: **one at a time, on one thread**, each again its time after its
+     run ended. Check downloads (every minute), RSS sync (every minute), Test indexers (every minute), Refresh series
+     (`catasonarr.metadata.refresh-interval`), Series list (10 minutes), Jackett sync (every hour), Clean the recycle
+     bin (every day). Each returns what it did and throws when it fails, so the history says so. **Run now** queues a
+     run at once (shown waiting) behind the one running, and the next run is counted from its end; **switched off**,
+     a task is skipped on its schedule, its time still counted, and Run now still runs it (`catasonarr_config`,
+     document `scheduledTasks`). (d) **Commands** (`POST /api/v3/command`) are runs of kind *command*; one still
+     queued can be **cancelled** (`DELETE /api/v3/command/{id}`, status *cancelled*, `command.cancelled`), never one
+     that started. **Catasonarr's own work** is kept too: Wanted's first grading at start, Wanted graded again after
+     a change (queued at once, so it shows waiting), the TRaSH Guides read, catasonarr.yml applied. (e)
+     **Recyclarr**: its syncs reach Catasonarr through `/recyclarr`; the first request opens a run of kind
+     *recyclarr* and 30 seconds without one end it (*N requests, M changes*). Its schedule is read from its API
+     (`GET /api/v1/sync/schedule`, a Service `recyclarr` on port 7982 in `media`), shown with the scheduled tasks
+     but switched only in its settings.yml; Run now asks Recyclarr for a sync (`POST /api/v1/sync/jobs`). The key is
+     a copy of Recyclarr's (`catacumbas69-apps/recyclarr-api-key`, made by `recyclarr-secret.sh`, which now also
+     restarts Catasonarr), in `CATASONARR_RECYCLARR_URL` and `CATASONARR_RECYCLARR_API_KEY`; without them the row is
+     not shown. (f) **The badge**, in the top bar while something runs or waits (hidden when nothing does): how
+     many, a ring that turns while something runs; a click opens a panel under it with each run (status, kind, name,
+     who, for how long or since when, *Cancel* on a queued command) and a link to System → Tasks. It is read again a
+     moment after each task or command event, and every 30 seconds. (g) **System → Tasks** (side bar *System*,
+     `#/system`): **Now** (what runs and waits, and the next six scheduled runs), **Scheduled** (each task: on/off,
+     its schedule, its last run with what it did and how long it took, its next run, Run now), **History** (the runs
+     that ended, newest first, 50 a page, by kind, outcome and task) and **Dashboard** (runs and failures in 24 hours
+     and 7 days; runs by hour and by day, stacked by kind, drawn in SVG without a library, a tooltip on each bar; each
+     task's runs, failures, mean and longest time). Hours and days are UTC's. (h) **API** (`/api/v1/tasks`): `GET
+     /now`, `GET /scheduled`, `POST /scheduled/{key}/run`, `PUT /scheduled/{key}` `{enabled}`, `GET
+     /history?kind&status&task&page&pageSize`, `GET /names`, `GET /stats`. (i) **The dashboard's charts, three
+     pairs** (by hour and by day; Hugo's choice), each in a **sub-tab** as Settings' (*Every run*, *Failures*,
+     *Without frequent*; the last one used is kept in the browser); the four figures (with *Times in UTC hours and
+     days*) and the sub-tabs, under them, stay fixed under the top bar while the charts scroll; the table of the tasks
+     under the charts in every one: every run; **only the failures**, by kind; and **without the
+     frequent scheduled tasks** (every 10 minutes or more often: Check downloads, RSS sync, Test indexers, Series
+     list), which, about 180 runs an hour, hid the commands, Catasonarr's work and the failures. A logarithmic scale
+     was set aside: stacked bars mean nothing on it, and it hides how much more a bar is. (j) **The catasonarr.yml
+     dialog** (decision 152): a profile in the repository's file that Catasonarr does not have yet (before
+     Recyclarr's first sync, say) is marked *Not in Catasonarr yet* on its line, in yellow, instead of reading as one
+     to remove (`notYet` in `GET /api/v1/profiles/changes` and in the event `profiles.repoFileDiffers`). The text
+     shown still leaves it out: keep it in the repository's file.

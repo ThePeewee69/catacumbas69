@@ -14,7 +14,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -72,11 +71,16 @@ public class SeriesListCache {
         }
     }
 
-    /** When Catasonarr starts, and every 10 minutes: the list is made again in the background. */
+    /**
+     * When Catasonarr starts, and every 10 minutes (System → Tasks, orch.md decision 153): the list is made again in
+     * the background.
+     *
+     * @return what it did
+     */
     @EventListener(ApplicationReadyEvent.class)
-    @Scheduled(initialDelayString = "PT10M", fixedDelayString = "PT10M")
-    public void warm() {
+    public String warm() {
         invalidate();
+        return "The list of series is being made again";
     }
 
     private void invalidate() {

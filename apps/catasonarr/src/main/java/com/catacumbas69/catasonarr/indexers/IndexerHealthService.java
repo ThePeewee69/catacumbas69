@@ -12,7 +12,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
@@ -101,19 +100,19 @@ public class IndexerHealthService {
 
     /**
      * Every minute, tests the indexers never tested (the new ones) and those whose test failed once their time has
-     * come (Prowlarr's date, or an hour): only those whose last test passed are asked (decision 136).
+     * come (Prowlarr's date, or an hour): only those whose last test passed are asked (decision 136). System → Tasks
+     * (decision 153); a failure is thrown, and the task's run keeps it.
+     *
+     * @return what it did, or {@code null} when none was due
      */
-    @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1M")
-    public void testNew() {
-        try {
-            List<Indexer> due = indexers.all().stream()
-                    .filter(i -> !status.tested(i.id()) || status.dueForRetest(i.id())).toList();
-            if (!due.isEmpty()) {
-                long failed = test(due).stream().filter(r -> !Boolean.TRUE.equals(r.get("isValid"))).count();
-                LOG.info("Tested {} new or due indexers: {} failed", due.size(), failed);
-            }
-        } catch (RuntimeException e) {
-            LOG.warn("New indexers not tested, tried again in a minute: {}", e.getMessage());
+    public String testNew() {
+        List<Indexer> due = indexers.all().stream()
+                .filter(i -> !status.tested(i.id()) || status.dueForRetest(i.id())).toList();
+        if (due.isEmpty()) {
+            return null;
         }
+        long failed = test(due).stream().filter(r -> !Boolean.TRUE.equals(r.get("isValid"))).count();
+        LOG.info("Tested {} new or due indexers: {} failed", due.size(), failed);
+        return "Tested " + due.size() + " new or due indexers: " + failed + " failed";
     }
 }

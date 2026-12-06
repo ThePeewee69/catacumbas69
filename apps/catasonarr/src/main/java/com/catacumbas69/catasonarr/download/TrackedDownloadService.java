@@ -41,7 +41,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
@@ -111,14 +110,14 @@ public class TrackedDownloadService implements QueueView {
         this.clock = clock;
     }
 
-    /** Reads the clients and handles finished and failed downloads, every minute (Sonarr's interval). */
-    @Scheduled(initialDelayString = "PT30S", fixedDelayString = "PT1M")
-    public void scheduledRefresh() {
-        try {
-            refresh();
-        } catch (RuntimeException e) {
-            LOG.warn("Downloads not refreshed, tried again in a minute: {}", e.getMessage());
-        }
+    /**
+     * Reads the clients and handles finished and failed downloads, every minute (Sonarr's interval; System → Tasks,
+     * orch.md decision 153). A failure is thrown: the task's run keeps it.
+     *
+     * @return what it did
+     */
+    public String scheduledRefresh() {
+        return refresh() ? "Download clients read" : "A refresh was already running";
     }
 
     /**

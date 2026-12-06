@@ -29,7 +29,6 @@ import javax.xml.parsers.ParserConfigurationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -200,16 +199,18 @@ public class JackettService {
         return configured(clean(url), key).size();
     }
 
-    /** Syncs every hour, when Jackett is on. */
-    @Scheduled(initialDelayString = "PT5M", fixedDelayString = "PT1H")
-    public void hourly() {
-        try {
-            if (settings().enabled()) {
-                sync(SELF);
-            }
-        } catch (RuntimeException e) {
-            LOG.warn("Jackett's indexers not synced: {}", e.getMessage());
+    /**
+     * Syncs every hour, when Jackett is on (System → Tasks, orch.md decision 153). A failure is thrown: the task's
+     * run keeps it.
+     *
+     * @return what it did, or {@code null} when Jackett is off
+     */
+    public String hourly() {
+        if (!settings().enabled()) {
+            return null;
         }
+        JackettSettings after = sync(SELF);
+        return after.lastResult();
     }
 
     /**

@@ -66,6 +66,17 @@
           <span>Activity</span>
         </a>
         <a
+          href="#/system"
+          data-page="system"
+          data-tip="The background tasks: what runs now, what is scheduled, the history"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+            <path d="M8 15l2.5-3 2 2L16 9" />
+          </svg>
+          <span>System</span>
+        </a>
+        <a
           href="#/settings"
           data-page="settings"
           data-tip="Connections, indexers, download clients, profiles, naming and Plex"
@@ -90,6 +101,8 @@
           <img src="catasonarr-icon.svg" alt="" width="32" height="32" />
           <span class="brand-word"><span class="brand-cata">cata</span><span class="brand-sonarr">sonarr</span></span>
         </a>
+        <!-- ══ What runs in the background (orch.md decision 153): shown while something runs or waits ══ -->
+        <div class="tasks-indicator" data-testid="tasks"></div>
         <div class="topbar-user" hidden data-testid="user">
           <span class="avatar" aria-hidden="true" data-testid="user-initial"></span>
           <span data-testid="user-name"></span>
@@ -98,7 +111,7 @@
       </header>
 
       <!-- ══ The page shown, drawn by catasonarr.js from the address (#/, #/add, #/import, #/series/<id>, #/activity…,
-           #/settings…) ══ -->
+           #/system…, #/settings…) ══ -->
       <main class="content" id="page" aria-live="polite"></main>
 
       <!-- ══ Where the data comes from (orch.md decision 112): TVmaze's CC BY-SA and TMDB's terms ask for this ══ -->

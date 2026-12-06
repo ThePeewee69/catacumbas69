@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,9 +42,15 @@ public class RepoFiles {
      * @param differences what differs, one line each: {@code where: in the file → now}
      * @param text the file written again from what Catasonarr has, for the profiles it names; {@code null} when it
      *        did not change
+     * @param notYet those of the differences that are a profile in the file Catasonarr does not have yet (Recyclarr's
+     *        next sync or an import brings it): the text leaves it out, but it is not one to remove (decision 153)
      */
-    public record FileState(String name, String path, boolean changed, List<String> differences, String text) {
+    public record FileState(String name, String path, boolean changed, List<String> differences, String text,
+                            List<String> notYet) {
     }
+
+    /** A profile in the file that Catasonarr does not have: {@code quality_profiles[Séries 1080p]: … → (none)}. */
+    private static final Pattern NOT_YET = Pattern.compile("^quality_profiles\\[[^\\]]+\\]: .+ → \\(none\\)$");
 
     private final RecyclarrFile recyclarr;
     private final CatasonarrFile catasonarr;
@@ -84,6 +91,7 @@ public class RepoFiles {
                 Map<String, Object> details = new LinkedHashMap<>();
                 details.put("path", s.path());
                 details.put("differences", s.differences());
+                details.put("notYet", s.notYet());
                 events.action("profiles", "repoFileDiffers", s.name(), actor, details);
             }
         }
@@ -93,7 +101,7 @@ public class RepoFiles {
     private FileState recyclarrState() {
         Map<String, Object> kept = read(recyclarrPath);
         if (kept == null) {
-            return new FileState("recyclarr.yml", null, false, List.of(), null);
+            return new FileState("recyclarr.yml", null, false, List.of(), null, List.of());
         }
         Set<String> profiles = new LinkedHashSet<>();
         Set<String> trashIds = new LinkedHashSet<>();
@@ -120,7 +128,7 @@ public class RepoFiles {
     private FileState catasonarrState() {
         Map<String, Object> kept = read(catasonarrPath);
         if (kept == null) {
-            return new FileState("catasonarr.yml", null, false, List.of(), null);
+            return new FileState("catasonarr.yml", null, false, List.of(), null, List.of());
         }
         Map<String, Object> top = YamlText.map(kept.get("catasonarr"), "catasonarr");
         Set<String> profiles = names(top.get("quality_profiles"));
@@ -155,8 +163,9 @@ public class RepoFiles {
         // Without the top of the file: sonarr.<instance>. and catasonarr.
         List<String> differences = found.stream()
                 .map(d -> d.replaceFirst("^sonarr\\.[^.\\[]+\\.", "").replaceFirst("^catasonarr\\.", "")).toList();
-        return differences.isEmpty() ? new FileState(name, path, false, List.of(), null)
-                : new FileState(name, path, true, differences, text);
+        List<String> notYet = differences.stream().filter(d -> NOT_YET.matcher(d).matches()).toList();
+        return differences.isEmpty() ? new FileState(name, path, false, List.of(), null, List.of())
+                : new FileState(name, path, true, differences, text, notYet);
     }
 
     private static Map<String, Object> read(String path) {

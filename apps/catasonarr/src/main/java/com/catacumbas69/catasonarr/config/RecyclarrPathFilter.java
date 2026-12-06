@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.config;
 
+import com.catacumbas69.catasonarr.tasks.RecyclarrSyncs;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,6 +27,17 @@ public class RecyclarrPathFilter extends OncePerRequestFilter {
 
     private static final String PREFIX = "/recyclarr";
 
+    private final RecyclarrSyncs syncs;
+
+    /**
+     * Creates the filter.
+     *
+     * @param syncs Recyclarr's syncs, as System → Tasks shows them (orch.md decision 153)
+     */
+    public RecyclarrPathFilter(RecyclarrSyncs syncs) {
+        this.syncs = syncs;
+    }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String uri = request.getRequestURI().substring(request.getContextPath().length());
@@ -42,6 +54,7 @@ public class RecyclarrPathFilter extends OncePerRequestFilter {
             return;
         }
         request.setAttribute(ATTRIBUTE, Boolean.TRUE);
+        syncs.request(request.getMethod());
         chain.doFilter(new HttpServletRequestWrapper(request) {
             @Override
             public String getRequestURI() {

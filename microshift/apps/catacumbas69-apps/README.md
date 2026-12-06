@@ -301,11 +301,15 @@ before its first Sync:
     `oc -n media exec deploy/recyclarr -- recyclarr sync`), then ★ on *Séries 1080p* if it is not the default yet and
     **Apply the default…** to the series. After a change in Catasonarr's settings that catasonarr.yml holds, the page
     shows the new file: commit it in `catasonarr/profiles/`, or the next start undoes the change.
+11. **Recyclarr in System → Tasks** (optional, decision 153): `recyclarr-secret.sh` copies Recyclarr's API key into
+    `catacumbas69-apps/recyclarr-api-key` and restarts Catasonarr; then System → Scheduled shows Recyclarr's next sync
+    and its *Run now*. Without that Secret the row is not shown.
 
 The PVC `catasonarr-mediacover` (10 Gi, `topolvm-provisioner`, decision 128), where Catasonarr keeps the series'
 posters and fanart, comes with the Sync: nothing to do; lost, the pictures are only downloaded again.
 
-Without the API key or the Dex Secret the pod stays in `CreateContainerConfigError`; the TMDB Secret is optional.
+Without the API key or the Dex Secret the pod stays in `CreateContainerConfigError`; the TMDB and Recyclarr Secrets
+are optional.
 
 ## Every release (after changing code)
 

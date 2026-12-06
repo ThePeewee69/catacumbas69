@@ -10,6 +10,7 @@ import com.catacumbas69.catasonarr.model.ProfileLimits;
 import com.catacumbas69.catasonarr.model.QualityDefinition;
 import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Specification;
+import com.catacumbas69.catasonarr.tasks.TaskTracker;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -58,6 +59,7 @@ public class CatasonarrFile {
     private final ProfileService profiles;
     private final TagService tags;
     private final RecyclarrMarks marks;
+    private final TaskTracker tracker;
     private final CatasonarrEvents events;
     private final MongoTemplate mongo;
     private final Clock clock;
@@ -75,10 +77,12 @@ public class CatasonarrFile {
      * @param mongo MongoDB, for what was applied at start
      * @param clock the time
      * @param properties the file read at start
+     * @param tracker the runs System → Tasks shows
      */
     public CatasonarrFile(QualityService quality, ProfileService profiles, TagService tags, RecyclarrMarks marks,
                           CatasonarrEvents events, MongoTemplate mongo, Clock clock,
-                          CatasonarrProperties properties) {
+                          CatasonarrProperties properties, TaskTracker tracker) {
+        this.tracker = tracker;
         this.quality = quality;
         this.profiles = profiles;
         this.tags = tags;
@@ -499,7 +503,15 @@ public class CatasonarrFile {
             return null;
         }
         try {
-            Result result = importText(text, FILE_ACTOR);
+            Result[] done = new Result[1];
+            // A run in System → Tasks (orch.md decision 153)
+            tracker.run("catasonarr-yml", "Apply catasonarr.yml", "internal", "start".equals(why) ? "start" : "event",
+                    FILE_ACTOR, () -> {
+                        done[0] = importText(text, FILE_ACTOR);
+                        return done[0].changes().size() + " changes" + (done[0].missingProfiles().isEmpty() ? ""
+                                : "; waiting for " + String.join(", ", done[0].missingProfiles()));
+                    });
+            Result result = done[0];
             waiting = !result.missingProfiles().isEmpty();
             if (waiting) {
                 LOG.info("{} ({}): profiles not there yet, applied again when they are: {}", FILE_ACTOR, why,

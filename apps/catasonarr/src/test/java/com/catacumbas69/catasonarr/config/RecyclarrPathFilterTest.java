@@ -1,7 +1,10 @@
 package com.catacumbas69.catasonarr.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
+import com.catacumbas69.catasonarr.tasks.RecyclarrSyncs;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -11,7 +14,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 /** Decision 152: Recyclarr's own way in, /recyclarr/api/v3/... */
 class RecyclarrPathFilterTest {
 
-    private final RecyclarrPathFilter filter = new RecyclarrPathFilter();
+    private final RecyclarrSyncs syncs = mock(RecyclarrSyncs.class);
+    private final RecyclarrPathFilter filter = new RecyclarrPathFilter(syncs);
 
     @Test
     void underRecyclarr_theRestSeesSonarrsPath_andTheMark() throws Exception {
@@ -24,6 +28,7 @@ class RecyclarrPathFilterTest {
         assertThat(seen.get().getServletPath()).isEqualTo("/api/v3/system/status");
         assertThat(seen.get().getRequestURL().toString()).isEqualTo("http://localhost/api/v3/system/status");
         assertThat(seen.get().getAttribute(RecyclarrPathFilter.ATTRIBUTE)).isEqualTo(Boolean.TRUE);
+        verify(syncs).request("GET");
     }
 
     @Test

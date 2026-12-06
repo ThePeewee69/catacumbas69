@@ -33,7 +33,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
@@ -121,17 +120,19 @@ public class AutomaticSearch {
         this.clock = clock;
     }
 
-    /** Runs the RSS sync when its interval has passed (checked every minute). */
-    @Scheduled(initialDelayString = "PT2M", fixedDelayString = "PT1M")
-    public void tick() {
-        try {
-            int interval = settings.get().rssSyncInterval();
-            if (interval > 0 && lastSync.plus(interval, ChronoUnit.MINUTES).isBefore(clock.instant())) {
-                rssSync(CatasonarrEvents.SELF);
-            }
-        } catch (RuntimeException e) {
-            LOG.warn("RSS sync not run, tried again in a minute: {}", e.getMessage());
+    /**
+     * Runs the RSS sync when its interval has passed (checked every minute; System → Tasks, orch.md decision 153).
+     * A failure is thrown: the task's run keeps it, and it is tried again in a minute.
+     *
+     * @return what it did, or {@code null} when it was not due
+     */
+    public String tick() {
+        int interval = settings.get().rssSyncInterval();
+        if (interval > 0 && lastSync.plus(interval, ChronoUnit.MINUTES).isBefore(clock.instant())) {
+            Result r = rssSync(CatasonarrEvents.SELF);
+            return r == null ? "A sync was already running" : r.message();
         }
+        return null;
     }
 
     /**

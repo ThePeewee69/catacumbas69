@@ -1,0 +1,15 @@
+# Recyclarr's API (orch.md decision 153), for Catasonarr only: the next sync shown in System → Tasks, and Run now
+# (POST /api/v1/sync/jobs). Inside the cluster, no Route.
+apiVersion: v1
+kind: Service
+metadata:
+  name: recyclarr
+  labels:
+    app.kubernetes.io/name: recyclarr
+spec:
+  selector:
+    app.kubernetes.io/name: recyclarr
+  ports:
+    - name: http
+      port: 7982
+      targetPort: http

@@ -8,6 +8,7 @@ import com.catacumbas69.catasonarr.media.RenameService;
 import com.catacumbas69.catasonarr.model.AddOptions;
 import com.catacumbas69.catasonarr.model.Command;
 import com.catacumbas69.catasonarr.model.Series;
+import com.catacumbas69.catasonarr.tasks.TaskTracker;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
@@ -66,6 +68,9 @@ public class CommandService implements AutoCloseable {
     private final Clock clock;
     private final MediaCoverService covers;
     private final RenameService rename;
+    private final TaskTracker tracker;
+    /** Each command's run in System → Tasks (orch.md decision 153), until it starts. */
+    private final Map<Integer, String> runs = new ConcurrentHashMap<>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual()
             .name("catasonarr-command").factory());
     private final ExecutorService searcher = Executors.newSingleThreadExecutor(Thread.ofVirtual()
@@ -85,11 +90,13 @@ public class CommandService implements AutoCloseable {
      * @param clock the time
      * @param covers the pictures kept, for Force refresh all (orch.md decision 128)
      * @param rename the renames (orch.md decision 147)
+     * @param tracker the runs System → Tasks shows (orch.md decision 153)
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public CommandService(MongoTemplate mongo, Sequences sequences, SeriesService series, SeriesRefresher refresher,
                           DiskScan disk, @Lazy AutomaticSearch search, @Lazy TrackedDownloadService downloads,
-                          CatasonarrEvents events, Clock clock, MediaCoverService covers, RenameService rename) {
+                          CatasonarrEvents events, Clock clock, MediaCoverService covers, RenameService rename,
+                          TaskTracker tracker) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.series = series;
@@ -101,6 +108,7 @@ public class CommandService implements AutoCloseable {
         this.clock = clock;
         this.covers = covers;
         this.rename = rename;
+        this.tracker = tracker;
     }
 
     /**
@@ -161,7 +169,34 @@ public class CommandService implements AutoCloseable {
         Map<String, Object> details = new LinkedHashMap<>(body);
         details.put("commandId", command.id());
         events.action("command", "received", name, actor, details);
+        runs.put(command.id(), tracker.queue("command:" + name.toLowerCase(Locale.ROOT), name, "command", "manual",
+                actor, command.id()));
         return command;
+    }
+
+    /**
+     * Cancels a command that has not started (Sonarr's {@code DELETE /api/v3/command/{id}}; System → Tasks, orch.md
+     * decision 153).
+     *
+     * @param id the command
+     * @param actor who
+     * @return the command, cancelled
+     * @throws BadRequestException when it has started or ended
+     */
+    public Command cancel(int id, String actor) {
+        Command c = get(id);
+        if (!"queued".equals(c.status())) {
+            throw new BadRequestException(null, c.name() + " has " + ("started".equals(c.status()) ? "started"
+                    : "ended") + ": only a queued command can be cancelled");
+        }
+        String run = runs.remove(id);
+        if (run != null && !tracker.cancel(run, actor)) {
+            throw new BadRequestException(null, c.name() + " has started: only a queued command can be cancelled");
+        }
+        set(id, Update.update("status", "cancelled").set("result", "unsuccessful")
+                .set("message", "Cancelled by " + actor).set("ended", clock.instant()));
+        events.action("command", "cancelled", c.name(), actor, Map.of("commandId", id));
+        return get(id);
     }
 
     /**
@@ -198,15 +233,26 @@ public class CommandService implements AutoCloseable {
     }
 
     private void run(int commandId, Supplier<String> work) {
+        String run = runs.remove(commandId);
+        Command kept = mongo.findById(commandId, Command.class);
+        if (kept != null && "cancelled".equals(kept.status()) || run != null && !tracker.start(run)) {
+            return; // cancelled while it waited
+        }
         set(commandId, Update.update("status", "started").set("started", clock.instant()));
         try {
             String message = work.get();
             set(commandId, Update.update("status", "completed").set("result", "successful").set("message", message)
                     .set("ended", clock.instant()));
+            if (run != null) {
+                tracker.complete(run, message);
+            }
         } catch (RuntimeException e) {
             LOG.warn("Command {} failed: {}", commandId, e.getMessage());
             set(commandId, Update.update("status", "failed").set("result", "unsuccessful")
                     .set("message", e.getMessage()).set("ended", clock.instant()));
+            if (run != null) {
+                tracker.fail(run, String.valueOf(e.getMessage()));
+            }
         }
     }
 

@@ -6,11 +6,13 @@
 #   bash microshift/apps/media/recyclarr/recyclarr-secret.sh
 #
 # Writes in the namespace media:
-#   recyclarr-api-key (key api-key): a new random API key for the Recyclarr server (64 hexadecimal characters), only
-#     for Recyclarr's own CLI (oc -n media exec deploy/recyclarr -- recyclarr sync). Kept when it already exists.
+#   recyclarr-api-key (key api-key): a new random API key for the Recyclarr server (64 hexadecimal characters), for
+#     Recyclarr's own CLI (oc -n media exec deploy/recyclarr -- recyclarr sync) and Catasonarr. Kept when it exists.
 #   catasonarr-api-key (key api-key): a copy of Catasonarr's (catacumbas69-apps/catasonarr-api-key, written by
 #     catasonarr-secret.sh api-key), which Recyclarr sends to Catasonarr. Run this again after changing that key.
-# Then restarts Recyclarr, which reads the Secrets only when it starts.
+# And in catacumbas69-apps: recyclarr-api-key, a copy of Recyclarr's, with which Catasonarr reads Recyclarr's next
+# sync and asks for one (orch.md decision 153).
+# Then restarts Recyclarr and Catasonarr, which read the Secrets only when they start.
 set -euo pipefail
 
 MELOES="${MELOES:-meloes}"
@@ -25,7 +27,7 @@ fail() {  # a refusal that cannot go unnoticed: red on a terminal, and NOTHING C
   exit 1
 }
 
-[[ $# -eq 0 ]] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ $# -eq 0 ]] || { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 on_meloes 'oc whoami' >/dev/null || fail "ssh $MELOES 'oc whoami' failed: is the ssh key set up?"
 on_meloes "oc -n catacumbas69-apps get secret catasonarr-api-key" >/dev/null 2>&1 \
   || fail "catacumbas69-apps/catasonarr-api-key does not exist: run catasonarr-secret.sh api-key first."
@@ -54,7 +56,20 @@ SCRIPT
   echo "Secret $NS/recyclarr-api-key written."
 fi
 
+# The copy for Catasonarr, the other way round: from media to catacumbas69-apps
+ssh -o BatchMode=yes "$MELOES" bash -s -- "$NS" >/dev/null <<'SCRIPT'
+set -euo pipefail
+k=$(oc -n "$1" get secret recyclarr-api-key -o go-template='{{index .data "api-key"}}')
+printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: recyclarr-api-key\n  namespace: catacumbas69-apps\ntype: Opaque\ndata:\n  api-key: %s\n' \
+  "$k" | oc apply -f -
+SCRIPT
+echo "Secret catacumbas69-apps/recyclarr-api-key written (a copy of Recyclarr's)."
+
 if on_meloes "oc -n $NS get deploy recyclarr" >/dev/null 2>&1; then
   on_meloes "oc -n $NS rollout restart deploy/recyclarr" >/dev/null
   echo "Recyclarr restarted."
+fi
+if on_meloes "oc -n catacumbas69-apps get deploy catasonarr" >/dev/null 2>&1; then
+  on_meloes "oc -n catacumbas69-apps rollout restart deploy/catasonarr" >/dev/null
+  echo "Catasonarr restarted."
 fi

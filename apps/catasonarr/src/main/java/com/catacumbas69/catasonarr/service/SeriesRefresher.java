@@ -13,14 +13,13 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
  * Refreshes the series' metadata every {@code catasonarr.metadata.refresh-interval} (12 h, as Sonarr), in this pod
- * (orch.md decision 109: one replica, {@code @Scheduled}). TVmaze's list of changed shows lets it skip the series
- * that did not change, so a refresh costs a few calls, not three per series. Every series' folder is rescanned
- * afterwards (orch.md decision 122).
+ * (orch.md decision 109: one replica; run by System → Tasks' scheduler, decision 153). TVmaze's list of changed shows
+ * lets it skip the series that did not change, so a refresh costs a few calls, not three per series. Every series'
+ * folder is rescanned afterwards (orch.md decision 122).
  */
 @Component
 public class SeriesRefresher {
@@ -51,12 +50,13 @@ public class SeriesRefresher {
 
     /**
      * The 12-hourly refresh: every series TVmaze changed since its last refresh, and every series not refreshed for
-     * a week.
+     * a week. System → Tasks (orch.md decision 153).
+     *
+     * @return what it did
      */
-    @Scheduled(initialDelayString = "${catasonarr.metadata.refresh-initial-delay}",
-            fixedDelayString = "${catasonarr.metadata.refresh-interval}")
-    public void scheduled() {
-        refreshAll(false, CatasonarrEvents.SELF);
+    public String scheduled() {
+        int done = refreshAll(false, CatasonarrEvents.SELF);
+        return done < 0 ? "A refresh was already running" : done + " series refreshed";
     }
 
     /**

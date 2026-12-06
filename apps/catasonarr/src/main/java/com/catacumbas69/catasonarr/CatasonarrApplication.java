@@ -8,7 +8,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /**
  * Catasonarr: a TV series manager that speaks Sonarr's API v3, so Prowlarr, qBittorrent, Transmission, Bazarr,
  * Overseerr, Jellyseerr and Homarr work with it as they do with Sonarr (orch.md decision 109). Its periodic work (the
- * 12-hourly metadata refresh) runs in its own pod with {@code @Scheduled}.
+ * 12-hourly metadata refresh, the RSS sync, the downloads) runs in its own pod, by System → Tasks' scheduler
+ * ({@code ScheduledTasks}, orch.md decision 153).
  */
 @SpringBootApplication
 @ConfigurationPropertiesScan

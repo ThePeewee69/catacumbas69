@@ -3141,6 +3141,704 @@ async function activityPage(tab) {
   }
 }
 
+// ── System → Tasks: the background work (orch.md decision 153) ──────────────
+
+/** Each kind of background work, as the page names it; its colour is the CSS class kind-<key>. */
+const TASK_KINDS = [
+  ['scheduled', 'Scheduled', 'A task Catasonarr runs on its own, again and again'],
+  ['command', 'Command', 'Asked for on a page or through the API: a search, a rescan, a rename…'],
+  [
+    'internal',
+    'Catasonarr',
+    'Catasonarr’s own work after a change: Wanted graded again, the TRaSH Guides, catasonarr.yml',
+  ],
+  ['recyclarr', 'Recyclarr', 'A Recyclarr sync through /recyclarr'],
+];
+
+/** The statuses of a run that ended. */
+const TASK_ENDED = [
+  ['completed', 'Completed'],
+  ['failed', 'Failed'],
+  ['cancelled', 'Cancelled'],
+  ['interrupted', 'Interrupted'],
+];
+
+/** The history's filters and page, kept while the page is open. */
+const taskHistory = { kind: '', status: '', task: '', page: 1 };
+
+/**
+ * A time span in words.
+ *
+ * @param {number} ms milliseconds
+ * @returns {string} e.g. 85 ms, 3.2 s, 4 min 10 s, 2 h 5 min
+ */
+function span(ms) {
+  if (ms == null) {
+    return '—';
+  }
+  if (ms < 1000) {
+    return `${Math.round(ms)} ms`;
+  }
+  const s = ms / 1000;
+  if (s < 60) {
+    return `${s.toFixed(s < 10 ? 1 : 0)} s`;
+  }
+  const m = Math.floor(s / 60);
+  if (m < 60) {
+    return `${m} min ${Math.round(s % 60)} s`;
+  }
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/**
+ * When something happens or happened, from now.
+ *
+ * @param {string} iso the time
+ * @returns {string} e.g. in 3 min, 5 s ago
+ */
+function fromNow(iso) {
+  if (!iso) {
+    return '—';
+  }
+  const ms = new Date(iso).getTime() - Date.now();
+  return ms >= 0 ? `in ${span(ms)}` : `${span(-ms)} ago`;
+}
+
+/**
+ * A kind's badge.
+ *
+ * @param {string} kind the kind
+ * @returns {HTMLElement} the badge
+ */
+function kindBadge(kind) {
+  const k = TASK_KINDS.find(([key]) => key === kind) || [kind, kind, ''];
+  return el('span', { className: `badge kind kind-${kind}`, textContent: k[1], tip: k[2] });
+}
+
+/**
+ * A run's status, with its icon, so it is never told by colour alone.
+ *
+ * @param {string} status the status
+ * @returns {HTMLElement} the badge
+ */
+function runStatus(status) {
+  const icons = { completed: '✓', failed: '✗', cancelled: '–', interrupted: '!', running: '●', queued: '…' };
+  return el('span', {
+    className: `badge run-${status}`,
+    textContent: `${icons[status] || ''} ${status}`.trim(),
+  });
+}
+
+/**
+ * Who asked, as a person reads it.
+ *
+ * @param {object} r the run
+ * @returns {string} e.g. schedule, hugo (manual)
+ */
+function runCause(r) {
+  const triggers = {
+    schedule: 'on its schedule',
+    manual: actorName(r.actor),
+    event: `after a change by ${actorName(r.actor)}`,
+    start: 'when Catasonarr started',
+    recyclarr: 'by Recyclarr',
+  };
+  return triggers[r.trigger] || `${r.trigger} · ${actorName(r.actor)}`;
+}
+
+/**
+ * Cancels a queued command.
+ *
+ * @param {object} r the run
+ */
+async function cancelRun(r) {
+  try {
+    await api('DELETE', `/api/v3/command/${r.commandId}`);
+    toast(`${r.name} cancelled`);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+/**
+ * The runs open now as rows: what runs, since when, and what waits.
+ *
+ * @param {Array<object>} runs the open runs
+ * @returns {Array<HTMLElement>} the rows
+ */
+function openRows(runs) {
+  return runs.map((r) =>
+    el('tr', {}, [
+      el('td', {}, [runStatus(r.status)]),
+      el('td', {}, [kindBadge(r.kind)]),
+      el('td', { textContent: r.name }),
+      el('td', { className: 'muted', textContent: runCause(r) }),
+      el('td', {
+        className: 'muted run-since',
+        dataset: { since: r.status === 'running' ? r.startedAt : r.queuedAt },
+        textContent: r.status === 'running' ? `for ${span(Date.now() - new Date(r.startedAt))}` : fromNow(r.queuedAt),
+      }),
+      el('td', {}, [
+        r.status === 'queued' && r.commandId
+          ? button('Cancel', 'Take this command out of the queue', () => cancelRun(r), 'danger')
+          : null,
+      ]),
+    ]),
+  );
+}
+
+/** Keeps the times of the runs shown counting, while the page stays the same. */
+function tickRunTimes() {
+  const mine = generation;
+  const timer = setInterval(() => {
+    if (mine !== generation) {
+      clearInterval(timer);
+      return;
+    }
+    document.querySelectorAll('.run-since').forEach((td) => {
+      const running = td.textContent.startsWith('for ');
+      td.textContent = running ? `for ${span(Date.now() - new Date(td.dataset.since))}` : fromNow(td.dataset.since);
+    });
+  }, 1000);
+}
+
+/**
+ * System → Tasks: what runs now and what waits, the scheduled tasks, the history and the dashboard.
+ *
+ * @param {string} tab now, scheduled, history or dashboard
+ */
+async function systemPage(tab) {
+  const tabs = tabBar(
+    [
+      ['now', 'Now', '#/system', 'What runs in the background now, what waits, and what comes next'],
+      ['scheduled', 'Scheduled', '#/system/scheduled', 'The tasks Catasonarr runs on its own: last and next run'],
+      ['history', 'History', '#/system/history', 'Every run of the last 7 days'],
+      ['dashboard', 'Dashboard', '#/system/dashboard', 'The runs in figures: by hour, by day, by task'],
+    ],
+    tab,
+  );
+  const views = { scheduled: tasksScheduledView, history: tasksHistoryView, dashboard: tasksDashboardView };
+  await (views[tab] || tasksNowView)(tabs);
+  tickRunTimes();
+}
+
+/**
+ * Now: what runs, what waits, and the next scheduled runs.
+ *
+ * @param {HTMLElement} tabs the tabs
+ */
+async function tasksNowView(tabs) {
+  const [runs, scheduled] = await Promise.all([api('GET', '/api/v1/tasks/now'), api('GET', '/api/v1/tasks/scheduled')]);
+  const next = scheduled
+    .filter((t) => t.enabled && t.next)
+    .sort((a, b) => new Date(a.next) - new Date(b.next))
+    .slice(0, 6);
+  const running = runs.filter((r) => r.status === 'running').length;
+  const toolbar = el('div', { className: 'toolbar' }, [
+    el('span', {
+      className: 'muted',
+      textContent: runs.length ? `${running} running, ${runs.length - running} waiting` : 'Nothing runs now',
+    }),
+  ]);
+  page.replaceChildren(
+    activityHead(tabs, toolbar),
+    el('section', {}, [
+      el('h2', { textContent: 'Running and waiting' }),
+      runs.length
+        ? el('table', { className: 'activity tasks' }, [el('tbody', {}, openRows(runs))])
+        : el('p', { className: 'empty', textContent: 'Nothing runs in the background now.' }),
+    ]),
+    el('section', {}, [
+      el('h2', { textContent: 'Next' }),
+      el('table', { className: 'activity tasks' }, [
+        el(
+          'tbody',
+          {},
+          next.map((t) =>
+            el('tr', {}, [
+              el('td', { className: 'muted run-since', dataset: { since: t.next }, textContent: fromNow(t.next) }),
+              el('td', {}, [kindBadge(t.external ? 'recyclarr' : 'scheduled')]),
+              el('td', { textContent: t.name, tip: t.description }),
+              el('td', { className: 'muted', textContent: dateTime(t.next) }),
+            ]),
+          ),
+        ),
+      ]),
+    ]),
+  );
+  onChange = (change) => {
+    if (['task', 'command'].includes(change.entity)) {
+      redraw(() => tasksNowView(tabs));
+    }
+  };
+}
+
+/**
+ * Scheduled: each task with its last run, its next one, Run now, and switched on or off.
+ *
+ * @param {HTMLElement} tabs the tabs
+ */
+async function tasksScheduledView(tabs) {
+  const tasks = await api('GET', '/api/v1/tasks/scheduled');
+  const runNow = async (t) => {
+    try {
+      await api('POST', `/api/v1/tasks/scheduled/${t.key}/run`);
+      toast(`${t.name}: started`);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const rows = tasks.map((t) => {
+    const enabled = tickBox(
+      t.enabled,
+      t.canSwitch
+        ? 'On: it runs on its schedule. Off: skipped until switched on'
+        : 'Switched in Recyclarr’s settings.yml',
+    );
+    enabled.disabled = !t.canSwitch;
+    enabled.addEventListener('change', async () => {
+      try {
+        await api('PUT', `/api/v1/tasks/scheduled/${t.key}`, { enabled: enabled.checked });
+        toast(`${t.name} ${enabled.checked ? 'on' : 'off'}`);
+      } catch (e) {
+        enabled.checked = !enabled.checked;
+        toast(e.message, true);
+      }
+    });
+    const last = t.last;
+    return el('tr', {}, [
+      el('td', {}, [enabled]),
+      el('td', {}, [
+        el('div', { textContent: t.name, tip: t.description }),
+        kindBadge(t.external ? 'recyclarr' : 'scheduled'),
+      ]),
+      el('td', { className: 'muted', textContent: t.schedule }),
+      el(
+        'td',
+        {},
+        last
+          ? [
+              runStatus(last.status),
+              el('div', {
+                className: 'muted small',
+                textContent: `${fromNow(last.endedAt || last.queuedAt)} · ${span(last.durationMs)}`,
+              }),
+            ]
+          : [el('span', { className: 'muted', textContent: 'not yet' })],
+      ),
+      el('td', { className: 'muted small', textContent: last ? last.message || '' : '' }),
+      el(
+        'td',
+        { className: 'muted' },
+        t.running
+          ? [runStatus('running')]
+          : [
+              el('span', {
+                className: t.enabled && t.next ? 'run-since' : '',
+                dataset: { since: t.next || '' },
+                textContent: !t.enabled ? 'off' : t.next ? fromNow(t.next) : '—',
+                tip: t.next ? dateTime(t.next) : '',
+              }),
+            ],
+      ),
+      el('td', {}, [button('Run now', `Run ${t.name} now; it waits for the one running`, () => runNow(t))]),
+    ]);
+  });
+  page.replaceChildren(
+    activityHead(
+      tabs,
+      el('div', { className: 'toolbar' }, [el('span', { className: 'muted', textContent: `${tasks.length} tasks` })]),
+    ),
+    el('table', { className: 'activity tasks sticky-head' }, [
+      el('thead', {}, [
+        el(
+          'tr',
+          {},
+          ['On', 'Task', 'Schedule', 'Last run', 'What it did', 'Next', ''].map((h) => el('th', { textContent: h })),
+        ),
+      ]),
+      el('tbody', {}, rows),
+    ]),
+  );
+  onChange = (change) => {
+    if (change.entity === 'task' && !document.querySelector('dialog[open]')) {
+      redraw(() => tasksScheduledView(tabs));
+    }
+  };
+}
+
+/**
+ * History: every run that ended in the last 7 days, newest first, with filters.
+ *
+ * @param {HTMLElement} tabs the tabs
+ */
+async function tasksHistoryView(tabs) {
+  const f = taskHistory;
+  const query = new URLSearchParams({ page: f.page, pageSize: 50 });
+  ['kind', 'status', 'task'].forEach((k) => f[k] && query.set(k, f[k]));
+  const [data, names] = await Promise.all([
+    api('GET', `/api/v1/tasks/history?${query}`),
+    api('GET', '/api/v1/tasks/names'),
+  ]);
+  const again = () => tasksHistoryView(tabs);
+  const filter = (key, options, tip) => {
+    const node = select(options, f[key], { tip });
+    node.addEventListener('change', () => {
+      f[key] = node.value;
+      f.page = 1;
+      again();
+    });
+    return node;
+  };
+  const pages = Math.max(1, Math.ceil(data.totalRecords / data.pageSize));
+  const toolbar = el('div', { className: 'toolbar' }, [
+    filter('kind', [['', 'Every kind'], ...TASK_KINDS.map(([k, n]) => [k, n])], 'Only this kind'),
+    filter('status', [['', 'Every status'], ...TASK_ENDED], 'Only this outcome'),
+    filter(
+      'task',
+      [['', 'Every task'], ...Object.entries(names).sort((a, b) => a[1].localeCompare(b[1]))],
+      'Only this task',
+    ),
+    el('span', { className: 'muted', textContent: `${data.totalRecords} runs · page ${data.page} of ${pages}` }),
+    button('Newer', 'The page before', () => {
+      f.page -= 1;
+      again();
+    }),
+    button('Older', 'The next page', () => {
+      f.page += 1;
+      again();
+    }),
+  ]);
+  const [newer, older] = toolbar.querySelectorAll('button');
+  newer.disabled = f.page <= 1;
+  older.disabled = f.page >= pages;
+  page.replaceChildren(
+    activityHead(tabs, toolbar),
+    data.records.length
+      ? el('table', { className: 'activity tasks sticky-head' }, [
+          el('thead', {}, [
+            el(
+              'tr',
+              {},
+              ['When', 'Task', 'Kind', 'Why', 'Outcome', 'Took', 'What it did'].map((h) =>
+                el('th', { textContent: h }),
+              ),
+            ),
+          ]),
+          el(
+            'tbody',
+            {},
+            data.records.map((r) =>
+              el('tr', {}, [
+                el('td', { className: 'muted', textContent: dateTime(r.startedAt || r.queuedAt) }),
+                el('td', { textContent: r.name }),
+                el('td', {}, [kindBadge(r.kind)]),
+                el('td', { className: 'muted', textContent: runCause(r) }),
+                el('td', {}, [runStatus(r.status)]),
+                el('td', { className: 'muted', textContent: span(r.durationMs) }),
+                el('td', { className: 'muted small', textContent: r.message || '' }),
+              ]),
+            ),
+          ),
+        ])
+      : el('p', { className: 'empty', textContent: 'No run matches.' }),
+  );
+  onChange = (change) => {
+    if (change.entity === 'task' && f.page === 1 && ['completed', 'failed', 'cancelled'].includes(change.action)) {
+      redraw(again);
+    }
+  };
+}
+
+/**
+ * Stacked bars of the runs in time, by kind, with a tooltip per bar (a chart drawn in SVG, no library).
+ *
+ * @param {Array<object>} buckets the runs by time and kind
+ * @param {Array<string>} slots every time, in order
+ * @param {function(string): string} label a time's label on the axis
+ * @param {number} every label one time in this many
+ * @param {string} noun what is counted, for the tooltip: runs or failed
+ * @returns {HTMLElement} the chart
+ */
+function runsChart(buckets, slots, label, every, noun = 'runs') {
+  const w = 1000;
+  const h = 200;
+  const pad = { l: 36, r: 8, t: 8, b: 24 };
+  const byAt = new Map(slots.map((s) => [s, new Map()]));
+  buckets.forEach((b) => byAt.has(b.at) && byAt.get(b.at).set(b.kind, b));
+  const totals = slots.map((s) => [...byAt.get(s).values()].reduce((n, b) => n + b.runs, 0));
+  const max = Math.max(1, ...totals);
+  const step = Math.pow(10, Math.floor(Math.log10(max)));
+  const top = Math.ceil(max / step) * step;
+  const band = (w - pad.l - pad.r) / slots.length;
+  const bar = Math.max(2, Math.min(28, band - 4));
+  const y = (v) => pad.t + (h - pad.t - pad.b) * (1 - v / top);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('class', 'runs-chart');
+  svg.setAttribute('role', 'img');
+  const add = (tag, attrs, text) => {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+    if (text !== undefined) {
+      n.textContent = text;
+    }
+    svg.append(n);
+    return n;
+  };
+  [0, top / 2, top].forEach((v) => {
+    add('line', { x1: pad.l, x2: w - pad.r, y1: y(v), y2: y(v), class: 'grid' });
+    add('text', { x: pad.l - 6, y: y(v) + 4, class: 'axis', 'text-anchor': 'end' }, String(Math.round(v)));
+  });
+  slots.forEach((s, i) => {
+    const x = pad.l + band * i + (band - bar) / 2;
+    let base = 0;
+    const parts = [];
+    TASK_KINDS.forEach(([kind, name]) => {
+      const b = byAt.get(s).get(kind);
+      if (!b || !b.runs) {
+        return;
+      }
+      const y0 = y(base);
+      const y1 = y(base + b.runs);
+      // A 2 px gap of the panel between the parts, the top one rounded
+      add('rect', {
+        x,
+        y: y1 + 1,
+        width: bar,
+        height: Math.max(1, y0 - y1 - 2),
+        rx: 2,
+        class: `kind-fill kind-${kind}`,
+      });
+      base += b.runs;
+      parts.push(`${name}: ${b.runs}${b.failed && noun === 'runs' ? ` (${b.failed} failed)` : ''}`);
+    });
+    // The hover target is the whole column, wider than the bar
+    const hit = add('rect', { x: pad.l + band * i, y: pad.t, width: band, height: h - pad.t - pad.b, class: 'hit' });
+    hit.dataset.tip = `${label(s)}: ${totals[i]} ${noun}${parts.length ? ` · ${parts.join(' · ')}` : ''}`;
+    if (i % every === 0) {
+      add('text', { x: x + bar / 2, y: h - 6, class: 'axis', 'text-anchor': 'middle' }, label(s));
+    }
+  });
+  add('line', { x1: pad.l, x2: w - pad.r, y1: y(0), y2: y(0), class: 'baseline' });
+  if (!totals.some((n) => n)) {
+    add(
+      'text',
+      { x: w / 2, y: h / 2, class: 'axis', 'text-anchor': 'middle' },
+      `No ${noun === 'runs' ? 'runs' : 'failures'}`,
+    );
+  }
+  return svg;
+}
+
+/**
+ * The legend of the kinds, so a colour is never the only clue.
+ *
+ * @returns {HTMLElement} the legend
+ */
+function kindsLegend() {
+  return el(
+    'div',
+    { className: 'chart-legend' },
+    TASK_KINDS.map(([kind, name, tip]) =>
+      el('span', { tip }, [el('span', { className: `swatch kind-fill kind-${kind}` }), ` ${name}`]),
+    ),
+  );
+}
+
+/** The dashboard's sub-tabs, as Settings' (orch.md decision 153): key, label and what each chart holds. */
+const DASHBOARD_SUBTABS = [
+  ['all', 'Every run', 'Every run, by kind'],
+  ['failures', 'Failures', 'Only the runs that failed, by kind'],
+  ['lessfrequent', 'Without frequent', 'Without the scheduled tasks run every 10 minutes or more often'],
+];
+
+/**
+ * Dashboard: four figures and the sub-tabs, which stay under the top bar while the page scrolls; one pair of charts at
+ * a time (every run, only the failures, without the frequent scheduled tasks), by hour of the last 24 hours and by
+ * day of the 7 days, by kind; under them, each task's runs, failures and times. It opens on the sub-tab last used in
+ * this browser.
+ *
+ * @param {HTMLElement} tabs the tabs
+ */
+async function tasksDashboardView(tabs) {
+  const s = await api('GET', '/api/v1/tasks/stats');
+  const draw = (sub) => {
+    const subTabs = subTabBar(
+      DASHBOARD_SUBTABS,
+      sub,
+      (key) => {
+        keepSubTab('dashboard', key);
+        draw(key);
+      },
+      'Dashboard',
+    );
+    // The figures and the sub-tabs stay under the top bar while the charts scroll
+    page.replaceChildren(activityHead(tabs, el('div', {}, [dashboardFigures(s), subTabs])), dashboardBody(s, sub));
+  };
+  draw(lastSubTab('dashboard', DASHBOARD_SUBTABS));
+  onChange = null;
+}
+
+/**
+ * The dashboard's four figures: runs and failures in 24 hours and in 7 days.
+ *
+ * @param {object} s the figures, from /api/v1/tasks/stats
+ * @returns {HTMLElement} the figures
+ */
+function dashboardFigures(s) {
+  const sum = (list, key) => list.reduce((n, b) => n + b[key], 0);
+  const tile = (value, label, tip) =>
+    el('div', { className: 'stat-tile', tip }, [
+      el('div', { className: 'stat-value', textContent: value }),
+      el('div', { className: 'muted small', textContent: label }),
+    ]);
+  return el('div', { className: 'dashboard-figures' }, [
+    el('div', { className: 'stat-tiles' }, [
+      tile(String(sum(s.byHour, 'runs')), 'runs in 24 h', 'Every run that started in the last 24 hours'),
+      tile(String(sum(s.byHour, 'failed')), 'failed in 24 h', 'Runs that failed in the last 24 hours'),
+      tile(String(sum(s.byDay, 'runs')), 'runs in 7 days', 'Every run kept'),
+      tile(String(sum(s.byDay, 'failed')), 'failed in 7 days', 'Runs that failed in the 7 days kept'),
+    ]),
+    el('span', { className: 'muted small', textContent: 'Times in UTC hours and days' }),
+  ]);
+}
+
+/**
+ * The dashboard under its sub-tabs: the sub-tab's pair of charts and the table of the tasks.
+ *
+ * @param {object} s the figures, from /api/v1/tasks/stats
+ * @param {string} sub all, failures or lessfrequent
+ * @returns {HTMLElement} the body
+ */
+function dashboardBody(s, sub) {
+  const hours = [];
+  for (let i = 23; i >= 0; i -= 1) {
+    hours.push(new Date(Date.now() - i * 3600000).toISOString().slice(0, 13));
+  }
+  const days = [];
+  for (let i = 6; i >= 0; i -= 1) {
+    days.push(new Date(Date.now() - i * 86400000).toISOString().slice(0, 10));
+  }
+  const maxMean = Math.max(1, ...s.byTask.map((t) => t.meanMs));
+  // The failures alone, counted as runs, so the same chart draws them
+  const failures = (list) => list.filter((b) => b.failed).map((b) => ({ ...b, runs: b.failed, failed: 0 }));
+  const hourLabel = (at) => `${at.slice(11, 13)}h`;
+  const dayLabel = (at) => at.slice(5);
+  const pair = (title, tip, hourly, daily, noun) =>
+    el('section', {}, [
+      el('h2', { textContent: title, tip }),
+      kindsLegend(),
+      el('h3', { className: 'muted small', textContent: 'By hour, last 24 hours' }),
+      runsChart(hourly, hours, hourLabel, 3, noun),
+      el('h3', { className: 'muted small', textContent: 'By day, last 7 days' }),
+      runsChart(daily, days, dayLabel, 1, noun),
+    ]);
+  const lessFrequent = `Without ${s.frequent.join(', ')}: they run every few minutes and would hide the rest`;
+  const charts = {
+    all: () => pair('Every run', 'Every run, by kind', s.byHour, s.byDay, 'runs'),
+    failures: () =>
+      pair('Failures', 'Only the runs that failed, by kind', failures(s.byHour), failures(s.byDay), 'failed'),
+    lessfrequent: () =>
+      pair('Without the frequent tasks', lessFrequent, s.byHourLessFrequent, s.byDayLessFrequent, 'runs'),
+  };
+  return el('div', {}, [
+    (charts[sub] || charts.all)(),
+    el('section', {}, [
+      el('h2', { textContent: 'By task, last 7 days' }),
+      el('table', { className: 'activity tasks' }, [
+        el('thead', {}, [
+          el(
+            'tr',
+            {},
+            ['Task', 'Kind', 'Runs', 'Failed', 'Mean time', 'Longest'].map((h) => el('th', { textContent: h })),
+          ),
+        ]),
+        el(
+          'tbody',
+          {},
+          s.byTask.map((t) =>
+            el('tr', {}, [
+              el('td', { textContent: t.name }),
+              el('td', {}, [kindBadge(t.kind)]),
+              el('td', { className: 'number', textContent: String(t.runs) }),
+              el('td', { className: t.failed ? 'number failed-count' : 'number muted', textContent: String(t.failed) }),
+              el('td', {}, [
+                el('div', { className: 'mean-bar' }, [
+                  el('span', {
+                    className: `kind-fill kind-${t.kind}`,
+                    style: `width: ${Math.max(2, (t.meanMs / maxMean) * 100)}%`,
+                  }),
+                ]),
+                el('span', { className: 'muted small', textContent: span(t.meanMs) }),
+              ]),
+              el('td', { className: 'muted', textContent: span(t.maxMs) }),
+            ]),
+          ),
+        ),
+      ]),
+    ]),
+  ]);
+}
+
+// ── The badge of what runs in the background (orch.md decision 153) ─────────
+
+/** When the badge reads again: once a burst of task events is over. */
+let tasksBadgeTimer = null;
+
+/** Reads what runs and waits, and shows the badge; hidden when nothing does. */
+async function refreshTasksBadge() {
+  const box = document.querySelector('[data-testid="tasks"]');
+  if (!box) {
+    return;
+  }
+  let runs;
+  try {
+    runs = await api('GET', '/api/v1/tasks/now');
+  } catch {
+    return;
+  }
+  const running = runs.filter((r) => r.status === 'running');
+  if (!runs.length) {
+    box.replaceChildren();
+    return;
+  }
+  const panel = el('div', { className: 'tasks-panel', hidden: !box.querySelector('.tasks-panel:not([hidden])') }, [
+    el('table', { className: 'activity tasks' }, [el('tbody', {}, openRows(runs))]),
+    el('a', {
+      className: 'tasks-panel-link',
+      href: '#/system',
+      textContent: 'System → Tasks',
+      tip: 'What runs, what is scheduled, the history',
+    }),
+  ]);
+  const badge = el('button', {
+    type: 'button',
+    className: running.length ? 'tasks-badge busy' : 'tasks-badge',
+    textContent: String(runs.length),
+    tip: `${running.length} running, ${runs.length - running.length} waiting: click to see them`,
+    'aria-label': `${runs.length} background tasks`,
+    onclick: (e) => {
+      e.stopPropagation();
+      panel.hidden = !panel.hidden;
+    },
+  });
+  box.replaceChildren(badge, panel);
+}
+
+/** Reads the badge again soon: after a task or command changes. */
+function tasksBadgeSoon() {
+  clearTimeout(tasksBadgeTimer);
+  tasksBadgeTimer = setTimeout(refreshTasksBadge, 400);
+}
+
+document.addEventListener('click', (e) => {
+  const panel = document.querySelector('.tasks-panel');
+  if (panel && !panel.hidden && !e.target.closest('.tasks-indicator')) {
+    panel.hidden = true;
+  }
+});
+
 // ── Wanted: missing and cutoff unmet (orch.md decisions 145 and 149) ────────
 
 /** The wanted list's page shown. */
@@ -6141,7 +6839,19 @@ async function showYamlChanges() {
       el(
         'ul',
         { className: 'yaml-differences' },
-        f.differences.map((d) => el('li', { textContent: d })),
+        f.differences.map((d) =>
+          // A profile in the file that Catasonarr does not have yet: not one to remove (orch.md decision 153)
+          (f.notYet || []).includes(d)
+            ? el('li', { className: 'not-yet' }, [
+                el('span', { textContent: `${d.slice(0, d.indexOf(']:') + 1)} ` }),
+                el('span', {
+                  className: 'badge not-yet-badge',
+                  textContent: '⚠ Not in Catasonarr yet',
+                  tip: 'In the file, but Catasonarr does not have this profile yet: Recyclarr’s next sync, or Import YAML…, brings it. The text below leaves it out: keep it in the repository’s file.',
+                }),
+              ])
+            : el('li', { textContent: d }),
+        ),
       ),
       area,
       el('div', { className: 'toolbar' }, [
@@ -7704,7 +8414,7 @@ async function route() {
   closeDayCard();
   const hash = window.location.hash || '#/';
   const detail = hash.match(/^#\/series\/(\d+)$/);
-  const sub = hash.match(/^#\/(activity|settings|wanted)(?:\/([a-z]+))?$/);
+  const sub = hash.match(/^#\/(activity|settings|wanted|system)(?:\/([a-z]+))?$/);
   const name = detail
     ? 'series'
     : sub
@@ -7725,6 +8435,8 @@ async function route() {
       await settingsPage(sub[2] || 'general');
     } else if (name === 'activity') {
       await activityPage(sub[2] || 'queue');
+    } else if (name === 'system') {
+      await systemPage(sub[2] || 'now');
     } else if (name === 'wanted') {
       await wantedPage(sub[2] === 'cutoff' ? 'cutoff' : 'missing');
     } else if (name === 'calendar') {
@@ -7930,7 +8642,10 @@ function tellChanges() {
   }
   const changes = pendingNotices
     .splice(0)
-    .filter((c) => !(c.actor === 'catasonarr' && ['rss', 'recyclebin', 'command'].includes(c.entity)));
+    // The background runs have their badge: no notice for each (orch.md decision 153)
+    .filter(
+      (c) => c.entity !== 'task' && !(c.actor === 'catasonarr' && ['rss', 'recyclebin', 'command'].includes(c.entity)),
+    );
   if (!changes.length) {
     return;
   }
@@ -7969,6 +8684,9 @@ function listen(wait = 1, missed = false) {
       return;
     }
     pendingNotices.push(change);
+    if (['task', 'command'].includes(change.entity)) {
+      tasksBadgeSoon(); // the badge of what runs (orch.md decision 153)
+    }
     if (onChange) {
       onChange(change);
     }
@@ -8045,3 +8763,5 @@ showVersion();
 route();
 listen();
 setInterval(tellChanges, 2000);
+refreshTasksBadge();
+setInterval(refreshTasksBadge, 30000);

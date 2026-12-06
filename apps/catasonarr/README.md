@@ -23,7 +23,8 @@ tabs, buttons and headings in place), 140 (the indexers in OK, Quarantine and Un
 for a series or a season), 142 (a faster activity; Jackett and RSS in their own tabs), 143 (each episode's
 *Info*), 144 (the history sorted in the browser; its quality column fixed), 145 (Wanted), 146 (a
 series' names), 147 (rename, only when asked), 149 (the Wanted from what is stored), 150 (the settings in
-sub-tabs; the quality profile editor) and 151 (custom formats, scores and the default profile).
+sub-tabs; the quality profile editor), 151 (custom formats, scores and the default profile), 152 (the series
+profile, recyclarr.yml and catasonarr.yml) and 153 (what runs in the background: the badge and System → Tasks).
 
 ## Status
 
@@ -87,7 +88,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | Catasonarr's own `GET/PUT /api/v1/qualityprofile/{id}/limits` | A profile's cap on each episode: `maxEpisodeSizeMb` for episodes up to `upToMinutes` (decision 152) |
 | Catasonarr's own `GET/POST /api/v1/profiles/recyclarr.yml`, `/api/v1/profiles/catasonarr.yml` | Export (YAML) and import (YAML in the body; answers what changed and what was left out) of Recyclarr's file and Catasonarr's own (decision 152) |
 | Catasonarr's own `GET /api/v1/recyclarr/managed`, `PUT /api/v1/qualityprofile/{id}/recyclarr`, `PUT /api/v1/customformat/{id}/recyclarr` (`{"managed": true}`) | The profiles and custom formats that are Recyclarr's, which the export holds; marked by themselves when Recyclarr or an import of recyclarr.yml creates or changes them (decision 152) |
-| Catasonarr's own `GET /api/v1/profiles/changes` | The repository's recyclarr.yml and catasonarr.yml, as mounted, against what Catasonarr has: each that differs written again, with what differs (decision 152) |
+| Catasonarr's own `GET /api/v1/profiles/changes` | The repository's recyclarr.yml and catasonarr.yml, as mounted, against what Catasonarr has: each that differs written again, with what differs (decision 152) and which of those are profiles Catasonarr does not have yet (`notYet`, decision 153) |
 | `/recyclarr/api/v3/**` | Sonarr's API for Recyclarr, with the same key: `system/status` says `appName` `Sonarr`, which Recyclarr requires (decision 152) |
 | Catasonarr's own `GET /api/v1/series/scores?seriesId=&profileId=&qualityId=` | Each series' files: lowest and average custom format score, files by score and by quality, below the cutoff (decision 151) |
 | Catasonarr's own `GET/PUT /api/v1/qualityprofile/default` | The profile new series get when none is chosen (decision 151) |
@@ -97,6 +98,9 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
 | `GET /api/v3/episodefile?seriesId=`, `GET/DELETE /api/v3/episodefile/{id}`, `DELETE /episodefile/bulk` | The episodes' files with quality, custom formats and MediaInfo; delete sends to the recycle bin |
 | `/api/v3/config/naming`, `/config/mediamanagement`, `/config/indexer`, `/config/downloadclient` | Sonarr's settings pages, each a view of Catasonarr's settings |
+| `DELETE /api/v3/command/{id}` | Cancels a command still queued, never one that started (decision 153) |
+| Catasonarr's own `GET /api/v1/tasks/now`, `/scheduled`, `/history?kind&status&task&page&pageSize`, `/names`, `/stats` | System → Tasks (decision 153): what runs and waits; the scheduled tasks with their last and next run (Recyclarr's from its API); the runs that ended, of 7 days; the tasks seen; the figures of the dashboard |
+| Catasonarr's own `POST /api/v1/tasks/scheduled/{key}/run`, `PUT /api/v1/tasks/scheduled/{key}` (`{"enabled": false}`) | Run a scheduled task now (Recyclarr's: asks Recyclarr for a sync); switch one off or on (decision 153) |
 | `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch` (with Catasonarr's own `seasonNumber` for one season; only what is missing is grabbed, decision 141), `CutoffUnmetEpisodeSearch`, `RssSync`, `RefreshMonitoredDownloads` |
 | `GET /api/v1/apikey` | Catasonarr's own, for Settings → General's *Show* and *Copy* (decision 123): the API key, through the Dex session only (the key itself never reaches `/api/v1`); never cached, each read an event |
 | `GET/PUT /api/v3/catasonarr/settings`, `POST /api/v3/catasonarr/plex/test` | Catasonarr's own: every setting (Plex included, its token never) and the Plex test |
@@ -170,6 +174,15 @@ release now), the history (a page at a time, by event; mark a grab as failed) an
 history too while it has up to 2000 records (read once, sorted and paged in the browser, decision 144), else by
 Catasonarr over every page; the tabs, the buttons and the headings stay in place while a list scrolls
 (decision 139).
+
+**What runs in the background** (decision 153): while something runs or waits, a badge in the top bar says how many (its
+ring turns while something runs); a click shows each, with *Cancel* on a queued command, and a link to **System →
+Tasks**: **Now** (what runs, what waits, the next scheduled runs), **Scheduled** (each task's schedule, last run, what
+it did, next run; *Run now*; on/off; Recyclarr's sync read from Recyclarr), **History** (every run that ended, 7 days,
+by kind, outcome and task) and **Dashboard** (its four figures and sub-tabs fixed while the page scrolls; runs by hour
+and by day, by kind, in sub-tabs: every run, only the failures, and without the scheduled tasks run every 10 minutes or
+more often; under them, each task's runs, failures and times). Every run is an event `task.*`. The scheduled tasks run
+one at a time, each again its time after its run ended, as `@Scheduled` ran them.
 
 **Names** (decision 146): each series keeps four names (original, pt-PT, English, TVmaze's) and goes by one of them
 (**Goes by** on its page): its title everywhere, and with a rename its folder and files. New series go by the
@@ -273,7 +286,8 @@ checks pass. Through `/recyclarr/api/v3/...` (Recyclarr, decision 152) the same 
 | `CATASONARR_TMDB_TOKEN` | *(empty: TMDB off)* | TMDB's API Read Access Token; Secret `catasonarr-tmdb` (key `token`), written by `catasonarr-secret.sh tmdb` |
 | `CATASONARR_TVMAZE_URL`, `CATASONARR_TMDB_URL` | `https://api.tvmaze.com`, `https://api.themoviedb.org/3` | The tests point TVmaze at a fake |
 | `CATASONARR_METADATA_REFRESHINTERVAL`, `CATASONARR_METADATA_REFRESHINITIALDELAY` | `PT12H`, `PT10M` | The refresh of every series |
-| `CATASONARR_COMMANDS_KEEP` | `7d` | How long finished commands are kept |
+| `CATASONARR_COMMANDS_KEEP` | `7d` | How long finished commands, and the background runs of System → Tasks, are kept |
+| `CATASONARR_RECYCLARR_URL`, `CATASONARR_RECYCLARR_API_KEY` | *(empty: Recyclarr not shown)* | Recyclarr's API, for its next sync and Run now in System → Tasks (decision 153); on meloes `http://recyclarr.media.svc.cluster.local:7982` and the Secret `recyclarr-api-key`, copied by `recyclarr-secret.sh` |
 | `CATASONARR_PROFILES_FILE`, `CATASONARR_RECYCLARR_FILE` | *(empty: none)* | The repository's catasonarr.yml (applied at start when it changed; on meloes from the ConfigMap `catasonarr-profiles`) and recyclarr.yml (not mounted on meloes), each compared after each change in Settings (decision 152) |
 | `CATASONARR_TRASH_API_URL`, `CATASONARR_TRASH_RAW_URL` | `https://api.github.com`, `https://raw.githubusercontent.com` | Where the TRaSH Guides' custom formats are read (kept a day) |
 | `CATASONARR_OUTSIDE_PULSAR_SERVICE_URL`, `CATASONARR_OUTSIDE_PULSAR_BROKER_URL`, `CATASONARR_OUTSIDE_MONGODB_HOSTS` | `http://meloes:31080`, `pulsar://meloes:31650`, `meloes:32017` | Shown in Settings → Connections as the way in from outside (IntelliJ, Compass); Catasonarr itself uses the cluster's names |

@@ -92,6 +92,16 @@ spec:
             # when it changed, compared with Catasonarr after each change in Settings
             - name: CATASONARR_PROFILES_FILE
               value: /config/profiles/catasonarr.yml
+            # Recyclarr's API (decision 153): its next sync in System → Tasks and Run now. The key is a copy of
+            # media/recyclarr-api-key, made by recyclarr-secret.sh; without it the Recyclarr row is not shown
+            - name: CATASONARR_RECYCLARR_URL
+              value: http://recyclarr.media.svc.cluster.local:7982
+            - name: CATASONARR_RECYCLARR_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: recyclarr-api-key
+                  key: api-key
+                  optional: true
             # TMDB's API Read Access Token (decision 112), made by catasonarr-secret.sh tmdb; without it TMDB is off
             # and TVmaze's poster and English summary stay
             - name: CATASONARR_TMDB_TOKEN

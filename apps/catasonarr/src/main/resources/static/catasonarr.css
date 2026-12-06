@@ -861,6 +861,13 @@ button.recyclarr-mark:hover {
   font-size: 12px;
 }
 
+/* A profile in the file that Catasonarr does not have yet (orch.md decision 153) */
+.badge.not-yet-badge {
+  color: var(--warning);
+  background: transparent;
+  border-color: var(--warning);
+}
+
 /* A button that reads as a link: a profile's series (orch.md decision 151) */
 button.text-link {
   min-height: 0;
@@ -2778,4 +2785,271 @@ dialog.rename-dialog {
 .rename-series .rename-file {
   display: grid;
   margin: 0.25rem 0 0.25rem 1.6rem;
+}
+
+/* ══ What runs in the background (orch.md decision 153): the badge in the top bar and its panel ══ */
+.tasks-indicator {
+  position: relative;
+  margin-left: auto;
+}
+
+.tasks-indicator:empty {
+  display: none;
+}
+
+.tasks-indicator + .topbar-user {
+  margin-left: 0;
+}
+
+.tasks-badge {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.tasks-badge:hover {
+  background: var(--panel-soft);
+}
+
+/* A ring that turns while something runs; still when it only waits */
+.tasks-badge::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+}
+
+.tasks-badge.busy::before {
+  border-right-color: transparent;
+  animation: tasks-turn 0.9s linear infinite;
+}
+
+@keyframes tasks-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tasks-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 90vw;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 0.75rem;
+  background: var(--bar);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lift);
+  backdrop-filter: blur(16px);
+  animation: tasks-drop 0.15s ease-out;
+}
+
+.tasks-panel table {
+  white-space: nowrap;
+}
+
+.tasks-panel-link {
+  display: block;
+  margin-top: 0.5rem;
+  text-align: right;
+}
+
+@keyframes tasks-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* System → Tasks: the kinds' colours (checked for colour blindness on the panel), and the runs' outcomes */
+.kind-scheduled {
+  --kind: #338ced;
+}
+
+.kind-command {
+  --kind: #e76624;
+}
+
+.kind-internal {
+  --kind: #00a888;
+}
+
+.kind-recyclarr {
+  --kind: #d28e05;
+}
+
+.badge.kind {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  color: var(--text);
+  white-space: nowrap;
+  background: var(--panel-soft);
+  border-color: transparent;
+}
+
+.badge.kind::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: var(--kind);
+  border-radius: 50%;
+}
+
+.kind-fill {
+  fill: var(--kind);
+  background: var(--kind);
+}
+
+table.tasks .badge {
+  white-space: nowrap;
+}
+
+.badge.run-completed {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: transparent;
+}
+
+.badge.run-failed,
+.badge.run-interrupted {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: transparent;
+}
+
+.badge.run-running,
+.badge.run-queued {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+table.tasks .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+table.tasks .failed-count {
+  color: var(--danger);
+}
+
+.mean-bar {
+  width: 8rem;
+  height: 6px;
+  margin-bottom: 0.25rem;
+  overflow: hidden;
+  background: var(--panel-soft);
+  border-radius: 3px;
+}
+
+.mean-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.stat-tile {
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  border-radius: var(--radius);
+}
+
+.stat-value {
+  font-size: 1.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.runs-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0.75rem 0;
+  background: var(--panel);
+  border-radius: var(--radius);
+}
+
+.runs-chart .grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.runs-chart .baseline {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.runs-chart .axis {
+  font-size: 11px;
+  fill: var(--muted);
+}
+
+.runs-chart .hit {
+  fill: transparent;
+}
+
+.runs-chart .hit:hover {
+  fill: rgb(255 255 255 / 5%);
+}
+
+/* The dashboard's figures, smaller in the fixed head (orch.md decision 153) */
+.dashboard-figures {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.activity-head .stat-tiles {
+  flex: 1;
+  gap: 0.75rem;
+  margin-bottom: 0;
+}
+
+.activity-head .stat-tile {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.5rem 0.9rem;
+}
+
+.activity-head .stat-value {
+  font-size: 1.25rem;
 }

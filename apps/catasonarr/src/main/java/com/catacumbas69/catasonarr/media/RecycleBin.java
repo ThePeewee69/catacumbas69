@@ -4,6 +4,7 @@ import com.catacumbas69.catasonarr.model.Settings;
 import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,7 +18,6 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
@@ -84,23 +84,19 @@ public class RecycleBin {
     }
 
     /**
-     * Deletes what has been in the bin longer than the days set (Sonarr's {@code CleanupRecycleBin}), every day.
+     * Deletes what has been in the bin longer than the days set (Sonarr's {@code CleanupRecycleBin}), every day
+     * (System → Tasks, orch.md decision 153).
+     *
+     * @return what it did, or {@code null} when there is no bin or no limit
      */
-    @Scheduled(initialDelayString = "PT15M", fixedDelayString = "PT24H")
-    public void cleanup() {
-        Settings s;
-        try {
-            s = settings.get();
-        } catch (RuntimeException e) {
-            LOG.warn("Recycle bin not cleaned, tried again tomorrow: {}", e.getMessage());
-            return;
-        }
+    public String cleanup() {
+        Settings s = settings.get();
         if (s.recycleBin() == null || s.recycleBin().isBlank() || s.recycleBinCleanupDays() <= 0) {
-            return;
+            return null;
         }
         Path bin = Path.of(s.recycleBin());
         if (!Files.isDirectory(bin)) {
-            return;
+            return "The recycle bin " + bin + " is not a folder";
         }
         Instant limit = clock.instant().minus(s.recycleBinCleanupDays(), ChronoUnit.DAYS);
         AtomicInteger deleted = new AtomicInteger();
@@ -128,7 +124,7 @@ public class RecycleBin {
                 }
             });
         } catch (IOException e) {
-            LOG.warn("Unable to clean the recycle bin {}: {}", bin, e.getMessage());
+            throw new UncheckedIOException("Unable to clean the recycle bin " + bin + ": " + e.getMessage(), e);
         }
         if (deleted.get() > 0) {
             LOG.info("Deleted {} files older than {} days from the recycle bin", deleted.get(),
@@ -136,6 +132,7 @@ public class RecycleBin {
             events.action("recyclebin", "cleaned", s.recycleBin(), CatasonarrEvents.SELF,
                     Map.of("deleted", deleted.get(), "days", s.recycleBinCleanupDays()));
         }
+        return deleted.get() + " files older than " + s.recycleBinCleanupDays() + " days deleted";
     }
 
     private static Path free(Path target) {

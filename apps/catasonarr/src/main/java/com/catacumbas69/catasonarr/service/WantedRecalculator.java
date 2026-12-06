@@ -4,6 +4,7 @@ import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
+import com.catacumbas69.catasonarr.tasks.TaskTracker;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -71,6 +72,7 @@ public class WantedRecalculator {
     private static final String FILES = "catasonarr_episodefiles";
 
     private final MongoTemplate mongo;
+    private final TaskTracker tracker;
     private final FileGrades grades;
     private final CatasonarrEvents events;
     private final CatasonarrSetup setup;
@@ -88,9 +90,11 @@ public class WantedRecalculator {
      * @param events events
      * @param setup the indexes, made before the backfill
      * @param clock the time
+     * @param tracker the runs System → Tasks shows (orch.md decision 153)
      */
     public WantedRecalculator(MongoTemplate mongo, FileGrades grades, CatasonarrEvents events, CatasonarrSetup setup,
-                              Clock clock) {
+                              Clock clock, TaskTracker tracker) {
+        this.tracker = tracker;
         this.mongo = mongo;
         this.grades = grades;
         this.events = events;
@@ -106,7 +110,17 @@ public class WantedRecalculator {
      */
     @EventListener(ApplicationReadyEvent.class)
     public void started(ApplicationReadyEvent ready) {
-        worker.submit(() -> Flow.run(Flow.newId(), this::backfillIfNeeded));
+        worker.submit(() -> Flow.run(Flow.newId(), () -> {
+            if (needsBackfill()) {
+                tracker.run("wanted-backfill", "Wanted: first grading", "internal", "start", CatasonarrEvents.SELF,
+                        () -> {
+                            backfillIfNeeded();
+                            return "Every file graded, every episode linked to its file";
+                        });
+            } else {
+                backfillIfNeeded();
+            }
+        }));
     }
 
     /**
@@ -117,9 +131,15 @@ public class WantedRecalculator {
     @EventListener
     public void stale(WantedStale stale) {
         String flow = stale.flow() != null ? stale.flow() : Flow.newId();
+        // Queued at once, so System → Tasks shows it waiting behind the one running (orch.md decision 153)
+        String run = tracker.queue("wanted-recalculation", "Wanted: grade again", "internal", "event", stale.actor(),
+                null);
         worker.submit(() -> Flow.run(flow, () -> {
             try {
-                recalculate(stale);
+                tracker.runQueued(run, () -> {
+                    recalculate(stale);
+                    return "After " + stale.reason() + " " + stale.subject();
+                });
             } catch (RuntimeException e) {
                 LOG.warn("Wanted not recalculated after {} {}: {}", stale.reason(), stale.subject(), e.getMessage());
             }

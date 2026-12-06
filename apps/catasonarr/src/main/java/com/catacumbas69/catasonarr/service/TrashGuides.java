@@ -3,6 +3,7 @@ package com.catacumbas69.catasonarr.service;
 import com.catacumbas69.catasonarr.config.CatasonarrProperties;
 import com.catacumbas69.catasonarr.model.CustomFormat;
 import com.catacumbas69.catasonarr.model.Specification;
+import com.catacumbas69.catasonarr.tasks.TaskTracker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
@@ -87,6 +88,7 @@ public class TrashGuides {
     private final QualityService quality;
     private final CatasonarrEvents events;
     private final Clock clock;
+    private final TaskTracker tracker;
     private final ObjectMapper json = new ObjectMapper();
 
     /**
@@ -98,9 +100,12 @@ public class TrashGuides {
      * @param quality the custom formats
      * @param events events
      * @param clock the time
+     * @param tracker the runs System → Tasks shows
      */
     public TrashGuides(@Qualifier("trashRestClient") RestClient http, CatasonarrProperties properties,
-                       MongoTemplate mongo, QualityService quality, CatasonarrEvents events, Clock clock) {
+                       MongoTemplate mongo, QualityService quality, CatasonarrEvents events, Clock clock,
+                       TaskTracker tracker) {
+        this.tracker = tracker;
         this.http = http;
         this.trash = properties.trash();
         this.mongo = mongo;
@@ -124,7 +129,13 @@ public class TrashGuides {
             return keptFormats();
         }
         try {
-            return refresh(actor);
+            List<TrashFormat> read = new ArrayList<>();
+            // A run in System → Tasks (orch.md decision 153)
+            tracker.run("trash-guides", "Read the TRaSH Guides", "internal", "manual", actor, () -> {
+                read.addAll(refresh(actor));
+                return read.size() + " custom formats read from " + trash.repository();
+            });
+            return read;
         } catch (RestClientException | IllegalStateException e) {
             LOG.warn("TRaSH Guides could not be read: {}", e.getMessage());
             events.action("trash", "fetchFailed", trash.repository(), actor, Map.of("error", e.getMessage()));

@@ -48,7 +48,10 @@ class WantedRecalculatorTest {
     @BeforeEach
     void setUp() {
         recalculator = new WantedRecalculator(mongo, grades, events, mock(CatasonarrSetup.class),
-                Clock.fixed(Instant.parse("2026-12-04T10:00:00Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-12-04T10:00:00Z"), ZoneOffset.UTC),
+                // A real tracker on its own mocks: it runs the work it is given (orch.md decision 153)
+                new com.catacumbas69.catasonarr.tasks.TaskTracker(mock(MongoTemplate.class),
+                        mock(CatasonarrEvents.class), Clock.systemUTC(), java.time.Duration.ofDays(7)));
         when(mongo.bulkOps(any(BulkOperations.BulkMode.class), eq(EpisodeFile.class))).thenReturn(fileWrites);
         when(mongo.bulkOps(any(BulkOperations.BulkMode.class), eq(Episode.class))).thenReturn(episodeWrites);
         when(mongo.find(any(Query.class), eq(EpisodeFile.class))).thenReturn(List.of(wasMet, same));

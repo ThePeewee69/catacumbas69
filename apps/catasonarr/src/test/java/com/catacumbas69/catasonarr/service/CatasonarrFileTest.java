@@ -65,7 +65,9 @@ class CatasonarrFileTest {
     private CatasonarrFile file(String path) {
         return new CatasonarrFile(quality, profiles, tags, mock(RecyclarrMarks.class), events, mongo, clock,
                 new CatasonarrProperties(null, null, null, null, null, null, null,
-                        new CatasonarrProperties.Profiles(path, null)));
+                        new CatasonarrProperties.Profiles(path, null)),
+                new com.catacumbas69.catasonarr.tasks.TaskTracker(mock(MongoTemplate.class), events, clock,
+                        java.time.Duration.ofDays(7)));
     }
 
     @Test

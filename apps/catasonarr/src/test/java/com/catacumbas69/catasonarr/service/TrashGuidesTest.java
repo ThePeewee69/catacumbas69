@@ -49,7 +49,10 @@ class TrashGuidesTest {
             new CatasonarrProperties(null, null, null, null, null, null,
                     new CatasonarrProperties.Trash("https://api.github.com", "https://raw.githubusercontent.com",
                             "TRaSH-Guides/Guides", "master", Duration.ofHours(24)), null),
-            mongo, quality, events, clock);
+            mongo, quality, events, clock,
+            // A real tracker on its own mocks: it runs the work it is given (orch.md decision 153)
+            new com.catacumbas69.catasonarr.tasks.TaskTracker(mock(MongoTemplate.class), mock(CatasonarrEvents.class),
+                    clock, Duration.ofDays(7)));
 
     @Test
     void aGuideFile_readsAsSonarrsFormat() {

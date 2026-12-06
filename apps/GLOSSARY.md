@@ -44,6 +44,9 @@ the same commit.
 | **Recyclarr's** (mark) | A quality profile or custom format that Recyclarr manages: marked by itself when Recyclarr or an import of recyclarr.yml creates or changes it; only these go to the exported YAML. The others are *local*, Catasonarr's only (decision 152) |
 | **cap on each episode** | Catasonarr's own limit in a quality profile: the most an episode may take, for episodes up to a length; a season pack passes when each episode fits (decision 152) |
 | **quality size** (quality definition) | A quality's minimum, preferred and maximum MB per minute of episode, as Sonarr's Settings → Quality (decision 152) |
+| **task run** / **background run** | One run of work Catasonarr does in the background: a scheduled task, a command, its own work after a change, or a Recyclarr sync; kept 7 days with what it did and how long it took, each step an event `task.*` (decision 153) |
+| **scheduled task** | Work Catasonarr runs by itself again and again (RSS sync, Check downloads…), one at a time, again its time after its run ended; can be run now or switched off (decision 153) |
+| **System → Tasks** | Catasonarr's page of the background work: Now, Scheduled, History and Dashboard; the badge in the top bar opens a panel of what runs and waits (decision 153) |
 
 ## Rule prefixes (orch.md)
 

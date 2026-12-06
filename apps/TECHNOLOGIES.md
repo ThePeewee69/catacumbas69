@@ -79,7 +79,7 @@ brackets is the one seen running on the date given.
 | Technology | Version | Pinned in | Used for |
 |---|---|---|---|
 | Seerr | v3.5.2 | `microshift/apps/media/seerr/seerr-deployment.yaml` | Requests for series and films, with Plex accounts; sends series to Catasonarr (decision 116) |
-| Recyclarr | `9` = newest 9.x (9.0.0 on 2026-11-27) | `microshift/apps/media/recyclarr/recyclarr-deployment.yaml` | Syncs `recyclarr.yml` into Catasonarr every Sunday (decision 152) |
+| Recyclarr | `9` = newest 9.x (9.0.0 on 2026-11-27) | `microshift/apps/media/recyclarr/recyclarr-deployment.yaml` | Syncs `recyclarr.yml` into Catasonarr every Sunday (decision 152); its API (`/api/v1/sync/schedule`, `/api/v1/sync/jobs`, port 7982) gives Catasonarr its next sync and Run now (decision 153) |
 
 ## Build, tests and CI
 
