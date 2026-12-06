@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 /**
  * Body of {@code POST /api/v1/consumers/commands}.
  *
- * @param app {@code cataudit} or {@code catametricas}
+ * @param app an app with consumer control, e.g. {@code cataudit}
  * @param instance a replica, or {@code *} for all
  * @param consumer a consumer of the app, or {@code *} for all
  * @param action {@code pause}, {@code resume} or {@code check}

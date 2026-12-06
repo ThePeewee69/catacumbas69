@@ -2,88 +2,54 @@ package com.catacumbas69.catapulsar.service;
 
 import com.catacumbas69.catapulsar.dto.OverviewResponse.Current;
 import com.catacumbas69.catapulsar.dto.OverviewResponse.Row;
-import com.catacumbas69.catapulsar.dto.OverviewResponse.Series;
-import com.catacumbas69.catapulsar.dto.OverviewResponse.Traffic;
-import com.catacumbas69.catapulsar.service.CatametricasClient.Group;
-import com.catacumbas69.catapulsar.service.CatametricasClient.TopicStats;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
- * Builds overview rows from Catametricas' answers: sums topics into the row they belong to (tenant, namespace or
- * topic), places the series into the chart buckets and adds everything up for the summary. Pure logic, no I/O,
- * so it is unit-tested on its own.
+ * Builds overview rows from the topics read from Pulsar (orch.md decision 154): sums each topic or partition into
+ * the row it belongs to (tenant, namespace or topic) and everything up for the summary. Pure logic, no I/O, so it
+ * is unit-tested on its own.
  */
 public final class OverviewAssembler {
 
     private final OverviewScope scope;
-    private final List<Instant> buckets;
-    private final Map<Instant, Integer> bucketIndex = new HashMap<>();
     private final Map<String, RowBuilder> rows = new TreeMap<>();
 
     /**
      * Creates an assembler.
      *
      * @param scope what a row is
-     * @param buckets chart bucket starts, oldest first
      */
-    public OverviewAssembler(OverviewScope scope, List<Instant> buckets) {
+    public OverviewAssembler(OverviewScope scope) {
         this.scope = scope;
-        this.buckets = buckets;
-        for (int i = 0; i < buckets.size(); i++) {
-            bucketIndex.put(buckets.get(i), i);
-        }
     }
 
     /**
-     * Adds a topic (or partition): its current state if it still exists and its all-time traffic.
+     * Adds a row with nothing in it yet, so a tenant or namespace without topics still shows.
      *
-     * @param topic statistics from Catametricas' {@code /api/v1/topics}
+     * @param name the row's name
+     * @param namespaces its namespaces, {@code tenant/namespace}
      * @return this assembler
      */
-    public OverviewAssembler addTopic(TopicStats topic) {
-        RowBuilder row = row(scope.rowOf(topic));
-        if (topic.current() != null) {
-            row.addCurrent(topic);
-        }
-        if (topic.total() != null) {
-            row.total = row.total.plus(new Traffic(topic.total().msgsIn(), topic.total().msgsOut(),
-                    topic.total().bytesIn(), topic.total().bytesOut()));
-        }
+    public OverviewAssembler addEmpty(String name, List<String> namespaces) {
+        row(name).namespaces.addAll(namespaces);
         return this;
     }
 
     /**
-     * Adds the series of one row; buckets that are not on the chart are ignored.
+     * Adds a topic or partition to its row.
      *
-     * @param times bucket starts of the series
-     * @param group the row's series from Catametricas' {@code /api/v1/series}
+     * @param sample its state
      * @return this assembler
      */
-    public OverviewAssembler addSeries(List<Instant> times, Group group) {
-        RowBuilder row = row(group.key());
-        for (int i = 0; i < times.size(); i++) {
-            Integer bucket = bucketIndex.get(times.get(i));
-            if (bucket == null) {
-                continue;
-            }
-            Traffic traffic = new Traffic(value(group.msgsIn(), i), value(group.msgsOut(), i),
-                    value(group.bytesIn(), i), value(group.bytesOut(), i));
-            row.period = row.period.plus(traffic);
-            row.msgsIn[bucket] += traffic.msgsIn();
-            row.msgsOut[bucket] += traffic.msgsOut();
-            Long backlog = i < group.backlog().size() ? group.backlog().get(i) : null;
-            if (backlog != null) {
-                row.backlog[bucket] = backlog;
-            }
-        }
+    public OverviewAssembler addTopic(TopicSample sample) {
+        RowBuilder row = row(scope.rowOf(sample));
+        row.add(sample, scope == OverviewScope.NAMESPACE);
         return this;
     }
 
@@ -99,102 +65,76 @@ public final class OverviewAssembler {
     /**
      * Returns the sum of all rows.
      *
-     * @return the summary row (name {@code null})
+     * @return the summary row (name {@code null}), with every namespace of the scope
      */
     public Row summary() {
-        RowBuilder sum = new RowBuilder(buckets.size());
-        for (RowBuilder row : rows.values()) {
-            sum.topicKeys.addAll(row.topicKeys);
-            if (row.current != null) {
-                sum.current = sum.current == null ? row.current.clone() : add(sum.current, row.current);
-            }
-            sum.partitions += row.partitions;
-            sum.total = sum.total.plus(row.total);
-            sum.period = sum.period.plus(row.period);
-            for (int i = 0; i < buckets.size(); i++) {
-                sum.msgsIn[i] += row.msgsIn[i];
-                sum.msgsOut[i] += row.msgsOut[i];
-                if (row.backlog[i] != null) {
-                    sum.backlog[i] = (sum.backlog[i] == null ? 0 : sum.backlog[i]) + row.backlog[i];
-                }
-            }
-        }
+        RowBuilder sum = new RowBuilder();
+        rows.values().forEach(sum::addAll);
         return sum.build(null);
     }
 
     private RowBuilder row(String name) {
-        return rows.computeIfAbsent(name == null ? "?" : name, key -> new RowBuilder(buckets.size()));
+        return rows.computeIfAbsent(name == null ? "?" : name, key -> new RowBuilder());
     }
 
-    private static long value(List<Long> values, int index) {
-        if (values == null || index >= values.size() || values.get(index) == null) {
-            return 0;
-        }
-        return values.get(index);
-    }
-
-    private static double[] add(double[] into, double[] values) {
-        for (int i = 0; i < into.length; i++) {
-            into[i] += values[i];
-        }
-        return into;
-    }
-
-    /** Running sums of one row. Current values are kept in an array in {@link CurrentField} order. */
+    /** Running sums of one row. */
     private static final class RowBuilder {
-        private double[] current;
         private final Set<String> topicKeys = new HashSet<>();
+        private final Set<String> subscriptionKeys = new HashSet<>();
+        private final Set<String> namespaces = new TreeSet<>();
+        private final Set<String> topics = new TreeSet<>();
         private int partitions;
-        private Traffic total = Traffic.NONE;
-        private Traffic period = Traffic.NONE;
-        private final long[] msgsIn;
-        private final long[] msgsOut;
-        private final Long[] backlog;
+        private long backlogMsgs;
+        private long backlogBytes;
+        private double msgRateIn;
+        private double msgRateOut;
+        private double throughputIn;
+        private double throughputOut;
+        private long storageSize;
+        private int producers;
+        private int consumers;
 
-        RowBuilder(int buckets) {
-            msgsIn = new long[buckets];
-            msgsOut = new long[buckets];
-            backlog = new Long[buckets];
+        void add(TopicSample sample, boolean listTopic) {
+            String key = sample.tenant() + "/" + sample.namespace() + "/" + sample.baseName();
+            topicKeys.add(key);
+            sample.subscriptions().forEach(sub -> subscriptionKeys.add(key + "|" + sub));
+            namespaces.add(sample.tenant() + "/" + sample.namespace());
+            if (listTopic) {
+                topics.add(sample.topic());
+            }
+            partitions++;
+            backlogMsgs += sample.backlogMsgs();
+            backlogBytes += sample.backlogBytes();
+            msgRateIn += sample.msgRateIn();
+            msgRateOut += sample.msgRateOut();
+            throughputIn += sample.throughputIn();
+            throughputOut += sample.throughputOut();
+            storageSize += sample.storageSize();
+            producers += sample.producers();
+            consumers += sample.consumers();
         }
 
-        void addCurrent(TopicStats topic) {
-            CatametricasClient.Current state = topic.current();
-            double[] values = new double[CurrentField.values().length];
-            values[CurrentField.BACKLOG_MSGS.ordinal()] = state.backlogMsgs();
-            values[CurrentField.BACKLOG_BYTES.ordinal()] = state.backlogBytes();
-            values[CurrentField.RATE_IN.ordinal()] = state.msgRateIn();
-            values[CurrentField.RATE_OUT.ordinal()] = state.msgRateOut();
-            values[CurrentField.THROUGHPUT_IN.ordinal()] = state.throughputIn();
-            values[CurrentField.THROUGHPUT_OUT.ordinal()] = state.throughputOut();
-            values[CurrentField.STORAGE.ordinal()] = state.storageSize();
-            values[CurrentField.SUBSCRIPTIONS.ordinal()] = state.subscriptions();
-            values[CurrentField.PRODUCERS.ordinal()] = state.producers();
-            values[CurrentField.CONSUMERS.ordinal()] = state.consumers();
-            current = current == null ? values : add(current, values);
-            topicKeys.add(topic.tenant() + "/" + topic.namespace() + "/" + topic.baseName());
-            partitions++;
+        void addAll(RowBuilder other) {
+            topicKeys.addAll(other.topicKeys);
+            subscriptionKeys.addAll(other.subscriptionKeys);
+            namespaces.addAll(other.namespaces);
+            partitions += other.partitions;
+            backlogMsgs += other.backlogMsgs;
+            backlogBytes += other.backlogBytes;
+            msgRateIn += other.msgRateIn;
+            msgRateOut += other.msgRateOut;
+            throughputIn += other.throughputIn;
+            throughputOut += other.throughputOut;
+            storageSize += other.storageSize;
+            producers += other.producers;
+            consumers += other.consumers;
         }
 
         Row build(String name) {
-            Current state = current == null ? null : new Current(topicKeys.size(), partitions,
-                    (long) get(CurrentField.BACKLOG_MSGS), (long) get(CurrentField.BACKLOG_BYTES),
-                    get(CurrentField.RATE_IN), get(CurrentField.RATE_OUT),
-                    get(CurrentField.THROUGHPUT_IN), get(CurrentField.THROUGHPUT_OUT),
-                    (long) get(CurrentField.STORAGE), (int) get(CurrentField.SUBSCRIPTIONS),
-                    (int) get(CurrentField.PRODUCERS), (int) get(CurrentField.CONSUMERS));
-            Series series = new Series(Arrays.stream(msgsIn).boxed().toList(), Arrays.stream(msgsOut).boxed().toList(),
-                    new ArrayList<>(Arrays.asList(backlog)));
-            return new Row(name, state, period, total, series);
+            Current current = new Current(topicKeys.size(), partitions, backlogMsgs, backlogBytes, msgRateIn,
+                    msgRateOut, throughputIn, throughputOut, storageSize, subscriptionKeys.size(), producers,
+                    consumers);
+            return new Row(name, current, new ArrayList<>(namespaces), new ArrayList<>(topics));
         }
-
-        private double get(CurrentField field) {
-            return current[field.ordinal()];
-        }
-    }
-
-    /** Current values summed per row. */
-    private enum CurrentField {
-        BACKLOG_MSGS, BACKLOG_BYTES, RATE_IN, RATE_OUT, THROUGHPUT_IN, THROUGHPUT_OUT, STORAGE, SUBSCRIPTIONS,
-        PRODUCERS, CONSUMERS
     }
 }

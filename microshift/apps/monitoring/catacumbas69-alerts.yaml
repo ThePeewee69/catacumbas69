@@ -1,0 +1,109 @@
+# The alerts of the catacumbas69 apps (orch.md decision 154), which Catavigia raised before: Prometheus evaluates them
+# every 30 s, Alertmanager holds those firing, Grafana shows them (Alerting → Alert rules) and Catapulsar's 🔔 badge
+# counts them. Each fires after 2 minutes in a row, about Catavigia's 2 rounds of 30 s and the scrape; the limits are
+# Catavigia's defaults. Labels: severity (critical or warning, as Catavigia's), source catacumbas69.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: catacumbas69-alerts
+spec:
+  groups:
+    - name: catacumbas69
+      rules:
+        # ── Messages ──
+        - alert: PulsarDeadLetters
+          expr: |
+            sum by (namespace, topic) (
+              pulsar_subscription_back_log{topic=~".*-DLQ", subscription="dlq"}
+            ) > 0
+          for: 2m
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "Poison messages in {{ $labels.topic }}"
+            description: >-
+              {{ $value }} message(s) on the subscription dlq of {{ $labels.topic }}: they kept failing and were set
+              aside. See Catapulsar → Consumers → Dead letters.
+        - alert: PulsarBacklog
+          expr: |
+            sum by (namespace, base_topic, subscription) (
+              label_replace(pulsar_subscription_back_log{subscription!~"__.*|dlq"},
+                "base_topic", "$1", "topic", "(.*?)(-partition-[0-9]+)?")
+            ) > 10000
+          for: 2m
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "Backlog of {{ $labels.subscription }} on {{ $labels.base_topic }} above 10 000"
+            description: "{{ $value }} message(s) waiting, partitions summed."
+        - alert: CataponteBridgeFailed
+          # Merged over the replicas as Cataponte's own status: failed or blocked only where no replica runs it
+          expr: |
+            max by (bridge, state) (cataponte_bridge_state{state=~"FAILED|BLOCKED"})
+              unless on (bridge)
+            max by (bridge) (cataponte_bridge_state{state=~"RUNNING|STARTING|STOPPING"})
+          for: 2m
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "Bridge {{ $labels.bridge }} is {{ $labels.state }}"
+            description: >-
+              FAILED: it does not relay (destination refusing, a message it is stuck on, or it cannot start);
+              BLOCKED: it is part of a message loop. See Catapulsar → Bridges.
+        - alert: CatacumbasConsumerPaused
+          expr: max by (app, consumer) (catacumbas69_consumer_paused) > 0
+          for: 2m
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "Consumer {{ $labels.consumer }} of {{ $labels.app }} is paused"
+            description: >-
+              Paused automatically (a dependency such as MongoDB is down) or by hand. See Catapulsar → Consumers.
+        # ── Services ──
+        - alert: CatacumbasServiceDown
+          expr: |
+            (kube_deployment_status_replicas_available{namespace="catacumbas69-apps"} == 0)
+              and on (namespace, deployment)
+            (kube_deployment_spec_replicas > 0)
+          for: 2m
+          labels:
+            severity: critical
+            source: catacumbas69
+          annotations:
+            summary: "{{ $labels.deployment }} has no replica ready"
+            description: "No pod of {{ $labels.deployment }} passes its readiness probe."
+        - alert: PulsarBrokerDown
+          expr: (up{job="broker"} == 0) or absent(up{job="broker"})
+          for: 2m
+          labels:
+            severity: critical
+            source: catacumbas69
+          annotations:
+            summary: "Pulsar's broker does not answer"
+            description: "Prometheus cannot read the broker's metrics: the broker is down or unreachable."
+        - alert: PulsarStorageFailing
+          expr: sum by (namespace) (pulsar_ml_AddEntryErrors) > 0
+          for: 2m
+          labels:
+            severity: critical
+            source: catacumbas69
+          annotations:
+            summary: "Pulsar cannot write in {{ $labels.namespace }}"
+            description: "Writes to the storage (BookKeeper) fail: messages are not being stored."
+        - alert: MongoDBNoMajority
+          expr: |
+            (kube_statefulset_status_replicas_ready{namespace="mongodb"} * 2)
+              <= on (namespace, statefulset)
+            kube_statefulset_replicas{namespace="mongodb"}
+          for: 2m
+          labels:
+            severity: critical
+            source: catacumbas69
+          annotations:
+            summary: "MongoDB's replica set {{ $labels.statefulset }} has no majority"
+            description: >-
+              Half of its members or fewer are ready: no primary can be elected, so the apps cannot write.

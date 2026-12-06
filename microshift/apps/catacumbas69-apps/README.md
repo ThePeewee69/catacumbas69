@@ -1,6 +1,6 @@
 # catacumbas69 apps on MicroShift
 
-The five catacumbas69 apps (Cataponte, Cataudit, Catametricas, Catavigia, Catapulsar) run in MicroShift on
+The catacumbas69 apps (Cataponte, Cataudit, Catasonarr, Catapulsar) run in MicroShift on
 **meloes**, in the namespace `catacumbas69-apps`, synced by ArgoCD. Rules and decisions:
 [`apps/orch.md`](../../../apps/orch.md) OPS-1..6, SEC-2, SEC-8 and decisions 81–87, 96–100, 104.
 
@@ -31,8 +31,6 @@ git commit + push ──▶ GitHub ──▶ ArgoCD (manual Sync) ──▶ ns c
 |---|---|---|---|
 | Cataponte | 2 | 8082 | `https://cataponte.catacumbas69.com` |
 | Cataudit | 2 | 8084 | `https://cataudit.catacumbas69.com` |
-| Catametricas | 2 | 8083 | `https://catametricas.catacumbas69.com` |
-| Catavigia | 2 | 8085 | `https://catavigia.catacumbas69.com` |
 | Catasonarr | 1 | 8086 | `https://catasonarr.catacumbas69.com` (page: login through Dex; `/api/v3`: Sonarr's API key) |
 | Catapulsar | 1 | 8081 | `https://catapulsar.catacumbas69.com` (login through Dex) |
 
@@ -223,7 +221,7 @@ The root Application `microshift` creates every Application in `microshift/argoc
 Applications stay manual, so nothing is deployed until you Sync them.
 
 In the ArgoCD UI, **Refresh** then **Sync**, one app at a time in the **start order**: Cataponte → Cataudit →
-Catametricas → Catavigia → Catapulsar, each one once the previous is Healthy. The nine pods end `Running`, `1/1`.
+Catasonarr → Catapulsar, each one once the previous is Healthy. The six pods end `Running`, `1/1`.
 
 **CPU on meloes is tight.** It has 4 CPUs, and MongoDB (3 members × 600m), its operator (250m) and Pulsar (400m)
 request a good part of them (trimmed a little in orch.md decision 96), so each app container requests only **25m**
@@ -235,7 +233,7 @@ request a good part of them (trimmed a little in orch.md decision 96), so each a
 
 Catapulsar's settings topic may still hold the `localhost` URLs saved from IntelliJ runs, and they win over the
 ConfigMap. Open `https://catapulsar.catacumbas69.com` → Settings → Connections and choose **use default** for
-Cataponte, Catametricas, Cataudit and Catavigia (Catavigia also reads the first three from there).
+Cataponte, Cataudit, Alertmanager and Grafana.
 
 ### 8. Catasonarr
 
@@ -340,11 +338,24 @@ Everything happens on the Mac, except the Sync in ArgoCD. Nothing is needed on m
    git push
    ```
 5. **In ArgoCD**, for each app that changed: **Refresh**, then **Sync**. Several apps follow the start order
-   (Cataponte → Cataudit → Catametricas → Catavigia → Catapulsar).
+   (Cataponte → Cataudit → Catasonarr → Catapulsar).
 
 The tag is `<version>-<short sha>`. `FORCE=1 apps/build/push.sh <app>` builds with uncommitted changes and a
 `-dirty-<date-time>` tag, for a quick test only. To check on meloes: `git pull` and
 `grep newTag microshift/apps/catacumbas69-apps/*/kustomization.yaml`.
+
+## Catametricas and Catavigia removed (orch.md decision 154)
+
+Once, after the push that removes them:
+```
+bash microshift/apps/catacumbas69-apps/kill-overkill.sh
+```
+It lists what it will delete on meloes and asks for `yes`: the ArgoCD Applications `catametricas` and `catavigia`
+with their resources (or what the root Application left behind when it removed them), the bridges
+`audit-catametricas` and `audit-catavigia`, the Pulsar namespaces `catacumbas69/catametricas` and
+`catacumbas69/catavigia` (with their topics and DLQs), the collections `catametricas_*` and `catavigia_*` and
+their settings in `catapulsar_settings`. No copy is kept. It can run again: what is gone is skipped. The DNS
+records `catametricas` and `catavigia`, and their images in the registry, can go too.
 
 ## Troubleshooting
 

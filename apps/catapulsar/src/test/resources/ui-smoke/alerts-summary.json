@@ -1,8 +1,8 @@
 {
-  "open": 0,
-  "unseen": 0,
+  "firing": 0,
   "critical": 0,
   "warning": 0,
   "worst": null,
-  "stored": true
+  "names": [],
+  "grafanaUrl": "https://grafana.example.com/alerting/list"
 }

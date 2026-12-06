@@ -55,7 +55,7 @@ Engineering rules: [`../orch.md`](../orch.md). Architecture decisions: [`../docs
   its workers' status to `cataponte_worker_status` every 5 s, so `GET /api/v1/bridges/status` answers for all
   of them: most advanced state, summed counters, `replicas` and `activeReplicas`. Two writes on different
   replicas at the same instant could still close a loop; the reconciler then blocks those bridges.
-- **Poison messages and outages** (ADR 0015, orch.md decisions 66, 69, 74): a destination either *refuses* a
+- **Poison messages and outages** (orch.md decisions 66, 69, 74, 154): a destination either *refuses* a
   message (not valid, too large, schema not compatible) or is *unavailable* (timeout, connection lost, quota full,
   topic terminated).
   - **Unordered** bridges negatively acknowledge a refused message; on `Shared` and `Key_Shared` subscriptions Pulsar
@@ -100,7 +100,7 @@ IntelliJ *Environment variables* (replace `<user>` and `<password>`; `.idea/` st
 PULSAR_SERVICE_URL=http://192.168.86.35:31080;PULSAR_BROKER_URL=pulsar://192.168.86.35:31650;PULSAR_LISTENER_NAME=external;SPRING_DATA_MONGODB_URI=mongodb://<user>:<password>@192.168.86.35:32017/catacumbas69?authSource=admin&directConnection=true
 ```
 
-Port **8082**. Start it **first**: Cataponte → Cataudit → Catametricas → Catapulsar. Every other app registers its
+Port **8082**. Start it **first**: Cataponte → Cataudit → Catasonarr → Catapulsar. Every other app registers its
 `audit-<app>` bridge here at start-up and retries for minutes if Cataponte is not up yet (reasons in
 [orch.md §2.1](../orch.md#21-configuration-contract)).
 
@@ -171,4 +171,4 @@ Example:
 | `/actuator/health/liveness` | liveness probe |
 | `/actuator/health/readiness` | readiness probe (includes MongoDB) |
 | `/actuator/health` | details, including the `bridges` component (running / failed counts in this replica) |
-| `/actuator/prometheus` | `cataponte_messages_forwarded_total`, `cataponte_forward_errors_total`, `cataponte_messages_in_flight`, `cataponte_bridges_running` — tagged by `bridge` |
+| `/actuator/prometheus` | `cataponte_messages_forwarded_total`, `cataponte_forward_errors_total`, `cataponte_messages_in_flight`, `cataponte_bridges_running` — tagged by `bridge`; `cataponte_bridge_state{bridge, state}`, 1 for each bridge's state on this replica, read by Prometheus' alert `CataponteBridgeFailed` (orch.md decision 154) |

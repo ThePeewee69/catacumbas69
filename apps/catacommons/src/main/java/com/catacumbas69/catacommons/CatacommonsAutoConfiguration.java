@@ -47,7 +47,8 @@ import org.springframework.context.annotation.Bean;
  *       does, in-process) or its own {@link CataponteLocation} (Catapulsar does);</li>
  *   <li>{@link SharedSettings}, the shared settings read from the compacted settings topic (ADR 0011);</li>
  *   <li>with {@code catacommons.consumers.enabled=true}, {@link ConsumerControl} for the app's own consumers, its
- *       status and commands topics, a {@link PulsarAdminProbe} and a {@link DeadLetterWriter} (ADR 0015).</li>
+ *       status and commands topics, a {@link PulsarAdminProbe} and a {@link DeadLetterWriter}
+ *       (orch.md decision 154).</li>
  * </ul>
  */
 @AutoConfiguration
@@ -275,14 +276,19 @@ public class CatacommonsAutoConfiguration {
      * @param events publishes the changes
      * @param scheduler runs the periodic work
      * @param clock the app's clock, if any
+     * @param meters the app's meter registry, if any, for the paused gauge
      * @return the control, closed on shutdown
      */
     @Bean(destroyMethod = "close")
     @ConditionalOnProperty(prefix = "catacommons.consumers", name = "enabled", havingValue = "true")
     public ConsumerControl consumerControl(PulsarClient client, CatacommonsProperties properties, InstanceId instance,
                                            ObjectProvider<ConnectionProbe> probes, EventPublisher events,
-                                           CatacommonsScheduler scheduler, ObjectProvider<Clock> clock) {
-        return new ConsumerControl(client, properties.app(), instance, probes.orderedStream().toList(), events,
-                scheduler.executor(), properties.consumers(), clock.getIfAvailable(Clock::systemUTC));
+                                           CatacommonsScheduler scheduler, ObjectProvider<Clock> clock,
+                                           ObjectProvider<MeterRegistry> meters) {
+        ConsumerControl control = new ConsumerControl(client, properties.app(), instance,
+                probes.orderedStream().toList(), events, scheduler.executor(), properties.consumers(),
+                clock.getIfAvailable(Clock::systemUTC));
+        meters.ifAvailable(control::bindMeters); // the paused gauge, for Prometheus' alert (orch.md decision 154)
+        return control;
     }
 }

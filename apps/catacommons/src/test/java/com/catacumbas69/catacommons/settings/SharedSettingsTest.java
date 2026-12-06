@@ -76,7 +76,7 @@ class SharedSettingsTest {
         Awaitility.await().atMost(Duration.ofSeconds(5)).until(settings::isReady);
         ArgumentCaptor<BiConsumer<String, SettingValue>> listener = ArgumentCaptor.forClass(BiConsumer.class);
         verify(view).forEachAndListen(listener.capture());
-        listener.getValue().accept("catametricas.collect-interval-seconds", new SettingValue("30"));
-        assertThat(settings.get("catametricas.collect-interval-seconds")).contains("30");
+        listener.getValue().accept("dlq.max-deliveries", new SettingValue("30"));
+        assertThat(settings.get("dlq.max-deliveries")).contains("30");
     }
 }

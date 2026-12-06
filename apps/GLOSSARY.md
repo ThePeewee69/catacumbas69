@@ -13,9 +13,7 @@ the same commit.
 | **catacumbas69** | The project and this repository; also the Pulsar tenant, the MongoDB database and the domain `*.catacumbas69.com` |
 | **Catapulsar** | Web UI for Pulsar and BFF for the other apps (port 8081; formerly Pulsário) |
 | **Cataponte** | Runs the bridges: consumes a topic and fans each message out to other topics (8082; formerly Passário) |
-| **Catametricas** | Collects every topic's statistics and serves them (8083; formerly Contário) |
 | **Cataudit** | Owns the audit trail (8084) |
-| **Catavigia** | Watches the platform and keeps the history of every alert (8085) |
 | **Catasonarr** | TV series manager that speaks Sonarr's API v3 (8086; decision 109); GPL-3.0 |
 | **Sonarr** | The open-source TV series manager Catasonarr replaces; its API v3 is what Prowlarr, Bazarr, Overseerr, Jellyseerr and Homarr speak |
 | **Seerr** | The request app (merge of Overseerr and Jellyseerr) on meloes; sends series to Catasonarr as to a Sonarr (decision 116) |
@@ -47,6 +45,9 @@ the same commit.
 | **task run** / **background run** | One run of work Catasonarr does in the background: a scheduled task, a command, its own work after a change, or a Recyclarr sync; kept 7 days with what it did and how long it took, each step an event `task.*` (decision 153) |
 | **scheduled task** | Work Catasonarr runs by itself again and again (RSS sync, Check downloads…), one at a time, again its time after its run ended; can be run now or switched off (decision 153) |
 | **System → Tasks** | Catasonarr's page of the background work: Now, Scheduled, History and Dashboard; the badge in the top bar opens a panel of what runs and waits (decision 153) |
+| **Alertmanager** | Part of the monitoring on meloes: holds the alerts Prometheus' rules raise (`catacumbas69-alerts.yaml` and the chart's); Grafana shows them and Catapulsar's 🔔 counts those firing (decision 154). It sends no notification |
+| **dead letter** / **DLQ** | A message that kept failing on its own, moved after `dlq.max-deliveries` deliveries to `<topic>-<subscription>-DLQ` with the subscription `dlq`, where it waits for someone (decision 154, from orch.md decision 154) |
+| **kill overkill** | Decision 154: Catametricas (topic statistics, 2026-10-31) and Catavigia (alerts with history, 2026-11-07) removed, replaced by Pulsar's state now, Prometheus, Alertmanager and Grafana |
 
 ## Rule prefixes (orch.md)
 

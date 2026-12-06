@@ -13,14 +13,14 @@ Engineering rules: [`../orch.md`](../orch.md) §4.4. Decisions: [ADR 0009](../do
 ```
 Catapulsar ─┐                       ┌─ audit-catapulsar ─┐
 Cataponte  ─┼─▶ <app>/events ──▶ Cataponte ─ audit-cataponte ─┼─▶ cataudit/audit ──▶ Cataudit ──▶ cataudit_events
-Catametricas┘                       └─ audit-catametricas┘        (Shared)          (_id = event id)
+Catasonarr ─┘                       └─ audit-catasonarr ─┘        (Shared)          (_id = event id)
 ```
 
 - **Consumer**: subscription `cataudit`, type `Shared`, so every replica takes a share; each replica's consumer
   is named `cataudit@<instance>` in Pulsar's statistics. A message is acknowledged once stored, or when an event
   with the same id is already stored (duplicates are harmless). Subscribing runs in the background and is retried,
   so Cataudit starts while Pulsar is down.
-- **Poison messages** (ADR 0015): a message that fails to be stored for its own reasons is negatively acknowledged
+- **Poison messages** (orch.md decision 154): a message that fails to be stored for its own reasons is negatively acknowledged
   and delivered again after 10 s; after `dlq.max-deliveries` deliveries (shared setting, default 10, about
   2 minutes) Pulsar moves it to `catacumbas69/cataudit/audit-cataudit-DLQ`, whose subscription `dlq` keeps it. A
   message that is not a CloudEvent goes there straight away (property `DLQ_REASON`). Changing the setting makes the
@@ -71,7 +71,7 @@ IntelliJ *Environment variables* (replace `<user>` and `<password>`; `.idea/` st
 PULSAR_SERVICE_URL=http://192.168.86.35:31080;PULSAR_BROKER_URL=pulsar://192.168.86.35:31650;PULSAR_LISTENER_NAME=external;SPRING_DATA_MONGODB_URI=mongodb://<user>:<password>@192.168.86.35:32017/catacumbas69?authSource=admin&directConnection=true;CATAPONTE_URL=http://localhost:8082
 ```
 
-Start it **second**, after Cataponte: Cataponte → Cataudit → Catametricas → Catapulsar. Every audit bridge writes
+Start it **second**, after Cataponte: Cataponte → Cataudit → Catasonarr → Catapulsar. Every audit bridge writes
 to `cataudit/audit`; the first time, Cataudit's subscription starts at the latest message, so starting it early
 loses nothing and the audit view works from the first action (reasons in
 [orch.md §2.1](../orch.md#21-configuration-contract)).

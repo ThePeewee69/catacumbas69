@@ -23,8 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The Consumers panel (ADR 0015): the apps' consumers per replica with pause, resume and check, and the actions on
- * dead-letter topics.
+ * The Consumers panel (orch.md decision 154): the apps' consumers per replica with pause, resume and check, and the
+ * actions on dead-letter topics.
  */
 @Tag(name = "Consumers")
 @RestController

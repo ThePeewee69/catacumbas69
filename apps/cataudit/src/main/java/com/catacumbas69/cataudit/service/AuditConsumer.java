@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  * Consumes {@code catacumbas69/cataudit/audit} and stores every event (ADR 0009).
  *
  * <p>The subscription is {@code Shared}, so every replica takes a share (ADR 0012). A message is acknowledged
- * once stored, or when it was already stored (same id). ADR 0015:
+ * once stored, or when it was already stored (same id). orch.md decision 154:
  *
  * <ul>
  *   <li>a message that fails to be stored for its own reasons is negatively acknowledged; after

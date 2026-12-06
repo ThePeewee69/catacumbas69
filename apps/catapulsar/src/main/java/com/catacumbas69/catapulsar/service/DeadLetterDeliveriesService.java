@@ -9,9 +9,9 @@ import java.time.Clock;
 import org.springframework.stereotype.Service;
 
 /**
- * Deliveries before a message goes to its dead-letter topic (2–100, ADR 0015). Edited here and read by Cataudit,
- * Catametricas and Cataponte from the settings topic (ADR 0011); each subscribes again when it changes. Default:
- * {@code catacommons.consumers.max-deliveries} (10), the same in every app.
+ * Deliveries before a message goes to its dead-letter topic (2–100, orch.md decision 154). Edited here and read by
+ * Cataponte and every app with consumer control from the settings topic (ADR 0011); each subscribes again when it
+ * changes. Default: {@code catacommons.consumers.max-deliveries} (10), the same in every app.
  */
 @Service
 public class DeadLetterDeliveriesService extends IntegerSettingService {

@@ -4,7 +4,7 @@ import com.catacumbas69.catacommons.consumers.ConnectionCheck;
 import com.catacumbas69.catacommons.consumers.ConsumerStatus;
 
 /**
- * One consumer of one replica of an app, as read from {@code catacumbas69/<app>/consumers} (ADR 0015).
+ * One consumer of one replica of an app, as read from {@code catacumbas69/<app>/consumers} (orch.md decision 154).
  *
  * @param app app name
  * @param instance replica

@@ -107,9 +107,9 @@ public final class CatacumbasContainers {
     /**
      * Writes a shared setting on the settings topic (ADR 0011) as Catapulsar does, creating the tenant and
      * Catapulsar's namespace first if needed. Call it before the app starts (in {@code @BeforeAll}) so the app
-     * reads it at start-up, e.g. to shorten Catavigia's rounds.
+     * reads it at start-up, e.g. to change the deliveries before a DLQ.
      *
-     * @param key setting key, e.g. {@code alerts.check-interval}
+     * @param key setting key, e.g. {@code dlq.max-deliveries}
      * @param value its value
      * @throws PulsarClientException if Pulsar cannot be reached
      * @throws PulsarAdminException if the tenant or the namespace cannot be created

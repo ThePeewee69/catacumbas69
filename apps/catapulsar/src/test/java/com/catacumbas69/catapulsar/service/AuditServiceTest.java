@@ -36,10 +36,10 @@ class AuditServiceTest {
     @Test
     void record_settingChange_publishesBeforeAndAfter_keyedByTopicKey() {
         audit.record("10.0.0.1", AuditAction.CHANGE_SETTING, null,
-                Map.of("setting", Setting.COLLECT_INTERVAL_SECONDS, "from", 60, "to", 30));
+                Map.of("setting", Setting.REFRESH_INTERVAL_SECONDS, "from", 10, "to", 30));
 
-        verify(events).publish("setting", "changed", Setting.COLLECT_INTERVAL_SECONDS,
-                EventData.change("10.0.0.1", Map.of("value", 60), Map.of("value", 30), null));
+        verify(events).publish("setting", "changed", Setting.REFRESH_INTERVAL_SECONDS,
+                EventData.change("10.0.0.1", Map.of("value", 10), Map.of("value", 30), null));
     }
 
     @Test

@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The apps' consumers for the Consumers panel (ADR 0015, orch.md decision 67): reads each app's compacted
+ * The apps' consumers for the Consumers panel (orch.md decisions 67, 154): reads each app's compacted
  * {@code catacumbas69/<app>/consumers} with a {@link TableView}, and publishes the panel's commands on
  * {@code catacumbas69/<app>/consumer-commands}. The apps are found, not named: every minute, those whose namespace
  * has a {@code consumers} topic ({@link ConsumerApps}, decision 118), so a new app appears on its own. Each request

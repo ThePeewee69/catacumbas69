@@ -24,7 +24,7 @@ import org.springframework.validation.annotation.Validated;
  * @param provisioning start-up creation of the tenant, namespace and topics
  * @param auditBridge start-up registration of the app's audit bridge in Cataponte (ADR 0009)
  * @param settings reader of the shared settings topic (ADR 0011)
- * @param consumers control of the app's own consumers (ADR 0015)
+ * @param consumers control of the app's own consumers (orch.md decision 154)
  */
 @Validated
 @ConfigurationProperties(prefix = "catacommons")
@@ -124,7 +124,7 @@ public record CatacommonsProperties(
     }
 
     /**
-     * Control of the app's own consumers (ADR 0015, orch.md decisions 66–68).
+     * Control of the app's own consumers (orch.md decisions 66–68, 154).
      *
      * @param enabled {@code true} in apps with consumers to control; declares the status and commands topics
      * @param statusInterval how often each replica publishes its consumers' status

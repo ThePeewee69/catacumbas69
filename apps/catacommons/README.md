@@ -13,11 +13,10 @@ Engineering rules: [`../orch.md`](../orch.md) §4.4 Events. Decisions: [`../docs
 | `RetryingSenderFactory` | Senders for the app's other topics, with the same retries (Catapulsar uses it for the settings topic) |
 | `PulsarProvisioner` | Once the app is ready, creates the tenant `catacumbas69` (if missing), the namespace `catacumbas69/<app>` with its policies, and every `TopicSpec` bean (the events topic is always one), with its schema |
 | `AuditBridgeRegistrar` | Once the app is ready, registers its system bridge `audit-<app>` (`<app>/events` → `cataudit/audit`) in Cataponte through a `SystemBridgeRegistry`. The default registry calls `PUT /api/v1/bridges/system/{name}` at a `CataponteLocation`. Catapulsar provides its own location (the editable URL), Cataponte its own in-process registry (ADR 0009) |
-| `ConsumerControl` | With `catacommons.consumers.enabled=true` (ADR 0015): the app registers each consumer as a `ConsumerGate` (`pauseAutomatically`, `resumeAutomatically`, `pauseManually`, `resumeManually`, `attach` on every subscribe). Every 10 s and on each change it publishes a `ConsumerStatus` per consumer on the compacted `catacumbas69/<app>/consumers` (key `<instance>/<consumer>`, tombstone on shutdown), reads `ConsumerCommand`s (`pause`, `resume`, `check`; one instance or `*`) from `catacumbas69/<app>/consumer-commands`, resumes automatic pauses every 5 s once the gate's `ConnectionProbe`s answer, and publishes `consumer.paused|resumed|checked`. `consumerName()` = `<app>@<instance>` |
-| `ConsumerApps` | `discover(admin)`: the apps whose namespace `catacumbas69/<app>` has a `consumers` topic, so Catapulsar and Catavigia find them without naming them (orch.md decision 118) |
+| `ConsumerControl` | With `catacommons.consumers.enabled=true` (orch.md decision 154): the app registers each consumer as a `ConsumerGate` (`pauseAutomatically`, `resumeAutomatically`, `pauseManually`, `resumeManually`, `attach` on every subscribe). Every 10 s and on each change it publishes a `ConsumerStatus` per consumer on the compacted `catacumbas69/<app>/consumers` (key `<instance>/<consumer>`, tombstone on shutdown), reads `ConsumerCommand`s (`pause`, `resume`, `check`; one instance or `*`) from `catacumbas69/<app>/consumer-commands`, resumes automatic pauses every 5 s once the gate's `ConnectionProbe`s answer, and publishes `consumer.paused|resumed|checked`. `consumerName()` = `<app>@<instance>`. Each gate is a gauge `catacumbas69_consumer_paused{app, consumer}`, 1 while paused, for Prometheus' alert (orch.md decision 154) |
+| `ConsumerApps` | `discover(admin)`: the apps whose namespace `catacumbas69/<app>` has a `consumers` topic, so Catapulsar finds them without naming them (orch.md decision 118) |
 | `ConnectionProbe` | Beans that check a dependency now. catacommons provides `PulsarAdminProbe` (`pulsar`); apps add theirs (MongoDB, `mongodb`) |
 | `DeadLetters`, `DeadLetterWriter` | `DeadLetters.policy(topic, subscription, n)`: Pulsar's DLQ after `n` deliveries, to `<topic>-<subscription>-DLQ` with subscription `dlq`; `maxDeliveries(settings, default)` reads the shared setting `dlq.max-deliveries` (2–100). `DeadLetterWriter.send(...)` puts a message straight in its DLQ, with Pulsar's `REAL_TOPIC` and `ORIGIN_MESSAGE_ID` plus `DLQ_REASON` |
-| `AlertSetting` | The shared alert thresholds (ADR 0015, Settings → Alerts): `CHECK_INTERVAL` (`alerts.check-interval`, 30 s, 10–600), `DEBOUNCE` (`alerts.debounce`, 2, 1–10), `BACKLOG_LIMIT` (`alerts.backlog-limit`, 10 000, 1–10⁹), `COLLECTION_STALE_INTERVALS` (`alerts.collection-stale-intervals`, 3, 2–20). `value(settings)` reads the settings topic and falls back to the default for a missing or invalid value. Read by Catavigia, edited in Catapulsar |
 | `Actor` | Not a bean: `Actor.resolve(user, forwardedFor, remoteAddress)` gives the actor of an audited request (EVT-3): the user Catapulsar names in `Actor.HEADER` (`X-Catacumbas69-User`, the user signed in through Dex, orch.md decision 100), else the first `X-Forwarded-For` address, else the caller's address |
 | `InstanceId` | This replica: host name plus a random suffix |
 | `SharedSettings` | The shared settings: a `TableView` on `catacumbas69/catapulsar/settings` opened at start-up (retried while Pulsar is down). `get(key)` and `listen(key, …)`; empty/`null` = use your default (ADR 0011) |
@@ -62,7 +61,7 @@ succeeds. "Already exists" counts as success, and policies are set again on ever
 | `catacommons.audit-bridge.cataponte-url` | `http://cataponte:8082`; set it from `CATAPONTE_URL` |
 | `catacommons.audit-bridge.timeout` / `retry-interval` / `max-retry-interval` | `5s` / `10s` / `5m` |
 | `catacommons.settings.enabled` / `retry-interval` | `true` (`false` in Cataponte) / `10s` |
-| `catacommons.consumers.enabled` | `false` (`true` in Cataudit, Catametricas, Catavigia and Catasonarr) |
+| `catacommons.consumers.enabled` | `false` (`true` in Cataudit and Catasonarr) |
 | `catacommons.consumers.status-interval` / `resume-check-interval` | `10s` / `5s` |
 | `catacommons.consumers.max-deliveries` | `10`, unless the shared setting `dlq.max-deliveries` says otherwise |
 
@@ -97,7 +96,7 @@ class SomethingIT {
 
 `pulsarClient()`, `pulsarAdmin()` and `mongoUri(database)` give the test its own clients, and
 `setting(key, value)` writes a shared setting on the settings topic as Catapulsar does (call it in `@BeforeAll`,
-before the app starts; Catavigia's test uses it for shorter rounds). An app uses it with
+before the app starts). An app uses it with
 the dependency `com.catacumbas69:catacommons` of type `test-jar`, scope `test`, plus `org.testcontainers:pulsar`
 (which brings Testcontainers itself) and the failsafe plugin (see Cataponte's `pom.xml`); the MongoDB driver comes
 with `spring-boot-starter-data-mongodb`. MongoDB is a plain `mongo:7.0` container started with `--replSet`, and

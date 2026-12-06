@@ -1,7 +1,7 @@
 # orch.md — Engineering rules for `catacumbas69/apps`
 
-This file is the single source of truth for **how Catapulsar, Cataponte, Catametricas, Cataudit, Catavigia and
-Catasonarr are built, changed and run**.
+This file is the single source of truth for **how Catapulsar, Cataponte, Cataudit and Catasonarr are built,
+changed and run** (Catametricas and Catavigia were removed on 2026-12-06, decision 154).
 It is written for two readers:
 
 - **Humans** — read it top to bottom once; use the checklists when reviewing.
@@ -17,8 +17,8 @@ can cite it.
 What each part is built with, and the versions, is in [`TECHNOLOGIES.md`](TECHNOLOGIES.md); the acronyms, rule
 prefixes and names are explained in [`GLOSSARY.md`](GLOSSARY.md).
 
-This file lives at `apps/orch.md`. `apps/<module>/orch.md` (catapulsar, cataponte, catametricas, cataudit,
-catacommons) are symlinks to it — edit only the original.
+This file lives at `apps/orch.md`. `apps/<module>/orch.md` (catapulsar, cataponte, cataudit, catacommons) are
+symlinks to it — edit only the original.
 
 ---
 
@@ -28,15 +28,15 @@ catacommons) are symlinks to it — edit only the original.
                     ┌──────────────────────────────┐
   Browser ─────────▶│  Catapulsar  (:8081)         │──── Admin REST ───▶ Pulsar broker
   (Alpine.js UI)    │  UI + BFF API                │                     (HTTP :8080 / NodePort 31080)
-                    └──┬──────────┬──────────┬───┬─┘
-         REST bridges  │   REST   │          │   │ REST overviews (ADR 0013)
+                    └──┬──────────┬──────────┬───┬─┘                     overviews: the state now
+         REST bridges  │   REST   │          │   │ REST: alerts firing (decision 154)
                        │   audit  │          │   └──────────────────────────────────────┐
                        ▼          ▼          ▼ catapulsar_settings                      ▼
-              ┌──────────────┐ ┌──────────┐ ┌──────────────────────────┐ ┌──────────────────┐
-              │ Cataponte    │ │ Cataudit │ │ MongoDB  catacumbas69    │ │ Catametricas (N) │── Admin REST ──▶ Pulsar
-              │ (:8082)      │ │ (:8084)  │ │ (ReplicaSet, 3 members)  │ │ (:8083)          │   (topic stats)
-              │ bridge engine│ └────▲─────┘ └──────────────────────────┘ └────────▲─────────┘
-              └──────┬───────┘      │ consumes cataudit/audit                       │ shares catametricas/collect-tasks
+              ┌──────────────┐ ┌──────────┐ ┌──────────────────────────┐ ┌──────────────────────────┐
+              │ Cataponte    │ │ Cataudit │ │ MongoDB  catacumbas69    │ │ Alertmanager (monitoring)│◀─ Prometheus'
+              │ (:8082)      │ │ (:8084)  │ │ (ReplicaSet, 3 members)  │ │ Grafana: alerts, history │   rules
+              │ bridge engine│ └────▲─────┘ └──────────────────────────┘ └──────────────────────────┘
+              └──────┬───────┘      │ consumes cataudit/audit
                      │ binary protocol: user bridges, and audit-<app>: <app>/events → cataudit/audit
                      ▼
                Pulsar broker (:6650 / NodePort 31650)
@@ -44,12 +44,10 @@ catacommons) are symlinks to it — edit only the original.
 
 | Component | Responsibility | Owns (data) | Talks to |
 |---|---|---|---|
-| **Catapulsar** | Web UI for Pulsar (tenants, namespaces, topics, subscriptions, backlog, produce); UI for bridges, for the audit trail (BFF to Cataudit) and for the statistics (overviews from Catametricas' API); runtime settings (Cataponte, Cataudit and Catametricas URLs, intervals), published on the settings topic; events for its actions | `catapulsar_settings` | Pulsar Admin API, Pulsar binary (produce/peek, events), Cataponte REST, Cataudit REST, Catametricas REST, MongoDB |
-| **Cataponte** | Runs bridges: consumes a source topic and fans each message out to 1..n destination topics; CRUD API for bridge config; system bridges registered by the apps (`audit-<app>`); per-topic traffic counts; loop blocking; bridge areas limited by glob patterns (ADR 0014); events for bridge and area changes. Runs N replicas, each running every enabled bridge; Pulsar spreads the messages (ADR 0012) | `cataponte_bridges`, `cataponte_areas`, `cataponte_subscription_cleanups`, `cataponte_traffic_minutes`, `cataponte_traffic_totals`, `cataponte_worker_status` | Pulsar binary + Admin API, MongoDB |
+| **Catapulsar** | Web UI for Pulsar (tenants, namespaces, topics, subscriptions, backlog, produce); UI for bridges and for the audit trail (BFF to Cataudit); overviews of the state now, read from Pulsar, with links to Grafana's history; the alerts badge, counted from Alertmanager (decision 154); runtime settings (Cataponte, Cataudit, Alertmanager and Grafana URLs, intervals), published on the settings topic; events for its actions | `catapulsar_settings` | Pulsar Admin API, Pulsar binary (produce/peek, events), Cataponte REST, Cataudit REST, Alertmanager and Grafana REST, MongoDB |
+| **Cataponte** | Runs bridges: consumes a source topic and fans each message out to 1..n destination topics; CRUD API for bridge config; system bridges registered by the apps (`audit-<app>`); per-topic traffic counts; loop blocking; bridge areas limited by glob patterns (ADR 0014); events for bridge and area changes; each bridge's state as a metric (decision 154). Runs N replicas, each running every enabled bridge; Pulsar spreads the messages (ADR 0012) | `cataponte_bridges`, `cataponte_areas`, `cataponte_subscription_cleanups`, `cataponte_traffic_minutes`, `cataponte_traffic_totals`, `cataponte_worker_status` | Pulsar binary + Admin API, MongoDB |
 | **Cataudit** | Owns the audit trail (ADR 0009): consumes `catacumbas69/cataudit/audit` (fed by the `audit-<app>` bridges), stores every event once, serves a query API | `cataudit_events` | Pulsar binary + Admin API, MongoDB |
 | **catacommons** | Shared library (not a service): CloudEvents envelope, event publisher with retries, Pulsar names, start-up provisioning of the tenant/namespace/topics, registration of the app's audit bridge (ADR 0008, 0009) | — | Pulsar binary + Admin API through each app's clients; Cataponte REST |
-| **Catavigia** | Watches the platform and keeps the history of every alert (ADR 0015): checks as tasks on Pulsar, one per check and round, shared by its replicas; debounce; open, seen and archived alerts; backlog limits per subscription; events for every alert and limit change; `catavigia_alerts_open` metric. Only watches; the owner of each resource fixes it | `catavigia_alerts`, `catavigia_alerts_archive`, `catavigia_observations`, `catavigia_task_runs`, `catavigia_backlog_limits`; reads its thresholds from the settings topic | Pulsar Admin API + binary (tasks, consumers' status, events, settings), Cataponte, Catametricas and every app's health (REST), MongoDB |
-| **Catametricas** | Collects every topic's statistics from Pulsar on an interval and stores traffic (messages/bytes in and out) and backlog per topic: latest snapshot, per minute (30 days), per hour and all-time (ADR 0007). The work is shared by every replica through collection tasks on Pulsar (ADR 0012). The only metrics API: topics, series and collector state (ADR 0013) | `catametricas_topic_snapshots`, `catametricas_topic_minutes`, `catametricas_topic_hours`, `catametricas_topic_totals`, `catametricas_task_runs`; reads its interval from the settings topic | Pulsar Admin API + binary (tasks, events, settings), MongoDB |
 | **Catasonarr** | TV series manager that speaks **Sonarr's API v3**, so Prowlarr, qBittorrent, Transmission, Bazarr, Overseerr, Jellyseerr and Homarr use it as they use Sonarr (decision 109). Phase 1 (decision 112): series and episodes, root folders, quality profiles, definitions and custom formats, tags and commands, through Sonarr's API v3 and its own page; series data from **TVmaze** (TMDB for pictures and the Portuguese summary). **GPL-3.0** (its release parser is translated from Sonarr's) | `catasonarr_*` | MongoDB, Pulsar (its one events topic), Dex; TVmaze, TMDB (optional), the NAS over NFS (`/data`, `/downloads`); later Prowlarr, qBittorrent, Transmission |
 
 **Names.** The apps were renamed on 2026-10-31: Pulsário → **Catapulsar**, Passário → **Cataponte**,
@@ -75,8 +73,8 @@ versions, layer by layer: [`TECHNOLOGIES.md`](TECHNOLOGIES.md).
 
 - **ARCH-1 [MUST]** Each service owns its MongoDB collections. A service MUST NOT read or write another
   service's collection. Cross-service data goes through the owner's REST API or its events; there are no
-  exceptions. Statistics come from Catametricas' API (ADR 0013) and shared settings travel on the settings
-  topic (ADR 0011), never through another app's collection.
+  exceptions. Statistics are read from Pulsar, their history from Prometheus through Grafana (decision 154), and
+  shared settings travel on the settings topic (ADR 0011), never through another app's collection.
 - **ARCH-2 [MUST]** The browser talks only to Catapulsar. Catapulsar exposes the bridge API to its UI as a
   **backend-for-frontend (BFF)** proxy (`/api/v1/bridges/**` → Cataponte). Cataponte is not exposed outside
   the cluster except for local development.
@@ -115,14 +113,10 @@ versions, layer by layer: [`TECHNOLOGIES.md`](TECHNOLOGIES.md).
 | `PULSAR_LISTENER_NAME` | all | *(empty)* | `external` |
 | `SPRING_DATA_MONGODB_URI` | all | Secret `catacumbas69-apps-mongodb` (key `uri`): the operator's connection string of the user `catacumbas69-apps` (decision 84) | NodePort `32017` + `authSource=admin&directConnection=true` |
 | `SPRING_DATA_MONGODB_DATABASE` | all (in the cluster: the operator's URI names `admin`) | `catacumbas69` (ConfigMap) | *(not set: the URI names the database)* |
-| `CATAPONTE_URL` | Catapulsar (default of the editable URL), Catavigia (until the setting exists), Catametricas, Cataudit and Catavigia (audit bridge registration) | `http://cataponte.<ns>.svc.cluster.local:8082` | `http://localhost:8082` |
-| `CATAUDIT_URL` | Catapulsar (default of the editable URL of the audit view), Catavigia (until the setting exists) | `http://cataudit:8084` | `http://localhost:8084` |
-| `CATAMETRICAS_URL` | Catapulsar (default of the editable URL of the overviews), Catavigia (until the setting exists) | `http://catametricas:8083` | `http://localhost:8083` |
-| `CATAVIGIA_URL` | Catapulsar (default of the editable URL of the alerts) | `http://catavigia:8085` | `http://localhost:8085` |
-| `CATAPULSAR_URL` | Catavigia (`service.down` of Catapulsar, decision 78) | `http://catapulsar:8081` | `http://localhost:8081` |
-| `CATASONARR_URL` | Catavigia (`service.down` of Catasonarr, decision 111) | `http://catasonarr:8086` | `http://localhost:8086` |
-| `CATASONARR_PAGE_URL` (optional) | Catavigia (`pageUrl` in Catasonarr's `service.down`, decision 113) | `https://catasonarr.catacumbas69.com` | same |
-| `CATAVIGIA_EXPECTED_BROKERS` (optional) | Catavigia (`pulsar.broker.down` below this) | `1` | `1` |
+| `CATAPONTE_URL` | Catapulsar (default of the editable URL), Cataudit and Catasonarr (audit bridge registration) | `http://cataponte.<ns>.svc.cluster.local:8082` | `http://localhost:8082` |
+| `CATAUDIT_URL` | Catapulsar (default of the editable URL of the audit view) | `http://cataudit:8084` | `http://localhost:8084` |
+| `ALERTMANAGER_URL` | Catapulsar (default of the editable URL of the alerts badge, decision 154) | `http://prometheus-kube-prometheus-alertmanager.monitoring.svc:9093` | a port-forward to it |
+| `GRAFANA_URL` | Catapulsar (default of the editable URL the badge and the overviews open, decision 154) | `https://grafana.microshift.catacumbas69.com` | same |
 | `CATAPULSAR_REFRESH_INTERVAL_SECONDS` | Catapulsar | `10` | `10` |
 | `CATAPULSAR_AUTH_ISSUER`, `CATAPULSAR_AUTH_CLIENT_ID` | Catapulsar (login through Dex, SEC-2) | `https://auth.catacumbas69.com`, `catapulsar` | *(not used: profile `no-auth`)* |
 | `CATAPULSAR_AUTH_CLIENT_SECRET` | Catapulsar | Secret `catapulsar-oidc` (key `client-secret`, `dex-secret.sh`) | *(not used)* |
@@ -135,14 +129,14 @@ versions, layer by layer: [`TECHNOLOGIES.md`](TECHNOLOGIES.md).
 | `CATASONARR_OUTSIDE_PULSAR_SERVICE_URL`, `CATASONARR_OUTSIDE_PULSAR_BROKER_URL`, `CATASONARR_OUTSIDE_MONGODB_HOSTS` (optional) | Catasonarr (Settings → Connections, from outside, decision 119) | `http://meloes:31080`, `pulsar://meloes:31650`, `meloes:32017` | same |
 | `CATASONARR_TVMAZE_URL` (optional) | Catasonarr (series data, decision 112) | `https://api.tvmaze.com` | same (the tests point it at a fake) |
 | `CATASONARR_METADATA_REFRESHINTERVAL` (optional) | Catasonarr (refresh of every series, decision 112) | `PT12H` | same |
-| `CATAMETRICAS_COLLECT_INTERVAL_SECONDS` | Catapulsar, Catametricas (same value) | `60` | `60` |
 | `CATACOMMONS_*` (optional) | all | see `CatacommonsProperties`: retries `1s,2s,4s`, retention `7d`/`2GB`, backlog quota `1GB` (must be below the retention), `consumers` topic retention `7d` | same |
 | `CATAPONTE_STATUS_WRITEINTERVAL`, `CATAPONTE_STATUS_STALEAFTER` (optional) | Cataponte (status of each replica, ADR 0012) | `PT5S`, `PT30S` | same |
 | `CATAPONTE_CORS_ALLOWED_ORIGINS` (optional) | Cataponte | *(empty: CORS closed)* | *(empty)* |
-| `SERVER_PORT` | all (only for a second local instance) | Catapulsar `8081`, Cataponte `8082`, Catametricas `8083`, Cataudit `8084`, Catavigia `8085`, Catasonarr `8086` | e.g. `8092`, `8093` |
+| `SERVER_PORT` | all (only for a second local instance) | Catapulsar `8081`, Cataponte `8082`, Cataudit `8084`, Catasonarr `8086` | e.g. `8092`, `8093` |
 
-`CATAPONTE_URL`, `CATAUDIT_URL` and `CATAMETRICAS_URL` are defaults; each can be changed at runtime from
-Catapulsar's Settings → Connections (`PUT /api/v1/settings/cataponte|cataudit|catametricas`), which stores them in
+`CATAPONTE_URL`, `CATAUDIT_URL`, `ALERTMANAGER_URL` and `GRAFANA_URL` are defaults; each can be changed at runtime
+from Catapulsar's Settings → Connections (`PUT /api/v1/settings/cataponte|cataudit|alertmanager|grafana`), which
+stores them in
 `catapulsar_settings`, audits the change and publishes it on the settings topic. Deleting the setting goes back
 to the env var.
 
@@ -150,7 +144,7 @@ to the env var.
 *Environment variables* (`KEY=value;KEY=value`, with `<user>` and `<password>` to replace). For a second
 instance, copy the run configuration, add `;SERVER_PORT=…` and allow multiple instances.
 
-**Start order (local): Cataponte → Cataudit → Catametricas → Catapulsar**; second instances at any time after.
+**Start order (local): Cataponte → Cataudit → Catasonarr → Catapulsar**; second instances at any time after.
 Every app starts alone and retries what it needs, so no order is required; this one avoids gaps and warnings:
 
 1. **Cataponte first.** Every other app registers its `audit-<app>` bridge there at start-up. Without Cataponte
@@ -160,11 +154,9 @@ Every app starts alone and retries what it needs, so no order is required; this 
 2. **Cataudit second.** It consumes `catacumbas69/cataudit/audit`, where every audit bridge writes. Its
    subscription likewise starts at the latest message the first time and keeps what arrives while it is down
    afterwards; started early, the audit view also works from the first action.
-3. **Catametricas third.** It registers its own audit bridge in Cataponte, and starting it before Catapulsar
-   gives the overviews data sooner (the first interval of each namespace only sets the starting point).
-4. **Catapulsar last.** It is the UI and calls the other three; started last, its health and panels are fine
-   from the start instead of answering `503` until the others are up. Catametricas uses its default interval
-   until it has read the settings topic Catapulsar publishes (decision 27).
+3. **Catasonarr third**, whenever: it registers its own audit and pages bridges in Cataponte.
+4. **Catapulsar last.** It is the UI and calls the others; started last, its health and panels are fine from the
+   start instead of answering `503` until the others are up.
 
 In the cluster there is no start order: the same retries cover it, and after the first deployment the durable
 subscriptions exist.
@@ -388,14 +380,9 @@ Every package has a `package-info.java` (DOC-2). Dependencies point downwards on
 - **MONGO-5 [MUST]** Counters are written with `$inc` bulk upserts on a unique key, never read-modify-write:
   `cataponte_traffic_minutes` (`bridgeId`, `role`, `topic`, `minute`) and `cataponte_traffic_totals`
   (`bridgeId`, `role`, `topic`). Both are kept forever (no TTL); queries over minutes are bounded to
-  7 days (PERF-5). Catametricas uses the same pattern: `catametricas_topic_minutes` (`topic`, `minute`, TTL
-  30 days), `catametricas_topic_hours` (`topic`, `hour`, forever) and `catametricas_topic_totals` (`_id` = topic,
-  forever).
-- **MONGO-6 [MUST]** Cumulative counters read from Pulsar are stored as deltas: the last raw value is kept
-  per topic (`catametricas_topic_snapshots`); a lower value than before is a reset (count the new value); the
-  first collection of a namespace only sets the baseline. History of deleted topics is kept (`active=false`).
-  The snapshot is replaced only by a newer sample (conditional `findAndReplace`), and only the instance that
-  replaced it adds the delta, so a repeated or late collection task never counts twice (ADR 0012).
+  7 days (PERF-5).
+- **MONGO-6** *(Removed with Catametricas, decision 154: no app stores Pulsar's counters any more; their history
+  is Prometheus'.)*
 - **MONGO-7 [MUST]** Maps whose keys come from outside (event `before`/`after`/`details`, flattened as
   `source.topic`) are stored as lists of `{key, value}` pairs, never as map keys: MongoDB map keys cannot
   contain dots and Spring Data refuses them. The API turns them back into maps.
@@ -444,7 +431,6 @@ Event catalogue (phase 1):
 | Catapulsar | `catapulsar.setting.changed.v1` | setting key (below) | before/after: `value` |
 | Catapulsar | `catapulsar.bridge.create\|update\|delete\|enable\|disable-requested.v1` | bridge id (create: id from the response, else the requested name) | details: `status` (Cataponte's HTTP status, `503` if unreachable), `request` (body) |
 | Cataponte | `cataponte.bridge.created\|updated\|deleted\|enabled\|disabled.v1` | bridge id | before/after: flattened definition; actor `cataponte` for its own system bridge |
-| Catametricas | `catametricas.collection.failed\|recovered.v1` | `collector` | details: `stage` (`schedule`, `claim`, `collect`), `error`, `instance`, `task`… (state changes of each instance only) |
 
 System bridges (ADR 0009): `audit-<app>` = `catacumbas69/<app>/events` → `catacumbas69/cataudit/audit`,
 subscription `cataponte-audit-<app>` (`Failover`, ordered), flagged `system` and shown with a badge; otherwise
@@ -468,9 +454,10 @@ start-up, from `catapulsar_settings` (document id = key).
 |---|---|
 | `catapulsar.cataponte-url` | Catapulsar |
 | `catapulsar.cataudit-url` | Catapulsar |
-| `catapulsar.catametricas-url` | Catapulsar |
+| `catapulsar.alertmanager-url` | Catapulsar (decision 154) |
+| `catapulsar.grafana-url` | Catapulsar (decision 154) |
 | `catapulsar.refresh-interval-seconds` | Catapulsar |
-| `catametricas.collect-interval-seconds` | Catametricas |
+| `dlq.max-deliveries` | every app with consumer control, Cataponte (decision 154) |
 
 - **EVT-9 [MUST]** Events that belong to one **flow** (a request and everything it leads to, in one app or across
   apps) carry the same `trackingid`, a random UUID, as a CloudEvents extension attribute
@@ -679,19 +666,14 @@ Pyramid: many unit tests, focused slice tests, few end-to-end tests.
 - **OBS-7 [MUST]** Cataponte stores per-topic message and byte counts per bridge: all-time totals and
   per-minute history, served at `GET /api/v1/bridges/traffic`, `/{id}/traffic` and
   `/{id}/traffic/minutes?from&to`.
-- **OBS-10 [MUST]** Everything Catapulsar shows in the view of one topic (Overview, Subscriptions and Backlog tabs)
-  is the **current state of that topic**, read directly from Pulsar's admin API on every refresh, never from
-  Catametricas: the view is for operating on the topic, so it shows the state the actions apply to. Aggregated and
-  historical figures (overviews, series, totals, alerts) come from Catametricas only (OBS-8, ADR 0013). The one
-  exception is history: a subscription's row, when expanded, charts its past backlog and deliveries from
-  Catametricas (decision 78); the numbers on the row still come from Pulsar.
-- **OBS-8 [MUST]** Catametricas stores every topic's traffic and backlog (ADR 0007) and is the only metrics API
-  (ADR 0013): `GET /api/v1/topics`, `/api/v1/series?groupBy=&from=&to=&step=` and `/api/v1/collector`.
-  Catapulsar shows them as the cluster (tenants), tenant (namespaces) and namespace (topics) overviews at
-  `GET /api/v1/overview`, `/{tenant}` and `/{tenant}/{namespace}?period=1h|24h|7d|30d`, with the time of the
-  latest sample (`503` when Catametricas is down). Catametricas exposes `catametricas_tasks_total{outcome}` and
-  `catametricas_collect_duration` (per namespace), and a `collector` health component (always UP; details
-  show whether this instance consumes tasks and its last task).
+- **OBS-10 [MUST]** Everything Catapulsar shows (the view of one topic, and the cluster, tenant and namespace
+  overviews) is the **current state**, read directly from Pulsar's admin API on every refresh (decision 154). The
+  history is Prometheus', seen in Grafana's Pulsar dashboards, which each overview row and each topic link to.
+- **OBS-8 [MUST]** The overviews (`GET /api/v1/overview`, `/{tenant}` and `/{tenant}/{namespace}`) sum every
+  topic's statistics of the scope, partitions into their topic, Pulsar's own topics (`__…`) left out, at most 8
+  calls in flight; a topic or namespace that cannot be read is named in `unread` (decision 154). The alerts are
+  Prometheus' rules (`microshift/apps/monitoring/catacumbas69-alerts.yaml`), held by Alertmanager and seen in
+  Grafana; Catapulsar's badge counts those of severity critical or warning (`GET /api/v1/alerts/summary`).
 - **OBS-11 [MUST]** In the cluster every app runs the **OpenTelemetry Java agent** (decision 104): no tracing code
   or dependency in the apps. The agent traces HTTP, MongoDB and Pulsar (a message carries its trace from one app
   to the next), sends traces only (`OTEL_METRICS_EXPORTER` and `OTEL_LOGS_EXPORTER` are `none`: metrics stay on
@@ -756,9 +738,7 @@ Pyramid: many unit tests, focused slice tests, few end-to-end tests.
   ConfigMap + Secret; the MongoDB URI is the only secret and is never in git (decisions 84–87). Runbook:
   `microshift/apps/catacumbas69-apps/README.md`.
 - **OPS-4 [MUST]** Cataponte may run several replicas with a rolling update (ARCH-5); during the update old
-  and new pods run side by side, which Pulsar handles like any other replicas. Catametricas may run
-  several replicas, all collecting: the `Shared` subscription of `collect-tasks` spreads the tasks and the claims
-  in `catametricas_task_runs` keep each task single (ADR 0012). Cataudit may run several
+  and new pods run side by side, which Pulsar handles like any other replicas. Cataudit may run several
   replicas: its `Shared` subscription splits the audit topic between them and inserts are keyed by event id
   (ADR 0012).
 - **OPS-5 [SHOULD]** Graceful shutdown (`server.shutdown=graceful`) so workers stop and ack in-flight
@@ -817,6 +797,9 @@ Closed on 2026-10-30:
 - **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
   keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
+- **2026-12-06, kill overkill apps** (decision 154): Catametricas and Catavigia removed. The overviews show the state
+  now, read from Pulsar, with links to Grafana's Pulsar dashboards; the alerts are Prometheus' rules, held by
+  Alertmanager, seen in Grafana, counted by Catapulsar's 🔔; the dead-letter rules move here from ADR 0015.
 - **2026-12-06, what runs in the background** (decision 153): a badge in the top bar while something runs or waits,
   with a panel of it; **System → Tasks** with Now, Scheduled (Run now, on/off), a history of 7 days and a dashboard;
   every run kept and told as an event; Recyclarr's next sync read from its API.
@@ -1113,7 +1096,7 @@ Each phase ends with `mvn verify` green in every app, the docs updated and the a
 | 4 | Catametricas API and tasks | Query API (`topics`, `series`, `collector`); Catapulsar overviews built from it (Catametricas URL editable); collection tasks on Pulsar with claims and conditional snapshot updates; lease removed; `contario_*` → `catametricas_*` (renamed) | **Done** 2026-11-01 |
 | 5 | Cataponte replicas | `Exclusive` rejected; N replicas, status merged over replicas (`cataponte_worker_status`); ADR 0002 superseded; collections `cataponte_*` | **Done** 2026-11-01 |
 | 6 | Prometheus source | Once Prometheus/OpenMetrics/Loki run on MicroShift: short ranges from PromQL in Catametricas | **Dropped** 2026-11-17 (decision 103) |
-| 7 | Alerts and dead letters | Dead-letter topics for our Shared/Key_Shared consumers; new service **Catavigia** with alert history; alerts and actions panel in Catapulsar; Settings dialog in tabs (decisions 42–49 and 66–80; [ADR 0015](docs/adr/0015-dead-letters-and-catavigia.md); 7a: DLQs and consumer control, 7b: Catavigia and alerts) | **Done** 2026-11-09 (7a 2026-11-06) |
+| 7 | Alerts and dead letters | Dead-letter topics for our Shared/Key_Shared consumers; new service **Catavigia** with alert history; alerts and actions panel in Catapulsar; Settings dialog in tabs (decisions 42–49 and 66–80; ADR 0015 (removed, decision 154); 7a: DLQs and consumer control, 7b: Catavigia and alerts) | **Done** 2026-11-09 (7a 2026-11-06) |
 
 ### Decisions taken on 2026-10-31
 
@@ -1279,7 +1262,7 @@ Bridge subscriptions and consumers (2026-11-04):
     path to the selection. Auto-refresh reloads only the selected node; the others reload when selected or after a
     page reload.
 
-Phase 7 decisions (2026-11-04, [ADR 0015](docs/adr/0015-dead-letters-and-catavigia.md) accepted 2026-11-06; detailed in 66–72):
+Phase 7 decisions (2026-11-04, ADR 0015 accepted 2026-11-06, removed by decision 154; detailed in 66–72):
 
 42. A message that keeps failing is **poison**: after **N deliveries** (default **10**, about 2 minutes) Pulsar moves it
     to a **dead-letter topic** and the consumer carries on. N is a shared setting, editable in Catapulsar's Settings.
@@ -2492,3 +2475,49 @@ Catasonarr (2026-11-21):
      Recyclarr's first sync, say) is marked *Not in Catasonarr yet* on its line, in yellow, instead of reading as one
      to remove (`notYet` in `GET /api/v1/profiles/changes` and in the event `profiles.repoFileDiffers`). The text
      shown still leaves it out: keep it in the repository's file.
+
+154. **Kill overkill apps: Catametricas and Catavigia removed.** Hugo found them too much for a homelab, with no
+     advantage over what meloes already runs: Prometheus collects Pulsar's and the apps' metrics (30 days), and
+     Grafana draws them. (a) **Overviews** (Catapulsar, cluster, tenant, namespace): only the **state now**, read
+     from Pulsar's admin API on every refresh: backlog, rates, throughput, storage, topics, subscriptions, producers,
+     consumers, summed per row, partitions into their topic, Pulsar's own topics (`__…`) left out, at most 8 calls
+     in flight, what cannot be read named in `unread` and left out. Each row, and each topic, links (📈 ↗) to its
+     history in **Grafana**: the Messaging dashboard for a tenant or a namespace, the Topic dashboard for a topic,
+     with their `namespace` and `topic` variables. Gone: the period, the chart and sparklines, the all-time totals,
+     topics that no longer exist, Collect now, Live, the history of a subscription (decision 78). (b) **Alerts**:
+     Prometheus' rules in `microshift/apps/monitoring/catacumbas69-alerts.yaml`, with Catavigia's limits and
+     severities, each firing after **2 minutes** in a row (about its 2 rounds of 30 s and the scrape):
+     `PulsarDeadLetters` (a `-DLQ` topic with messages on `dlq`), `PulsarBacklog` (a subscription above 10 000,
+     partitions summed, `dlq` and `__*` left out; the limits per subscription are gone), `CataponteBridgeFailed`
+     (FAILED or BLOCKED where no replica runs it), `CatacumbasConsumerPaused`, all warning;
+     `CatacumbasServiceDown` (a Deployment of `catacumbas69-apps` with no replica ready), `PulsarBrokerDown`,
+     `PulsarStorageFailing` (`pulsar_ml_AddEntryErrors`), `MongoDBNoMajority`, all critical. Tested with promtool.
+     Two new metrics feed them: Cataponte's `cataponte_bridge_state{bridge, state}` and catacommons'
+     `catacumbas69_consumer_paused{app, consumer}`. **Alertmanager** is on in kube-prometheus-stack, with no receiver
+     (Hugo's choice: no notification, they are seen in **Grafana**, Alerting → Alert rules). Gone: the alert history
+     kept for ever, *seen*, the Alerts panel and Settings → Alerts. (c) **Catapulsar's 🔔** counts the alerts firing
+     in Alertmanager (`GET /api/v1/alerts/summary`, every 30 s), of severity critical or warning (so also the
+     chart's own rules; `Watchdog`, `InfoInhibitor` and `info` do not count): red with a critical one, orange
+     otherwise, grey `?` when Alertmanager does not answer; a click opens Grafana's alerts in a new tab. (d)
+     **Settings**: Connections has the **Alertmanager** and **Grafana** URLs (editable, checked, audited, published
+     like the others; `ALERTMANAGER_URL`, `GRAFANA_URL`) instead of Catametricas' and Catavigia's; *Refresh &
+     collection* is *Refresh*; *Alerts* is *Dead letters*. The settings of the two apps
+     (`catapulsar.catametricas-url`, `catapulsar.catavigia-url`, `catametricas.collect-interval-seconds`,
+     `alerts.*`) are published as tombstones when Catapulsar starts. catacommons loses `AlertSetting`. (e) **Their
+     data is deleted, no copy** (Hugo's choice): `microshift/apps/catacumbas69-apps/kill-overkill.sh` deletes the two
+     ArgoCD Applications with their resources, the bridges `audit-catametricas` and `audit-catavigia`, the Pulsar
+     namespaces `catacumbas69/catametricas` and `catacumbas69/catavigia` (with their topics and DLQs), the
+     collections `catametricas_*` and `catavigia_*`, and their documents in `catapulsar_settings`, after listing
+     them and a "yes". The code, the manifests, the Applications and ADRs 0007, 0013 and 0015 go to `to_delete/`
+     (git keeps them). (f) **Dead letters** (from ADR 0015, which leaves; decisions 42, 43, 66–72): after
+     `dlq.max-deliveries` deliveries (shared setting, default 10, 2–100, Settings → Dead letters) Pulsar moves a
+     message to `<topic>-<subscription>-DLQ`, in the topic's namespace, created with the subscription `dlq`, which
+     keeps it until someone acts (Catapulsar → Consumers → Dead letters). It applies to every app with consumer
+     control (Cataudit, Catasonarr) and to Cataponte's **unordered** `Shared`/`Key_Shared` bridges; ordered and
+     `Failover` bridges have none (a `Failover` bridge stuck on a message offers *Skip this message*). Only a
+     message can be poison, never an outage: an app **pauses its consumer** while MongoDB or Pulsar's admin API is
+     down and resumes it by itself, so the delivery count does not grow; a bridge whose destination fails for every
+     message goes FAILED and stops consuming. Each consumer can be paused, resumed and checked by hand, per replica
+     or for all (`catacumbas69/<app>/consumer-commands`); a manual pause is resumed only by hand; each replica
+     publishes its consumers' state every 10 s on the compacted `catacumbas69/<app>/consumers`; every change is an
+     event `consumer.paused|resumed|checked`.

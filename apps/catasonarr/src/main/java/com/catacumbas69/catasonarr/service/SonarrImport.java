@@ -17,6 +17,7 @@ import com.catacumbas69.catasonarr.model.Specification;
 import com.catacumbas69.catasonarr.model.Tag;
 import com.catacumbas69.catasonarr.providers.ProviderSchema;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
@@ -60,6 +61,8 @@ public class SonarrImport {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(SonarrImport.class);
+    private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {
+    };
     private static final Set<String> NOT_VALUES = Set.of("name", "negate", "required", "implementationname",
             "infolink", "order");
 
@@ -226,7 +229,7 @@ public class SonarrImport {
 
         List<String> settingNames = new ArrayList<>();
         if (rows.path("config").size() > 0) {
-            Map<String, Object> values = new LinkedHashMap<>(json.convertValue(settingsService.get(), Map.class));
+            Map<String, Object> values = new LinkedHashMap<>(json.convertValue(settingsService.get(), MAP));
             for (JsonNode r : rows.path("config")) {
                 String key = text(r, "key");
                 String target = key == null ? null : CONFIG_KEYS.get(key.toLowerCase(Locale.ROOT));
@@ -444,9 +447,7 @@ public class SonarrImport {
             String type = text(wrapper, "type");
             JsonNode body = field(wrapper, "body");
             Map<String, Object> values = new LinkedHashMap<>();
-            Iterator<Map.Entry<String, JsonNode>> fields = body.fields();
-            while (fields.hasNext()) {
-                Map.Entry<String, JsonNode> f = fields.next();
+            for (Map.Entry<String, JsonNode> f : body.properties()) {
                 if (!NOT_VALUES.contains(f.getKey().toLowerCase(Locale.ROOT))) {
                     values.put(lowerFirst(f.getKey()), value(f.getValue()));
                 }

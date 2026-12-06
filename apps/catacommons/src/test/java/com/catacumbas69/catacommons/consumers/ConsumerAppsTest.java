@@ -15,14 +15,14 @@ class ConsumerAppsTest {
     void discover_theAppsWhoseNamespaceHasAConsumersTopic() throws Exception {
         PulsarAdmin admin = mock(PulsarAdmin.class, RETURNS_DEEP_STUBS);
         when(admin.namespaces().getNamespaces("catacumbas69"))
-                .thenReturn(List.of("catacumbas69/catavigia", "catacumbas69/cataponte", "catacumbas69/catasonarr"));
-        when(admin.topics().getList("catacumbas69/catavigia")).thenReturn(List.of(
-                "persistent://catacumbas69/catavigia/events", "persistent://catacumbas69/catavigia/consumers"));
+                .thenReturn(List.of("catacumbas69/cataudit", "catacumbas69/cataponte", "catacumbas69/catasonarr"));
+        when(admin.topics().getList("catacumbas69/cataudit")).thenReturn(List.of(
+                "persistent://catacumbas69/cataudit/events", "persistent://catacumbas69/cataudit/consumers"));
         when(admin.topics().getList("catacumbas69/cataponte"))
                 .thenReturn(List.of("persistent://catacumbas69/cataponte/events"));
         when(admin.topics().getList("catacumbas69/catasonarr"))
                 .thenReturn(List.of("persistent://catacumbas69/catasonarr/consumers"));
 
-        assertThat(ConsumerApps.discover(admin)).containsExactly("catasonarr", "catavigia");
+        assertThat(ConsumerApps.discover(admin)).containsExactly("catasonarr", "cataudit");
     }
 }

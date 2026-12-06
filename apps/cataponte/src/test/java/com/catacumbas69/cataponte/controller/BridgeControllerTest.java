@@ -209,10 +209,10 @@ class BridgeControllerTest {
         BridgeDocument stored = TestBridges.ordered("b1", DEST_A);
         stored.setName("orders-fanout");
         stored.setSystem(true);
-        when(service.registerSystem(any(), eq("catametricas"))).thenReturn(stored);
+        when(service.registerSystem(any(), eq("cataudit"))).thenReturn(stored);
 
         mvc.perform(put("/api/v1/bridges/system/orders-fanout").contentType(MediaType.APPLICATION_JSON)
-                        .header("X-Catacumbas69-App", "catametricas").content(VALID_BODY))
+                        .header("X-Catacumbas69-App", "cataudit").content(VALID_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.system").value(true));
     }

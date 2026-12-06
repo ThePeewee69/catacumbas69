@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Acts on the messages of a dead-letter topic (ADR 0015, orch.md decision 68): send one back to the topic it came
+ * Acts on the messages of a dead-letter topic (orch.md decisions 68, 154): send one back to the topic it came
  * from ({@code REAL_TOPIC}), discard one, send all back or discard all. Each action is audited.
  *
  * <p>Any message can be chosen: a short-lived consumer on the DLQ's {@code dlq} subscription reads until it finds

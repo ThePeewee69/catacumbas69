@@ -2,7 +2,7 @@
 # Builds an app's image for MicroShift (linux/amd64) with Podman, pushes it to the registry on meloes and writes
 # its tag into the app's manifest (orch.md OPS-1..3, decisions 81–86). Then commit, push and Sync in ArgoCD.
 #
-#   apps/build/push.sh catavigia     one app
+#   apps/build/push.sh cataudit      one app
 #   apps/build/push.sh all           every app, in start order
 #
 # The tag is <version>-<short sha> (OPS-2), so it always points at committed code: with uncommitted changes
@@ -10,7 +10,7 @@
 # Environment: REGISTRY (default registry.catacumbas69.com), FORCE=1.
 set -euo pipefail
 
-APPS=(cataponte cataudit catametricas catavigia catasonarr catapulsar)
+APPS=(cataponte cataudit catasonarr catapulsar)
 REGISTRY="${REGISTRY:-registry.catacumbas69.com}"
 APPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_DIR="$(git -C "$APPS_DIR" rev-parse --show-toplevel)"

@@ -2,16 +2,8 @@
   "scope": "tenant",
   "tenant": "public",
   "namespace": null,
-  "period": "24h",
-  "stepSeconds": 3600,
-  "times": [
-    "2026-11-13T17:00:00Z",
-    "2026-11-13T18:00:00Z",
-    "2026-11-13T19:00:00Z",
-    "2026-11-13T20:00:00Z"
-  ],
-  "collectedAt": "2026-11-13T20:59:30Z",
-  "intervalSeconds": 30,
+  "readAt": "2026-12-06T19:00:00Z",
+  "unread": [],
   "summary": {
     "name": null,
     "current": {
@@ -28,38 +20,10 @@
       "producers": 1,
       "consumers": 2
     },
-    "period": {
-      "msgsIn": 5400,
-      "msgsOut": 5390,
-      "bytesIn": 648000,
-      "bytesOut": 646800
-    },
-    "total": {
-      "msgsIn": 120000,
-      "msgsOut": 119990,
-      "bytesIn": 14400000,
-      "bytesOut": 14398800
-    },
-    "series": {
-      "msgsIn": [
-        1300,
-        1400,
-        1350,
-        1350
-      ],
-      "msgsOut": [
-        1300,
-        1395,
-        1350,
-        1345
-      ],
-      "backlog": [
-        0,
-        5,
-        0,
-        10
-      ]
-    }
+    "namespaces": [
+      "public/default"
+    ],
+    "topics": []
   },
   "rows": [
     {
@@ -78,38 +42,10 @@
         "producers": 1,
         "consumers": 2
       },
-      "period": {
-        "msgsIn": 5400,
-        "msgsOut": 5390,
-        "bytesIn": 648000,
-        "bytesOut": 646800
-      },
-      "total": {
-        "msgsIn": 120000,
-        "msgsOut": 119990,
-        "bytesIn": 14400000,
-        "bytesOut": 14398800
-      },
-      "series": {
-        "msgsIn": [
-          1300,
-          1400,
-          1350,
-          1350
-        ],
-        "msgsOut": [
-          1300,
-          1395,
-          1350,
-          1345
-        ],
-        "backlog": [
-          0,
-          5,
-          0,
-          10
-        ]
-      }
+      "namespaces": [
+        "public/default"
+      ],
+      "topics": []
     }
   ]
 }

@@ -318,13 +318,13 @@ class CatapulsarUiIT {
         mock("GET /api/v1/session", "session.json");
         mock("GET /api/v1/settings/refresh-interval", "refresh-interval.json");
         mock("GET /api/v1/alerts/summary", "alerts-summary.json");
+        mock("GET /api/v1/settings/grafana", "settings-grafana.json");
         mock("GET /api/v1/tenants", "tenants.json");
         mock("GET /api/v1/namespaces/public", "namespaces-public.json");
         mock("GET /api/v1/topics/public/default", "topics-public-default.json");
-        mock("GET /api/v1/overview?period=24h", "overview-cluster.json");
-        mock("GET /api/v1/overview/public?period=24h", "overview-public.json");
-        mock("GET /api/v1/overview/public/default?period=24h", "overview-public-default.json");
-        mock("GET /api/v1/limits/backlog", "limits-backlog.json");
+        mock("GET /api/v1/overview", "overview-cluster.json");
+        mock("GET /api/v1/overview/public", "overview-public.json");
+        mock("GET /api/v1/overview/public/default", "overview-public-default.json");
         mock("GET /api/v1/topics/public/default/orders/stats", "topic-stats-orders.json");
         mock("GET /api/v1/topics/public/default/orders/subscriptions", "topic-subscriptions-orders.json");
         mock("GET /api/v1/settings/cataponte", "settings-cataponte.json");

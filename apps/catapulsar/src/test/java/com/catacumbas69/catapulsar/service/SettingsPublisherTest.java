@@ -48,15 +48,27 @@ class SettingsPublisherTest {
     @Test
     void publishAll_sendsSavedValues_andTombstonesForDefaults() {
         when(settings.findAll()).thenReturn(List.of(
-                new Setting(Setting.COLLECT_INTERVAL_SECONDS, "30", Instant.EPOCH, "10.0.0.1")));
+                new Setting(Setting.REFRESH_INTERVAL_SECONDS, "30", Instant.EPOCH, "10.0.0.1")));
 
         assertThat(publisher.publishAll()).isTrue();
 
-        verify(sender).send(Setting.COLLECT_INTERVAL_SECONDS, new SettingValue("30"));
+        verify(sender).send(Setting.REFRESH_INTERVAL_SECONDS, new SettingValue("30"));
         verify(sender).send(Setting.CATAPONTE_URL, null);
-        verify(sender).send(Setting.REFRESH_INTERVAL_SECONDS, null);
         verify(sender).send(Setting.CATAUDIT_URL, null);
-        verify(sender).send(Setting.CATAMETRICAS_URL, null);
+        verify(sender).send(Setting.ALERTMANAGER_URL, null);
+        verify(sender).send(Setting.GRAFANA_URL, null);
+    }
+
+    @Test
+    void publishAll_forgetsTheSettingsOfCatametricasAndCatavigia() {
+        when(settings.findAll()).thenReturn(List.of());
+
+        assertThat(publisher.publishAll()).isTrue();
+
+        // Decision 154: the apps are gone, so are their settings on the topic
+        verify(sender).send("catametricas.collect-interval-seconds", null);
+        verify(sender).send("catapulsar.catavigia-url", null);
+        verify(sender).send("alerts.debounce", null);
     }
 
     @Test

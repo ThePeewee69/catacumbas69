@@ -515,10 +515,6 @@ td {
   font-size: 10px;
 }
 
-.sub-history-row > td {
-  background: rgb(255 255 255 / 2%);
-}
-
 tr:last-child td {
   border-bottom: none;
 }
@@ -541,10 +537,6 @@ tr:hover td {
 
 .overview-table tr.clickable:hover td {
   background: rgb(99 102 241 / 6%);
-}
-
-.alerts-table tr.alert-unseen td:first-child {
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 td .mono {
@@ -885,52 +877,36 @@ td .payload {
   height: 12px;
 }
 
-.settings-catametricas-url-field {
+.settings-alertmanager-url-field {
   margin-bottom: 6px;
 }
 
-.settings-catametricas-check-btn {
+.settings-alertmanager-check-btn {
   font-size: 12px;
   padding: 6px 12px;
 }
 
-.settings-catametricas-check-spinner {
+.settings-alertmanager-check-spinner {
   width: 12px;
   height: 12px;
 }
 
-.settings-catavigia-url-field {
+.settings-grafana-url-field {
   margin-bottom: 6px;
 }
 
-.settings-catavigia-check-btn {
+.settings-grafana-check-btn {
   font-size: 12px;
   padding: 6px 12px;
 }
 
-.settings-catavigia-check-spinner {
+.settings-grafana-check-spinner {
   width: 12px;
   height: 12px;
 }
 
 .settings-refresh-field {
   margin-bottom: 6px;
-}
-
-.settings-collect-field {
-  margin-bottom: 6px;
-}
-
-.settings-alerts-hint {
-  margin-top: 0;
-}
-
-.settings-threshold-field {
-  margin-bottom: 6px;
-}
-
-.settings-alerts-error {
-  font-size: 12px;
 }
 
 .settings-dlq-field {
@@ -1574,68 +1550,6 @@ td .payload {
   font-weight: 600;
 }
 
-.chart-card .card-title {
-  margin-bottom: 10px;
-}
-
-.chart-hover {
-  margin-left: auto;
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 400;
-  font-size: 12px;
-}
-
-.chart {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px;
-}
-
-.chart-y {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  height: 160px;
-  font-size: 10px;
-  color: var(--muted);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.chart-plot svg {
-  display: block;
-  width: 100%;
-  height: 160px;
-}
-
-.chart-grid {
-  stroke: var(--border);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-
-.chart-line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-
-.chart-cursor {
-  stroke: var(--accent2);
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
-}
-
-.chart-x {
-  display: flex;
-  justify-content: space-between;
-  font-size: 10px;
-  color: var(--muted);
-  margin-top: 4px;
-}
-
 .overview-table tr.clickable {
   cursor: pointer;
 }
@@ -1667,22 +1581,6 @@ td .payload {
 .num-strong {
   color: var(--accent2);
   font-weight: 600;
-}
-
-.spark-cell {
-  width: 130px;
-}
-
-.spark {
-  display: block;
-  width: 120px;
-  height: 28px;
-}
-
-.spark path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.5;
 }
 
 /* Backlog tab: subscriptions (left) and peeked messages (right) */
@@ -2151,11 +2049,6 @@ td .payload {
   color: var(--pending);
 }
 
-.overview-collect-spinner {
-  width: 11px;
-  height: 11px;
-}
-
 .overview-loading {
   text-align: center;
   padding: 60px;
@@ -2293,69 +2186,9 @@ td .payload {
   margin-top: 14px;
 }
 
-/* Collect now / live mode (overviews) */
-.live-toggle .live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted);
-  display: inline-block;
-}
-
-.live-toggle.on {
-  color: var(--danger);
-  border-color: rgb(239 68 68 / 50%);
-}
-
-.live-banner .live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.live-banner .live-dot,
-.live-toggle.on .live-dot {
-  background: var(--danger);
-  animation: live-pulse 1.2s ease-in-out infinite;
-}
-
-.live-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 16px;
-  padding: 10px 14px;
-  border: 1px solid rgb(239 68 68 / 45%);
-  border-radius: 8px;
-  background: rgb(239 68 68 / 8%);
-  font-size: 12px;
-}
-
-.live-banner strong {
-  color: var(--danger);
-  letter-spacing: 0.06em;
-}
-
-.live-banner .btn {
-  margin-left: auto;
-}
-
-.live-error {
-  color: var(--danger);
-}
-
 @keyframes live-pulse {
   50% {
     opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .live-banner .live-dot,
-  .live-toggle.on .live-dot {
-    animation: none;
   }
 }
 
@@ -2870,7 +2703,7 @@ td .payload {
   padding: 24px;
 }
 
-/* ── Alerts (Catavigia, ADR 0015) ── */
+/* ── Alerts badge: the alerts firing in Alertmanager, opened in Grafana (orch.md decision 154) ── */
 .alerts-btn {
   position: relative;
 }
@@ -2902,244 +2735,10 @@ td .payload {
   color: var(--text);
 }
 
-.alerts-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin: 4px 0 8px;
-}
-
-.alerts-table .alert-subject {
-  overflow-wrap: anywhere;
-  max-width: 360px;
-}
-
-.alerts-table .alert-type-label {
-  font-size: 11px;
-  margin-top: 2px;
-}
-
-.alerts-table .cell-actions {
-  white-space: nowrap;
-}
-
-/* Former inline styles (G-20) */
-.alerts-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--accent2);
-}
-
-.alerts-subtitle {
-  font-size: 12px;
-}
-
-.alerts-head-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.alerts-thresholds-btn {
-  font-size: 12px;
-}
-
-.alerts-refresh-btn {
-  font-size: 12px;
-}
-
-.alerts-open-loading {
-  text-align: center;
-  padding: 40px;
-}
-
-.empty .alerts-open-error-title {
-  font-weight: 600;
-  color: var(--danger);
-}
-
-.empty .alerts-open-error-text {
-  font-size: 13px;
-  margin-top: 6px;
-}
-
-.alerts-open-count {
-  font-size: 12px;
-}
-
-.alerts-archive-search-btn {
-  font-size: 12px;
-}
-
-.alerts-archive-clear-btn {
-  font-size: 12px;
-}
-
-.alerts-archive-loading {
-  text-align: center;
-  padding: 40px;
-}
-
-.empty .alerts-archive-error {
-  color: var(--danger);
-}
-
-.alerts-archive-prev-btn {
-  font-size: 12px;
-}
-
-.alerts-archive-next-btn {
-  font-size: 12px;
-}
-
-/* ── Subscription limit and history (topic view) ── */
-td .mono.over-limit {
-  color: var(--danger);
-  font-weight: 700;
-}
-
-.sub-limit {
-  white-space: nowrap;
-  font-size: 12px;
-}
-
-.sub-limit .link-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-  text-decoration: none;
-}
-
-.sub-limit-form {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.sub-limit-form input {
-  width: 110px;
-  padding: 3px 6px;
-  font-size: 12px;
-}
-
-.sub-history {
-  padding: 6px 2px 10px;
-}
-
-.sub-history-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  margin-bottom: 8px;
-}
-
-.period-switch {
-  display: inline-flex;
-  gap: 4px;
-}
-
-.period-switch .btn.active {
-  background: rgb(99 102 241 / 20%);
-  color: var(--accent2);
-  border-color: var(--accent);
-}
-
-.sub-chart {
-  display: grid;
-  grid-template-columns: 44px 1fr;
-  gap: 6px;
-  align-items: stretch;
-}
-
-.sub-chart-y {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  font-size: 10px;
-  color: var(--muted);
-  text-align: right;
-}
-
-.sub-chart-svg {
-  width: 100%;
-  height: 140px;
-  display: block;
-  background: rgb(255 255 255 / 2%);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
-.sub-chart-line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.sub-chart-max {
-  fill: none;
-  stroke: var(--accent);
-  stroke-opacity: 0.3;
-  stroke-width: 6;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.sub-chart-bar {
-  fill: rgb(34 197 94 / 35%);
-}
-
-.sub-chart-limit {
-  stroke: var(--danger);
-  stroke-dasharray: 6 4;
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-
-.chart-hover-line {
-  stroke: var(--muted);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-
-.sub-chart-x {
-  display: flex;
-  justify-content: space-between;
-  margin-left: 50px;
-  font-size: 10px;
-  color: var(--muted);
-  margin-top: 3px;
-}
-
-.sub-chart-legend {
-  font-size: 11px;
-  margin-top: 6px;
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
 /* Former inline styles (G-20) */
 .topic-stats-loading {
   text-align: center;
   padding: 40px;
-}
-
-.sub-history-loading {
-  text-align: center;
-  padding: 20px;
-}
-
-.muted.sub-history-error {
-  color: var(--danger);
-}
-
-.sub-history-empty {
-  font-size: 12px;
 }
 
 .produce-payload-field {
@@ -3430,15 +3029,8 @@ td .mono.over-limit {
     background: var(--panel);
   }
 
-  .card-table > tbody > tr:has(+ .audit-detail-row, + .consumers-row, + .sub-history-row) {
-    margin-bottom: 0;
-    border-bottom: 0;
-    border-radius: 8px 8px 0 0;
-  }
-
   .card-table > tbody > .audit-detail-row,
-  .card-table > tbody > .consumers-row,
-  .card-table > tbody > .sub-history-row {
+  .card-table > tbody > .consumers-row {
     margin-top: 0;
     padding-top: 0;
     border-top: 0;
@@ -3457,8 +3049,7 @@ td .mono.over-limit {
   }
 
   .card-table > tbody > .audit-detail-row > td,
-  .card-table > tbody > .consumers-row > td,
-  .card-table > tbody > .sub-history-row > td {
+  .card-table > tbody > .consumers-row > td {
     display: block;
     text-align: left;
   }
@@ -3475,16 +3066,6 @@ td .mono.over-limit {
 
   .card-table > tbody > tr > td:not([data-label]) {
     justify-content: flex-end;
-  }
-
-  .card-table > tbody > tr:not(.audit-detail-row, .consumers-row, .sub-history-row) > td:first-child {
-    justify-content: flex-start;
-    font-weight: 600;
-    text-align: left;
-  }
-
-  .card-table > tbody > tr:not(.audit-detail-row, .consumers-row, .sub-history-row) > td:first-child::before {
-    display: none;
   }
 
   /* Dialogs fill the screen; their buttons stay at the bottom */
@@ -3546,4 +3127,10 @@ td .mono.over-limit {
     min-height: 44px;
     font-size: 16px;
   }
+}
+
+/* The overviews read from Pulsar (orch.md decision 154): what could not be read */
+.overview-unread {
+  margin: 0 0 12px;
+  font-size: 12px;
 }

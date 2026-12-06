@@ -17,9 +17,8 @@ import org.springframework.validation.annotation.Validated;
  * @param cataponte Cataponte HTTP client settings
  * @param mongo MongoDB client timeouts
  * @param ui web UI defaults
- * @param catametricas Catametricas HTTP client settings (overviews, ADR 0013) and shared defaults
  * @param cataudit Cataudit HTTP client settings (audit view, ADR 0009)
- * @param catavigia Catavigia HTTP client settings (alerts, ADR 0015)
+ * @param monitoring Alertmanager and Grafana (orch.md decision 154)
  */
 @Validated
 @ConfigurationProperties(prefix = "catapulsar")
@@ -28,9 +27,8 @@ public record CatapulsarProperties(
         @Valid @NotNull Cataponte cataponte,
         @Valid @NotNull Mongo mongo,
         @Valid @NotNull Ui ui,
-        @Valid @NotNull Catametricas catametricas,
         @Valid @NotNull Cataudit cataudit,
-        @Valid @NotNull Catavigia catavigia) {
+        @Valid @NotNull Monitoring monitoring) {
 
     /** Smallest auto-refresh interval the UI may use, in seconds. */
     public static final int MIN_REFRESH_SECONDS = 2;
@@ -38,25 +36,20 @@ public record CatapulsarProperties(
     /** Largest auto-refresh interval the UI may use, in seconds. */
     public static final int MAX_REFRESH_SECONDS = 300;
 
-    /** Smallest collection interval accepted for Catametricas, in seconds. */
-    public static final int MIN_COLLECT_SECONDS = 15;
-
-    /** Largest collection interval accepted for Catametricas, in seconds. */
-    public static final int MAX_COLLECT_SECONDS = 600;
-
     /**
-     * Catametricas: its API, used by the overviews (ADR 0013), and its interval, edited in Catapulsar (ADR 0007).
+     * Alertmanager, from which the badge counts the alerts firing, and Grafana, which the badge and the overviews
+     * open (orch.md decision 154, RES-2).
      *
-     * @param url Catametricas base URL
+     * @param alertmanagerUrl Alertmanager's base URL, inside the cluster
+     * @param grafanaUrl Grafana's address as the browser opens it
      * @param connectTimeout HTTP connect timeout
      * @param readTimeout HTTP read timeout
-     * @param collectIntervalSeconds default collection interval; keep equal to Catametricas' default
      */
-    public record Catametricas(
-            @NotBlank String url,
+    public record Monitoring(
+            @NotBlank String alertmanagerUrl,
+            @NotBlank String grafanaUrl,
             @NotNull Duration connectTimeout,
-            @NotNull Duration readTimeout,
-            @Min(MIN_COLLECT_SECONDS) @Max(MAX_COLLECT_SECONDS) int collectIntervalSeconds) {
+            @NotNull Duration readTimeout) {
     }
 
     /**
@@ -104,19 +97,6 @@ public record CatapulsarProperties(
      * @param readTimeout HTTP read timeout
      */
     public record Cataudit(
-            @NotBlank String url,
-            @NotNull Duration connectTimeout,
-            @NotNull Duration readTimeout) {
-    }
-
-    /**
-     * Catavigia client settings (ADR 0015, RES-2).
-     *
-     * @param url Catavigia base URL
-     * @param connectTimeout HTTP connect timeout
-     * @param readTimeout HTTP read timeout
-     */
-    public record Catavigia(
             @NotBlank String url,
             @NotNull Duration connectTimeout,
             @NotNull Duration readTimeout) {

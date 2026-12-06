@@ -4,6 +4,8 @@ import com.catacumbas69.catacommons.CatacommonsProperties;
 import com.catacumbas69.catacommons.events.EventData;
 import com.catacumbas69.catacommons.events.EventPublisher;
 import com.catacumbas69.catacommons.pulsar.CatacumbasTopics;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,7 +28,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 
 /**
- * The app's consumers under control (ADR 0015, orch.md decisions 66, 67).
+ * The app's consumers under control (orch.md decisions 66, 67, 154).
  *
  * <ul>
  *   <li>Each consumer is a {@link ConsumerGate}, registered by the app with the dependencies it needs.</li>
@@ -38,6 +40,8 @@ import org.springframework.context.ApplicationListener;
  *   <li>{@link ConsumerCommand}s ({@code pause}, {@code resume}, {@code check}) are read from
  *       {@code catacumbas69/<app>/consumer-commands}, from the latest message, by every replica.</li>
  *   <li>Changes and checks are published as {@code consumer.paused|resumed|checked} events, so Cataudit has them.</li>
+ *   <li>Each gate is a gauge {@code catacumbas69_consumer_paused{app, consumer}}, 1 while paused, automatically or
+ *       by hand, for Prometheus' alert (orch.md decision 154).</li>
  * </ul>
  *
  * <p>Status and commands go through Pulsar, not MongoDB: the usual reason to pause is MongoDB being down.
@@ -64,6 +68,7 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     private volatile Reader<ConsumerCommand> commandReader;
     private volatile ConnectionCheck lastCheck;
     private volatile boolean closed;
+    private volatile MeterRegistry meters;
 
     /**
      * Creates the control.
@@ -102,7 +107,28 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     public ConsumerGate register(String name, String topic, String subscription, Set<String> dependencies) {
         ConsumerGate gate = new ConsumerGate(name, topic, subscription, dependencies, app, clock, this::changed);
         gates.add(gate);
+        MeterRegistry registry = meters;
+        if (registry != null) {
+            gauge(registry, gate);
+        }
         return gate;
+    }
+
+    /**
+     * Shows every gate, those registered before and after, as a gauge (orch.md decision 154).
+     *
+     * @param registry the app's meter registry
+     */
+    public void bindMeters(MeterRegistry registry) {
+        this.meters = registry;
+        gates.forEach(gate -> gauge(registry, gate));
+    }
+
+    private void gauge(MeterRegistry registry, ConsumerGate gate) {
+        Gauge.builder("catacumbas69.consumer.paused", gate, g -> g.isPaused() ? 1 : 0)
+                .description("1 while the consumer is paused, automatically or by hand")
+                .tags("app", app, "consumer", gate.name())
+                .register(registry);
     }
 
     /**

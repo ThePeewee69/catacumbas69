@@ -2,10 +2,9 @@ package com.catacumbas69.catapulsar.controller;
 
 import com.catacumbas69.catapulsar.service.InvalidSettingException;
 import com.catacumbas69.catapulsar.service.PartitionedTopicExistsException;
-import com.catacumbas69.catapulsar.service.CatametricasUnavailableException;
 import com.catacumbas69.catapulsar.service.CataponteUnavailableException;
 import com.catacumbas69.catapulsar.service.CatauditUnavailableException;
-import com.catacumbas69.catapulsar.service.CatavigiaUnavailableException;
+import com.catacumbas69.catapulsar.service.MonitoringUnavailableException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
@@ -162,18 +161,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * Catametricas cannot be reached (RES-12): only the overviews are affected.
-     *
-     * @param ex the exception
-     * @return {@code 503}
-     */
-    @ExceptionHandler(CatametricasUnavailableException.class)
-    public ProblemDetail handleCatametricasUnavailable(CatametricasUnavailableException ex) {
-        LOG.warn("{}", ex.getMessage());
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Catametricas unavailable", ex.getMessage());
-    }
-
-    /**
      * Cataudit cannot be reached (RES-12): only the audit view is affected.
      *
      * @param ex the exception
@@ -186,15 +173,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * Catavigia cannot be reached (RES-12): only the Alerts panel and badge are affected.
+     * Alertmanager or Grafana cannot be reached (RES-12, orch.md decision 154): only the alerts badge and the
+     * Grafana check are affected.
      *
      * @param ex the exception
      * @return {@code 503}
      */
-    @ExceptionHandler(CatavigiaUnavailableException.class)
-    public ProblemDetail handleCatavigiaUnavailable(CatavigiaUnavailableException ex) {
+    @ExceptionHandler(MonitoringUnavailableException.class)
+    public ProblemDetail handleMonitoringUnavailable(MonitoringUnavailableException ex) {
         LOG.warn("{}", ex.getMessage());
-        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Catavigia unavailable", ex.getMessage());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage().startsWith("Grafana")
+                ? "Grafana unavailable" : "Alertmanager unavailable", ex.getMessage());
     }
 
     /**

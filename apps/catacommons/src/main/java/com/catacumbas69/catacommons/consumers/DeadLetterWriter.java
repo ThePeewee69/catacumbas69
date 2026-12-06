@@ -14,8 +14,8 @@ import org.apache.pulsar.client.api.TypedMessageBuilder;
 
 /**
  * Sends a message straight to its DLQ, without retrying it first: for a message that can never be handled, such as
- * one that is not valid at all (ADR 0015). It carries Pulsar's own dead-letter properties ({@code REAL_TOPIC},
- * {@code ORIGIN_MESSAGE_ID}) plus {@code DLQ_REASON}, so it looks like any other dead letter.
+ * one that is not valid at all (orch.md decision 154). It carries Pulsar's own dead-letter properties
+ * ({@code REAL_TOPIC}, {@code ORIGIN_MESSAGE_ID}) plus {@code DLQ_REASON}, so it looks like any other dead letter.
  */
 public class DeadLetterWriter implements AutoCloseable {
 

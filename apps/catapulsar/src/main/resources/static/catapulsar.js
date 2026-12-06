@@ -18,59 +18,11 @@ const AUDIT_PERIODS = { '1h': 3600e3, '24h': 86400e3, '7d': 7 * 86400e3, '30d': 
 /** Audit entries per page. */
 const AUDIT_PAGE_SIZE = 50;
 
-/** Overview choices remembered per browser. */
-const OVERVIEW_PERIODS = ['1h', '24h', '7d', '30d'];
-
-// ── Alerts (Catavigia, ADR 0015) ─────────────────────────────────────────
-const ALERTS_API = '/api/v1/alerts';
-const LIMITS_API = '/api/v1/limits/backlog';
-/** The badge asks Catavigia this often, whatever the auto-refresh, while this browser tab is visible. */
+// ── Alerts (Prometheus' rules, held by Alertmanager, seen in Grafana: orch.md decision 154) ──────
+/** The badge asks Catapulsar (which asks Alertmanager) this often, whatever the auto-refresh, while the tab is visible. */
 const ALERT_BADGE_MS = 30000;
-const ALERT_PAGE_SIZE = 50;
-const ALERT_PERIODS = { '24h': 86400e3, '7d': 7 * 86400e3, '30d': 30 * 86400e3, all: null };
-/** Every alert type, for the archive filter and the labels. */
-const ALERT_TYPES = {
-  poison: 'Poison messages in a DLQ',
-  'bridge.failed': 'Bridge failed',
-  'bridge.blocked': 'Bridge blocked (loop)',
-  'collection.stale': 'Collection stale',
-  backlog: 'Backlog above its limit',
-  'consumer.paused': 'Consumer paused',
-  'service.down': 'App down',
-  'pulsar.broker.down': 'Pulsar broker down',
-  'pulsar.bookie.down': 'Pulsar storage failing',
-  'mongodb.down': "Catavigia's MongoDB down",
-};
-/** Settings → Alerts: label and unit of each threshold (names from GET /api/v1/settings/alerts). */
-const ALERT_THRESHOLDS = {
-  'backlog-limit': {
-    label: 'Backlog limit, global default (messages)',
-    unit: '',
-    hint:
-      'A subscription above this many waiting messages opens a backlog alert, unless it has its own limit ' +
-      '(set on its row in the topic view).',
-  },
-  'collection-stale-intervals': {
-    label: 'Collection stale after (intervals)',
-    unit: '',
-    hint: 'How many Catametricas collection intervals without a sample open collection.stale.',
-  },
-  'check-interval': {
-    label: 'Check interval (seconds)',
-    unit: 's',
-    hint: 'How often Catavigia runs every check. Applies from the next round.',
-  },
-  debounce: {
-    label: 'Debounce (rounds)',
-    unit: '',
-    hint: 'Rounds in a row that must see a problem to open its alert, and that must not see it to close it.',
-  },
-};
-const OVERVIEW_METRICS = { in: 'Published', out: 'Delivered', backlog: 'Backlog' };
-/** Live mode: a forced collection every this many ms (Catametricas collects a namespace at most every 5 s). */
-const LIVE_EVERY_MS = 5000;
-/** Live mode turns itself off after this many ms. */
-const LIVE_MAX_MS = 10 * 60 * 1000;
+/** Grafana's Pulsar dashboards (microshift/apps/monitoring/dashboards/), by uid: the history of the overviews. */
+const GRAFANA_DASHBOARDS = { messaging: '/d/_XatBc6Zz', topic: '/d/p0LQ5r7Mz' };
 
 /**
  * Reads a per-browser preference.
@@ -250,25 +202,21 @@ function app() {
     sel: { tenant: null, namespace: null, topic: null },
     tab: 'stats',
     stats: null,
-    // Cluster / tenant / namespace overview from Catametricas' statistics (ADR 0007).
-    overview: {
-      data: null,
-      dataKey: null,
-      loading: false,
-      error: '',
-      hover: null,
-      period: storedChoice('overviewPeriod', '24h', OVERVIEW_PERIODS),
-      metric: storedChoice('overviewMetric', 'in', Object.keys(OVERVIEW_METRICS)),
+    // Cluster / tenant / namespace overview: the state now, read from Pulsar (orch.md decision 154).
+    overview: { data: null, dataKey: null, loading: false, error: '' },
+    // Alertmanager and Grafana URLs (orch.md decision 154), edited in ⚙️ Settings → Connections (audited)
+    alertmanager: {
+      api: '/api/v1/settings/alertmanager',
+      url: '',
+      defaultUrl: '',
+      custom: false,
+      draft: '',
+      saving: false,
+      healthState: null,
+      healthMsg: '',
     },
-    // "Collect now": a forced collection of the overview's scope by Catametricas (audited there).
-    force: { busy: false },
-    // Live mode (namespace overviews only): forced collection every 5 s while this browser tab is visible,
-    // off by itself after 10 minutes or when the view changes.
-    live: { on: false, scope: '', key: '', endsAt: 0, lastRunAt: 0, paused: false, lastError: '', timer: null, now: 0 },
-    // Catametricas collection interval, edited in ⚙️ Settings (catapulsar_settings, audited).
-    collect: { seconds: 60, defaultSeconds: 60, min: 15, max: 600, custom: false, draft: 60 },
-    // Catametricas URL: where the overviews read their statistics (ADR 0013)
-    catametricas: {
+    grafana: {
+      api: '/api/v1/settings/grafana',
       url: '',
       defaultUrl: '',
       custom: false,
@@ -345,7 +293,7 @@ function app() {
 
     // ── Audit trail (Cataudit, ADR 0009) ───────────────────────────────────
     auditView: false,
-    // ── Consumers and dead letters (ADR 0015) ─────────────────────────────
+    // ── Consumers and dead letters (orch.md decision 154) ─────────────────────────────
     consumersView: false,
     cons: {
       tab: 'consumers', // 'consumers' | 'deadletters'
@@ -360,32 +308,17 @@ function app() {
       busy: false,
     },
     dlqSetting: { value: 10, defaultValue: 10, min: 2, max: 100, custom: false, draft: 10 },
-    // ── Alerts (Catavigia, ADR 0015) ──────────────────────────────────────
-    alertsView: false,
-    alertBadge: { open: 0, unseen: 0, critical: 0, warning: 0, worst: null, error: '', loaded: false },
-    alerts: {
-      tab: 'open', // 'open' | 'archived'
-      open: [],
-      loading: false,
+    // ── Alerts badge: the alerts firing in Alertmanager (orch.md decision 154) ──
+    alertBadge: {
+      firing: 0,
+      critical: 0,
+      warning: 0,
+      worst: null,
+      names: [],
+      grafanaUrl: '',
       error: '',
-      expanded: null,
-      busy: false,
-      archive: {
-        items: [],
-        total: 0,
-        page: 0,
-        loading: false,
-        error: '',
-        expanded: null,
-        filters: { type: '', subject: '', period: storedChoice('alertsPeriod', '7d', Object.keys(ALERT_PERIODS)) },
-      },
-      settings: { url: '', defaultUrl: '', custom: false, draft: '', saving: false, healthState: null, healthMsg: '' },
+      loaded: false,
     },
-    alertThresholds: [], // { name, value, defaultValue, min, max, custom, draft }
-    // Backlog limits per subscription (Catavigia), for the Limit column of the topic view.
-    subLimits: { global: null, byKey: {}, error: '', editing: null, draft: '', saving: false },
-    // History of a subscription (Catametricas), shown under its row with 📈.
-    subHistory: { open: {}, data: {}, loading: {}, error: {}, period: '24h', hover: null },
     audit: {
       items: [],
       total: 0,
@@ -426,6 +359,7 @@ function app() {
       this.startAlertBadge();
       await this.loadRefreshInterval();
       this.scheduleRefresh();
+      this.loadUrlSetting(this.grafana); // the links to Grafana
       await this.loadTenants();
       this.loadOpenTreeNodes();
       await this.loadOverview();
@@ -504,14 +438,12 @@ function app() {
           work.push(this.refreshBridgeList(), this.loadBridgeStatus());
         } else if (this.auditView) {
           work.push(this.loadAudit(true));
-        } else if (this.alertsView) {
-          work.push(this.alerts.tab === 'open' ? this.loadAlerts(true) : this.loadAlertArchive(true));
         } else if (this.consumersView) {
           work.push(this.loadConsumers(true));
           if (this.cons.tab === 'deadletters') work.push(this.loadDeadLetters(true));
         } else if (this.sel.topic && this.tab === 'stats' && this.stats) {
           work.push(this.refreshStats());
-          if (this.auto.tick % INTERVAL_RELOAD_TICKS === 0) work.push(this.refreshBridgeList(), this.loadSubLimits());
+          if (this.auto.tick % INTERVAL_RELOAD_TICKS === 0) work.push(this.refreshBridgeList());
         } else if (this.sel.topic && this.tab === 'subs') {
           work.push(this.refreshSubs());
         } else if (this.sel.topic && this.tab === 'backlog') {
@@ -589,36 +521,21 @@ function app() {
     },
 
     /**
-     * Tells whether an overview row is Catametricas' own task topic. It is collected by one of its own tasks,
-     * which is not acknowledged until the collection ends, so its backlog always includes that task.
-     * @param {{name: string}} row overview row
-     * @returns {boolean} true for catacumbas69/catametricas/collect-tasks
-     */
-    isCollectTasksRow(row) {
-      return (
-        this.overviewScope() === 'namespace' &&
-        this.sel.tenant === 'catacumbas69' &&
-        this.sel.namespace === 'catametricas' &&
-        row.name === 'collect-tasks'
-      );
-    },
-
-    /**
      * Identifies the current overview, so that answers arriving after the selection changed are dropped.
-     * @returns {string} scope and period, e.g. "home|media|24h"
+     * @returns {string} the scope, e.g. "home|media"
      */
     overviewKey() {
-      return [this.sel.tenant ?? '', this.sel.namespace ?? '', this.overview.period].join('|');
+      return [this.sel.tenant ?? '', this.sel.namespace ?? ''].join('|');
     },
 
     /**
-     * Loads the overview of the current selection from Catametricas' statistics (through Catapulsar).
+     * Loads the overview of the current selection: the state now, read from Pulsar by Catapulsar.
      * @param {boolean} silent true for auto-refresh: no spinner, errors keep the last data
      */
     async loadOverview(silent = false) {
       const key = this.overviewKey();
       const parts = [this.sel.tenant, this.sel.namespace].filter(Boolean).map(encodeURIComponent);
-      const url = ['/api/v1/overview', ...parts].join('/') + `?period=${this.overview.period}`;
+      const url = ['/api/v1/overview', ...parts].join('/');
       if (!silent) {
         this.overview.loading = this.overview.dataKey !== key;
         this.overview.error = '';
@@ -636,110 +553,6 @@ function app() {
       }
     },
 
-    // ── Collect now and live mode ──────────────────────────────────────────
-    /**
-     * Builds the query string of the overview's scope for a forced collection.
-     * @returns {string} e.g. "?tenant=home&namespace=media", or "" for the whole cluster
-     */
-    scopeQuery() {
-      const params = new URLSearchParams();
-      if (this.sel.tenant) params.set('tenant', this.sel.tenant);
-      if (this.sel.namespace) params.set('namespace', this.sel.namespace);
-      const query = params.toString();
-      return query ? '?' + query : '';
-    },
-
-    /**
-     * Has Catametricas collect the overview's scope now, then reloads the overview. A namespace is collected at
-     * most once every 5 s whoever asks; Catametricas records each request in the audit log.
-     * @param {boolean} [fromLive] true for live mode: no toast, errors shown in the live banner
-     */
-    async collectNow(fromLive = false) {
-      if (this.force.busy) return;
-      this.force.busy = true;
-      try {
-        const r = await this.api('/api/v1/overview/collect' + this.scopeQuery(), { method: 'POST' });
-        await this.loadOverview(true);
-        const failed = r.failed?.length ? ` · not collected: ${r.failed.join(', ')}` : '';
-        if (fromLive) {
-          this.live.lastError = failed ? failed.slice(3) : '';
-        } else {
-          const shared = r.coalesced ? ` (${r.coalesced} just collected by another request)` : '';
-          this.notify(
-            `Collected ${r.namespaces.length} namespace(s) in ${r.durationMillis} ms${shared}${failed}`,
-            failed ? 'error' : 'success',
-          );
-        }
-      } catch (e) {
-        if (fromLive) this.live.lastError = e.message;
-        else this.notify('Collect now failed: ' + e.message, 'error');
-      } finally {
-        this.force.busy = false;
-      }
-    },
-
-    /** Turns live mode on for the current namespace overview. */
-    startLive() {
-      if (this.overviewScope() !== 'namespace' || this.live.on) return;
-      const now = Date.now();
-      Object.assign(this.live, {
-        on: true,
-        scope: `${this.sel.tenant}/${this.sel.namespace}`,
-        key: this.overviewKey(),
-        endsAt: now + LIVE_MAX_MS,
-        lastRunAt: 0,
-        paused: false,
-        lastError: '',
-        now,
-      });
-      this.live.timer = setInterval(() => this.liveTick(), 1000);
-      this.liveTick();
-    },
-
-    /**
-     * Turns live mode off.
-     * @param {string} [reason] shown as a toast
-     */
-    stopLive(reason) {
-      if (!this.live.on) return;
-      clearInterval(this.live.timer);
-      Object.assign(this.live, { on: false, timer: null, paused: false });
-      if (reason) this.notify(reason);
-    },
-
-    /** Runs every second while live: applies the three limits and collects every 5 s. */
-    liveTick() {
-      const now = Date.now();
-      this.live.now = now;
-      if (
-        this.panelOpen() ||
-        this.sel.topic ||
-        this.overviewScope() !== 'namespace' ||
-        this.overviewKey().split('|').slice(0, 2).join('|') !== this.live.key.split('|').slice(0, 2).join('|')
-      ) {
-        this.stopLive(`Live mode off: you left ${this.live.scope}`);
-        return;
-      }
-      if (now >= this.live.endsAt) {
-        this.stopLive('Live mode off after 10 minutes');
-        return;
-      }
-      this.live.paused = document.hidden;
-      if (!this.live.paused && now - this.live.lastRunAt >= LIVE_EVERY_MS && !this.force.busy) {
-        this.live.lastRunAt = now;
-        this.collectNow(true);
-      }
-    },
-
-    /**
-     * Tells how long live mode keeps running.
-     * @returns {string} time left, m:ss
-     */
-    liveRemaining() {
-      const left = Math.max(0, Math.ceil((this.live.endsAt - this.live.now) / 1000));
-      return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    },
-
     /** Shows the whole-cluster overview (logo and first breadcrumb). */
     showCluster() {
       this.closePanels();
@@ -749,33 +562,6 @@ function app() {
       this.stats = null;
       this.subscriptions = [];
       this.loadOverview();
-    },
-
-    /**
-     * Changes the overview period and remembers it in this browser.
-     * @param {string} period one of OVERVIEW_PERIODS
-     */
-    setOverviewPeriod(period) {
-      this.overview.period = period;
-      try {
-        localStorage.setItem('overviewPeriod', period);
-      } catch {
-        /* not remembered */
-      }
-      this.loadOverview();
-    },
-
-    /**
-     * Changes what the overview charts show and remembers it in this browser.
-     * @param {'in'|'out'|'backlog'} metric published, delivered or backlog
-     */
-    setOverviewMetric(metric) {
-      this.overview.metric = metric;
-      try {
-        localStorage.setItem('overviewMetric', metric);
-      } catch {
-        /* not remembered */
-      }
     },
 
     /**
@@ -797,66 +583,53 @@ function app() {
     },
 
     /**
-     * Describes how fresh the statistics are, or why there are none.
-     * @returns {string} e.g. "Collected by Catametricas 4 min ago · every 30 s"
+     * Tells when Pulsar was read.
+     * @returns {string} e.g. "Read from Pulsar at 19:04:12 · the history is in Grafana"
      */
     overviewFreshness() {
       const d = this.overview.data;
-      if (!d || !d.collectedAt) {
-        return 'No statistics yet — start Catametricas; numbers appear after its second collection.';
+      if (!d) return '';
+      const at = new Date(d.readAt).toLocaleTimeString('en-GB');
+      return `Read from Pulsar at ${at} · the history is in Grafana (📈)`;
+    },
+
+    /**
+     * Gives the link to a row's history in Grafana: the messaging dashboard for a tenant or a namespace, the topic
+     * dashboard for a topic, with their variables (orch.md decision 154).
+     * @param {?object} row overview row or the summary
+     * @returns {string} the URL, or '' when Grafana's address is unknown or the row has no namespace
+     */
+    grafanaLink(row) {
+      if (!this.grafana.url || !row || !row.namespaces?.length) return '';
+      const params = new URLSearchParams();
+      row.namespaces.forEach((n) => params.append('var-namespace', n));
+      if (row.topics?.length) {
+        row.topics.forEach((t) => params.append('var-topic', t));
+        return `${this.grafana.url}${GRAFANA_DASHBOARDS.topic}?${params}`;
       }
-      const seconds = Math.max(0, Math.round((Date.now() - Date.parse(d.collectedAt)) / 1000));
-      const ago =
-        seconds < 90
-          ? `${seconds} s`
-          : seconds < 5400
-            ? `${Math.round(seconds / 60)} min`
-            : `${Math.round(seconds / 3600)} h`;
-      return `Collected by Catametricas ${ago} ago` + (d.intervalSeconds ? ` · every ${d.intervalSeconds} s` : '');
+      return `${this.grafana.url}${GRAFANA_DASHBOARDS.messaging}?${params}`;
     },
 
     /**
-     * Rows of the overview: everything Catametricas knows plus tenants/namespaces/topics listed in the sidebar
-     * that have no statistics yet; partitions are shown as their topic.
-     * @returns {object[]} rows sorted by name; `gone` marks names that no longer exist
+     * Gives the link to the open topic's history in Grafana's topic dashboard.
+     * @returns {string} the URL, or '' when Grafana's address is unknown
      */
-    overviewRows() {
-      const d = this.overview.data;
-      if (!d) return [];
-      const scope = this.overviewScope();
-      const listed =
-        scope === 'cluster'
-          ? this.tenants
-          : scope === 'tenant'
-            ? this.namespaces
-            : [...new Set(this.topics.map((t) => t.replace(/-partition-\d+$/, '')))];
-      const rows = new Map(d.rows.map((r) => [r.name, { ...r, gone: !r.current && !listed.includes(r.name) }]));
-      listed.forEach((name) => {
-        if (!rows.has(name)) rows.set(name, { name, current: null, period: null, total: null, series: null });
+    grafanaTopicLink() {
+      const { tenant, namespace, topic } = this.sel;
+      if (!topic) return '';
+      return this.grafanaLink({
+        namespaces: [`${tenant}/${namespace}`],
+        topics: [`persistent://${tenant}/${namespace}/${topic}`],
       });
-      return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
-    },
-
-    /**
-     * Gives the chart values of a row for the selected metric.
-     * @param {object} row overview row (or the summary)
-     * @returns {Array<?number>} one value per chart bucket; null where there is no data
-     */
-    overviewSeries(row) {
-      const s = row?.series;
-      if (!s) return [];
-      return this.overview.metric === 'out' ? s.msgsOut : this.overview.metric === 'backlog' ? s.backlog : s.msgsIn;
     },
 
     /**
      * Tells whether clicking an overview row opens it.
      * @param {object} row overview row
-     * @returns {boolean} false for rows that no longer exist and for partitioned topics
+     * @returns {boolean} false for partitioned topics (their partitions are opened in the sidebar)
      */
     canDrill(row) {
-      const scope = this.overviewScope();
-      if (row.gone) return false;
-      return scope !== 'namespace' || this.topics.includes(row.name);
+      return this.overviewScope() !== 'namespace' || this.topics.includes(row.name);
     },
 
     /**
@@ -869,107 +642,6 @@ function app() {
       if (scope === 'cluster') this.selectTenant(row.name);
       else if (scope === 'tenant') this.selectNamespace(row.name);
       else this.selectTopic(row.name);
-    },
-
-    /**
-     * SVG path of a line through the values; null values break the line.
-     * @param {(number|null)[]} values data points
-     * @param {number} width drawing width
-     * @param {number} height drawing height
-     * @param {number} [max] top of the scale (defaults to the largest value)
-     * @returns {string} path data ('' when there is nothing to draw)
-     */
-    linePath(values, width, height, max) {
-      if (!values || values.length < 2) return '';
-      const top = max ?? Math.max(1, ...values.filter((v) => v != null));
-      const dx = width / (values.length - 1);
-      let d = '';
-      let pen = false;
-      values.forEach((v, i) => {
-        if (v == null) {
-          pen = false;
-          return;
-        }
-        const x = (i * dx).toFixed(1);
-        const y = (height - 1 - (v / top) * (height - 2)).toFixed(1);
-        d += `${pen ? 'L' : 'M'}${x},${y}`;
-        pen = true;
-      });
-      return d;
-    },
-
-    /**
-     * Computes the geometry and labels of the big overview chart.
-     * @returns {object} points, axis ticks and the hover labels
-     */
-    chartModel() {
-      const d = this.overview.data;
-      const values = this.overviewSeries(d?.summary);
-      const max = this.niceMax(Math.max(0, ...values.filter((v) => v != null)));
-      const times = d?.times ?? [];
-      const long = ['7d', '30d'].includes(d?.period);
-      const label = (t) =>
-        new Date(t).toLocaleString(
-          'en-GB',
-          long
-            ? { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }
-            : { hour: '2-digit', minute: '2-digit' },
-        );
-      const xs = times.length ? [0, Math.floor((times.length - 1) / 2), times.length - 1] : [];
-      return {
-        width: 760,
-        height: 160,
-        max,
-        line: this.linePath(values, 760, 160, max),
-        yLabels: [max, max / 2, 0].map((v) => this.fmtCompact(v)),
-        xLabels: xs.map((i) => ({ x: times.length > 1 ? (i / (times.length - 1)) * 760 : 0, text: label(times[i]) })),
-        values,
-        times,
-        label,
-      };
-    },
-
-    /**
-     * Updates the hover marker of the big chart.
-     * @param {MouseEvent} event mouse move over the chart
-     */
-    chartHover(event) {
-      const m = this.chartModel();
-      if (m.values.length < 2) return;
-      const rect = event.currentTarget.getBoundingClientRect();
-      const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-      const i = Math.round(ratio * (m.values.length - 1));
-      const v = m.values[i];
-      this.overview.hover = {
-        x: (i / (m.values.length - 1)) * m.width,
-        y: v == null ? null : m.height - 1 - (v / m.max) * (m.height - 2),
-        text: `${m.label(m.times[i])} · ${v == null ? 'no data' : this.fmtNum(v)} ${OVERVIEW_METRICS[this.overview.metric].toLowerCase()}`,
-      };
-    },
-
-    /**
-     * Rounds the largest value up to a readable top for the chart scale.
-     * @param {number} n largest value
-     * @returns {number} 1, 2, 2.5 or 5 times a power of ten
-     */
-    niceMax(n) {
-      if (n <= 0) return 1;
-      const p = Math.pow(10, Math.floor(Math.log10(n)));
-      return [1, 2, 2.5, 5, 10].map((f) => f * p).find((v) => v >= n);
-    },
-
-    /**
-     * Formats a number in short form.
-     * @param {?number} n value
-     * @returns {string} e.g. "1.2k", "3.4M", or "—" when missing
-     */
-    fmtCompact(n) {
-      if (n == null) return '—';
-      const a = Math.abs(n);
-      if (a >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'G';
-      if (a >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
-      if (a >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
-      return String(Math.round(n));
     },
 
     /** Reloads tenants, the open tenant's namespaces and the open namespace's topics, silently. */
@@ -1008,7 +680,7 @@ function app() {
     // ── Settings ───────────────────────────────────────────────────────────
     /**
      * Opens the Settings dialog on a tab and loads the current values.
-     * @param {'connections'|'refresh'|'alerts'} [tab] tab to show first
+     * @param {'connections'|'refresh'|'deadletters'} [tab] tab to show first
      */
     async openSettings(tab = 'connections') {
       this.settings.tab = tab;
@@ -1016,28 +688,25 @@ function app() {
       this.auto.draft = this.auto.seconds;
       this.bridges.settings.healthState = null;
       this.audit.settings.healthState = null;
-      this.catametricas.healthState = null;
-      this.alerts.settings.healthState = null;
+      this.alertmanager.healthState = null;
+      this.grafana.healthState = null;
       await Promise.all([
         this.loadCataponteSettings(),
         this.loadCatauditSettings(),
-        this.loadCatametricasSettings(),
-        this.loadCatavigiaSettings(),
-        this.loadCollectInterval(),
+        this.loadUrlSetting(this.alertmanager),
+        this.loadUrlSetting(this.grafana),
         this.loadDlqSetting(),
-        this.loadAlertThresholds(),
       ]);
       this.bridges.settings.draft = this.bridges.settings.url;
       this.audit.settings.draft = this.audit.settings.url;
-      this.alerts.settings.draft = this.alerts.settings.url;
-      this.catametricas.draft = this.catametricas.url;
-      this.collect.draft = this.collect.seconds;
+      this.alertmanager.draft = this.alertmanager.url;
+      this.grafana.draft = this.grafana.url;
     },
 
     /**
-     * Saves the Pulsar label (this browser) and whatever changed on the server (Cataponte, Cataudit, Catametricas
-     * and Catavigia URLs, intervals, deliveries before the DLQ and alert thresholds; all audited). The dialog stays
-     * open if a server change is refused.
+     * Saves the Pulsar label (this browser) and whatever changed on the server (Cataponte, Cataudit, Alertmanager and
+     * Grafana URLs, the refresh interval, deliveries before the DLQ; all audited). The dialog stays open if a server
+     * change is refused.
      */
     async saveSettings() {
       try {
@@ -1056,25 +725,14 @@ function app() {
         if (!(await this.changeCatauditUrl('PUT', { url: a.draft }))) return;
         changed = true;
       }
-      const m = this.catametricas;
-      if (m.draft && m.draft !== m.url) {
-        if (!(await this.changeCatametricasUrl('PUT', { url: m.draft }))) return;
-        changed = true;
-      }
-      const v = this.alerts.settings;
-      if (v.draft && v.draft !== v.url) {
-        if (!(await this.changeCatavigiaUrl('PUT', { url: v.draft }))) return;
-        changed = true;
-      }
-      for (const t of this.alertThresholds) {
-        if (Number(t.draft) !== t.value) {
-          if (!(await this.saveAlertThreshold(t, 'PUT'))) return;
+      for (const [setting, label] of [
+        [this.alertmanager, 'Alertmanager URL'],
+        [this.grafana, 'Grafana URL'],
+      ]) {
+        if (setting.draft && setting.draft !== setting.url) {
+          if (!(await this.changeUrlSetting(setting, label, 'PUT', { url: setting.draft }))) return;
           changed = true;
         }
-      }
-      if (Number(this.collect.draft) !== this.collect.seconds) {
-        if (!(await this.saveCollectInterval('PUT'))) return;
-        changed = true;
       }
       if (Number(this.auto.draft) !== this.auto.seconds) {
         if (!(await this.saveRefreshInterval('PUT'))) return;
@@ -1086,41 +744,6 @@ function app() {
       }
       if (!changed) this.notify('Settings saved');
       this.settings.open = false;
-    },
-
-    /** Loads Catametricas' collection interval (stored in catapulsar_settings). */
-    async loadCollectInterval() {
-      try {
-        const r = await this.api('/api/v1/settings/collect-interval');
-        Object.assign(this.collect, {
-          seconds: r.seconds,
-          defaultSeconds: r.defaultSeconds,
-          min: r.min,
-          max: r.max,
-          custom: r.custom,
-        });
-      } catch (e) {
-        this.notify('Settings: ' + e.message, 'error');
-      }
-    },
-
-    /**
-     * Changes or resets Catametricas' collection interval; Catametricas applies it from its next collection.
-     * @param {'PUT'|'DELETE'} method PUT saves `collect.draft`, DELETE goes back to the default
-     * @returns {Promise<boolean>} whether it was saved
-     */
-    async saveCollectInterval(method) {
-      try {
-        const options = { method };
-        if (method === 'PUT') options.body = JSON.stringify({ seconds: Number(this.collect.draft) });
-        const r = await this.api('/api/v1/settings/collect-interval', options);
-        Object.assign(this.collect, { seconds: r.seconds, custom: r.custom, draft: r.seconds });
-        this.notify(`Catametricas collects every ${r.seconds} s`);
-        return true;
-      } catch (e) {
-        this.notify('Collection interval not saved: ' + e.message, 'error');
-        return false;
-      }
     },
 
     /** Calls Cataponte through Catapulsar at the URL in use (save first to test a new one). */
@@ -1138,66 +761,82 @@ function app() {
       }
     },
 
-    /** Asks Catametricas, through Catapulsar, for the last hour of the cluster (save first to test a new URL). */
-    async checkCatametricas() {
-      const s = this.catametricas;
+    /** Asks Alertmanager, through Catapulsar, for the alerts firing (save first to test a new URL). */
+    async checkAlertmanager() {
+      const s = this.alertmanager;
       s.healthState = 'checking';
       s.healthMsg = '';
       try {
-        const overview = await this.api('/api/v1/overview?period=1h');
-        const age = overview.collectedAt
-          ? `last collection ${Math.max(0, Math.round((Date.now() - Date.parse(overview.collectedAt)) / 1000))} s ago`
-          : 'nothing collected yet';
+        const r = await this.api('/api/v1/alerts/summary');
         s.healthState = 'ok';
-        s.healthMsg = `${s.url} · ${overview.rows.length} tenant(s), ${age}`;
+        s.healthMsg = `${s.url} · ${r.firing} alert(s) firing`;
       } catch (e) {
         s.healthState = 'error';
         s.healthMsg = e.message;
       }
     },
 
-    // ── Catametricas URL (stored in MongoDB, audited, published on the settings topic) ──
-    /**
-     * Reads Catametricas' URL setting (its current, default and whether it was changed).
-     */
-    async loadCatametricasSettings() {
+    /** Asks Grafana, through Catapulsar, whether it answers (save first to test a new URL). */
+    async checkGrafana() {
+      const s = this.grafana;
+      s.healthState = 'checking';
+      s.healthMsg = '';
       try {
-        Object.assign(this.catametricas, await this.api('/api/v1/settings/catametricas'));
+        const r = await this.api('/api/v1/grafana/health');
+        s.healthState = 'ok';
+        s.healthMsg = `${s.url} · Grafana ${r.version ?? '?'} · database ${r.database ?? '?'}`;
+      } catch (e) {
+        s.healthState = 'error';
+        s.healthMsg = e.message;
+      }
+    },
+
+    // ── Alertmanager and Grafana URLs (stored in MongoDB, audited, published on the settings topic) ──
+    /**
+     * Reads a URL setting: its current URL, its default and whether it was changed.
+     * @param {object} setting this.alertmanager or this.grafana (its `api` is the setting's address)
+     */
+    async loadUrlSetting(setting) {
+      try {
+        Object.assign(setting, await this.api(setting.api));
       } catch (e) {
         this.notify('Settings: ' + e.message, 'error');
       }
     },
 
     /**
-     * Goes back to the default Catametricas URL, after a confirmation.
+     * Goes back to a URL setting's default, after a confirmation.
+     * @param {object} setting this.alertmanager or this.grafana
+     * @param {string} label e.g. "Grafana URL"
      */
-    async resetCatametricasUrl() {
-      if (!confirm(`Go back to the default Catametricas URL ${this.catametricas.defaultUrl}?`)) return;
-      if (await this.changeCatametricasUrl('DELETE')) this.catametricas.draft = this.catametricas.url;
+    async resetUrlSetting(setting, label) {
+      if (!confirm(`Go back to the default ${label} ${setting.defaultUrl}?`)) return;
+      if (await this.changeUrlSetting(setting, label, 'DELETE')) setting.draft = setting.url;
     },
 
     /**
-     * Saves or resets the Catametricas URL, then reloads the overview from the new address.
+     * Saves or resets a URL setting; the badge is read again from the new address.
+     * @param {object} setting this.alertmanager or this.grafana
+     * @param {string} label e.g. "Grafana URL"
      * @param {'PUT'|'DELETE'} method PUT saves `body.url`, DELETE goes back to the default
      * @param {{url: string}} [body] new URL
      * @returns {Promise<boolean>} whether the change was saved
      */
-    async changeCatametricasUrl(method, body) {
-      const s = this.catametricas;
-      s.saving = true;
+    async changeUrlSetting(setting, label, method, body) {
+      setting.saving = true;
       try {
         const options = { method };
         if (body) options.body = JSON.stringify(body);
-        Object.assign(s, await this.api('/api/v1/settings/catametricas', options));
-        s.healthState = null;
-        this.notify(`Catametricas URL set to ${s.url}`);
-        if (!this.sel.topic) await this.loadOverview();
+        Object.assign(setting, await this.api(setting.api, options));
+        setting.healthState = null;
+        this.notify(`${label} set to ${setting.url}`);
+        this.loadAlertSummary();
         return true;
       } catch (e) {
-        this.notify('Catametricas URL not saved: ' + e.message, 'error');
+        this.notify(`${label} not saved: ` + e.message, 'error');
         return false;
       } finally {
-        s.saving = false;
+        setting.saving = false;
       }
     },
 
@@ -1613,7 +1252,7 @@ function app() {
     },
 
     /**
-     * Selects a topic of the selected namespace and shows its view: statistics, subscriptions, limits and the bridges reading it.
+     * Selects a topic of the selected namespace and shows its view: statistics, subscriptions and the bridges reading it.
      * @param {string} t topic name
      */
     async selectTopic(t) {
@@ -1624,9 +1263,6 @@ function app() {
       this.produce = { payload: '', key: '', lastId: null };
       this.backlog = { sub: '', count: 10, messages: [], queried: false };
       this.subConsumersOpen = {};
-      this.subHistory = { ...this.subHistory, open: {}, data: {}, loading: {}, error: {}, hover: null };
-      this.subLimits.editing = null;
-      this.loadSubLimits(); // the Limit column; shows "—" when Catavigia is down
       await this.loadStats();
       await this.loadSubs();
       this.refreshBridgeList(); // which subscriptions belong to bridges; ignored when Cataponte is down
@@ -1844,21 +1480,20 @@ function app() {
       if (this.bridgesView) this.closeBridges();
       if (this.auditView) this.closeAudit();
       this.consumersView = false;
-      this.alertsView = false;
     },
 
     /**
      * Tells whether a panel covers the main view.
-     * @returns {boolean} whether Bridges, Audit, Consumers or Alerts is open
+     * @returns {boolean} whether Bridges, Audit or Consumers is open
      */
     panelOpen() {
-      return this.bridgesView || this.auditView || this.consumersView || this.alertsView;
+      return this.bridgesView || this.auditView || this.consumersView;
     },
 
-    // ── Alerts (Catavigia, ADR 0015) ───────────────────────────────────────
+    // ── Alerts badge (orch.md decision 154) ─────────────────────────────────
     /**
-     * Starts the badge: asks Catavigia now and every 30 s while this browser tab is visible, whatever the
-     * auto-refresh (orch.md decision 78), and again as soon as the tab becomes visible.
+     * Starts the badge: asks now and every 30 s while this browser tab is visible, whatever the auto-refresh, and
+     * again as soon as the tab becomes visible.
      */
     startAlertBadge() {
       this.loadAlertSummary();
@@ -1870,16 +1505,17 @@ function app() {
       });
     },
 
-    /** Reads the open alerts not marked as seen, by severity; an unreachable Catavigia greys the badge. */
+    /** Reads the alerts firing in Alertmanager, by severity; an unreachable Alertmanager greys the badge. */
     async loadAlertSummary() {
       try {
-        const r = await this.api(`${ALERTS_API}/summary`);
+        const r = await this.api('/api/v1/alerts/summary');
         Object.assign(this.alertBadge, {
-          open: r.open,
-          unseen: r.unseen,
+          firing: r.firing,
           critical: r.critical,
           warning: r.warning,
           worst: r.worst,
+          names: r.names ?? [],
+          grafanaUrl: r.grafanaUrl,
           error: '',
           loaded: true,
         });
@@ -1890,12 +1526,12 @@ function app() {
 
     /**
      * Gives the number on the Alerts badge.
-     * @returns {string} open alerts not seen, "?" when Catavigia does not answer, "" when none
+     * @returns {string} the alerts firing, "?" when Alertmanager does not answer, "" when none
      */
     alertBadgeText() {
       const b = this.alertBadge;
       if (b.error) return '?';
-      return b.unseen > 0 ? String(b.unseen) : '';
+      return b.firing > 0 ? String(b.firing) : '';
     },
 
     /**
@@ -1910,632 +1546,28 @@ function app() {
 
     /**
      * Gives the tooltip of the Alerts button.
-     * @returns {string} what is open and not seen, or why it is unknown
+     * @returns {string} what fires, or why it is unknown
      */
     alertBadgeTitle() {
       const b = this.alertBadge;
-      if (b.error) return 'Catavigia does not answer: ' + b.error;
+      if (b.error) return 'Alertmanager does not answer: ' + b.error;
       if (!b.loaded) return 'Alerts';
-      if (b.open === 0) return 'No open alert';
-      return `${b.unseen} not seen (${b.critical} critical, ${b.warning} warning) of ${b.open} open`;
+      if (b.firing === 0) return 'No alert firing · opens the alerts in Grafana';
+      const names = [...new Set(b.names)].join(', ');
+      return `${b.firing} firing (${b.critical} critical, ${b.warning} warning): ${names} · opens them in Grafana`;
     },
 
-    /**
-     * Opens the Alerts panel.
-     * @param {'open'|'archived'} [tab] tab to show
-     */
-    openAlerts(tab) {
-      if (this.bridgesView) this.closeBridges();
-      if (this.auditView) this.closeAudit();
-      this.consumersView = false;
-      this.alertsView = true;
-      if (tab) this.alerts.tab = tab;
-      this.alerts.expanded = null;
-      this.loadCatavigiaSettings();
-      if (this.alerts.tab === 'open') this.loadAlerts();
-      else this.loadAlertArchive();
-    },
-
-    /**
-     * Shows a tab of the Alerts panel.
-     * @param {'open'|'archived'} tab the tab
-     */
-    selectAlertsTab(tab) {
-      this.alerts.tab = tab;
-      if (tab === 'open') this.loadAlerts();
-      else this.loadAlertArchive();
-    },
-
-    /**
-     * Loads the open alerts.
-     * @param {boolean} [quiet] no spinner, errors kept silent (auto-refresh)
-     */
-    async loadAlerts(quiet = false) {
-      if (!quiet) this.alerts.loading = true;
-      try {
-        const list = await this.api(ALERTS_API);
-        if (JSON.stringify(list) !== JSON.stringify(this.alerts.open)) this.alerts.open = list;
-        this.alerts.error = '';
-        this.loadAlertSummary();
-      } catch (e) {
-        if (!quiet) this.alerts.error = e.message;
-      } finally {
-        if (!quiet) this.alerts.loading = false;
-      }
-    },
-
-    /**
-     * Builds the query string of the alert archive's filters and page.
-     * @returns {string} query string without "?"
-     */
-    alertArchiveQuery() {
-      const a = this.alerts.archive;
-      const q = new URLSearchParams();
-      if (a.filters.type) q.set('type', a.filters.type);
-      if (a.filters.subject.trim()) q.set('subject', a.filters.subject.trim());
-      const back = ALERT_PERIODS[a.filters.period];
-      if (back) q.set('from', new Date(Date.now() - back).toISOString());
-      q.set('page', String(a.page));
-      q.set('size', String(ALERT_PAGE_SIZE));
-      return q.toString();
-    },
-
-    /**
-     * Loads one page of the archive.
-     * @param {boolean} [quiet] no spinner, errors kept silent (auto-refresh)
-     */
-    async loadAlertArchive(quiet = false) {
-      const a = this.alerts.archive;
-      const key = JSON.stringify([a.filters, a.page]);
-      if (!quiet) a.loading = true;
-      try {
-        const r = await this.api(`${ALERTS_API}/archive?${this.alertArchiveQuery()}`);
-        if (key !== JSON.stringify([a.filters, a.page])) return;
-        if (JSON.stringify(r.items) !== JSON.stringify(a.items)) a.items = r.items;
-        a.total = r.total;
-        a.error = '';
-      } catch (e) {
-        if (!quiet) a.error = e.message;
-      } finally {
-        if (!quiet) a.loading = false;
-      }
-    },
-
-    /** Applies the archive filters from the first page; the period is remembered in this browser. */
-    applyAlertFilters() {
-      const a = this.alerts.archive;
-      a.page = 0;
-      a.expanded = null;
-      try {
-        localStorage.setItem('alertsPeriod', a.filters.period);
-      } catch {
-        /* not persisted */
-      }
-      this.loadAlertArchive();
-    },
-
-    /**
-     * Clears the alert archive's filters and searches again.
-     */
-    clearAlertFilters() {
-      Object.assign(this.alerts.archive.filters, { type: '', subject: '' });
-      this.applyAlertFilters();
-    },
-
-    /**
-     * Counts the alert archive's pages for the current filters.
-     * @returns {number} pages, at least 1
-     */
-    alertArchivePages() {
-      return Math.max(1, Math.ceil(this.alerts.archive.total / ALERT_PAGE_SIZE));
-    },
-
-    /**
-     * Moves to another archive page.
-     * @param {number} delta -1 for newer, +1 for older
-     */
-    alertArchiveGo(delta) {
-      const a = this.alerts.archive;
-      const page = a.page + delta;
-      if (page < 0 || page >= this.alertArchivePages()) return;
-      a.page = page;
-      a.expanded = null;
-      this.loadAlertArchive();
-    },
-
-    /**
-     * Shows or hides an alert's details.
-     * @param {object} holder `alerts` or `alerts.archive`
-     * @param {string} id alert id
-     */
-    toggleAlert(holder, id) {
-      holder.expanded = holder.expanded === id ? null : id;
-    },
-
-    /**
-     * Describes an alert type.
-     * @param {string} type alert type, e.g. service.down
-     * @returns {string} what it means, or the type itself when unknown
-     */
-    alertTypeLabel(type) {
-      return ALERT_TYPES[type] ?? type;
-    },
-
-    /**
-     * Lists every alert type, for the archive filter.
-     * @returns {string[]} alert types
-     */
-    alertTypes() {
-      return Object.keys(ALERT_TYPES);
-    },
-
-    /**
-     * How long ago, in words.
-     * @param {string} iso ISO-8601 instant
-     * @returns {string} e.g. `5 min`, `2 h 10 min`, `3 d 4 h`
-     */
-    alertAge(iso) {
-      if (!iso) return '—';
-      return this.alertDuration(Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000));
-    },
-
-    /**
-     * A duration in words.
-     * @param {number} seconds the duration
-     * @returns {string} e.g. `40 s`, `5 min`, `2 h 10 min`, `3 d 4 h`
-     */
-    alertDuration(seconds) {
-      const s = Math.round(seconds ?? 0);
-      if (s < 60) return `${s} s`;
-      const m = Math.floor(s / 60);
-      if (m < 60) return `${m} min`;
-      const h = Math.floor(m / 60);
-      if (h < 24) return `${h} h ${m % 60} min`;
-      return `${Math.floor(h / 24)} d ${h % 24} h`;
-    },
-
-    /**
-     * Marks one open alert as seen: it stays open and leaves the badge.
-     * @param {object} alert the alert
-     */
-    async markAlertSeen(alert) {
-      this.alerts.busy = true;
-      try {
-        await this.api(`${ALERTS_API}/${alert.id}/seen`, { method: 'POST' });
-        await this.loadAlerts(true);
-      } catch (e) {
-        this.notify('Not marked as seen: ' + e.message, 'error');
-      } finally {
-        this.alerts.busy = false;
-      }
-    },
-
-    /** Marks every open alert not yet seen as seen, one by one (each recorded in the audit log). */
-    async markAllAlertsSeen() {
-      const unseen = this.alerts.open.filter((a) => !a.seenAt && !a.local);
-      if (unseen.length === 0) return;
-      if (!confirm(`Mark ${unseen.length} alert(s) as seen? They stay open but leave the badge.`)) return;
-      this.alerts.busy = true;
-      let failed = 0;
-      for (const alert of unseen) {
-        try {
-          await this.api(`${ALERTS_API}/${alert.id}/seen`, { method: 'POST' });
-        } catch {
-          failed++;
-        }
-      }
-      this.alerts.busy = false;
-      this.notify(
-        failed ? `${failed} alert(s) not marked as seen` : `${unseen.length} alert(s) marked as seen`,
-        failed ? 'error' : 'success',
-      );
-      await this.loadAlerts(true);
-    },
-
-    /**
-     * Label of the button that takes an alert to where it is fixed (ADR 0015 section 3).
-     * @param {object} alert the alert
-     * @returns {string} the label
-     */
-    alertActionLabel(alert) {
-      if (this.alertPageUrl(alert)) return 'Open ' + alert.subject;
-      if (alert.type === 'poison') return 'Open DLQ';
-      if (alert.type.startsWith('bridge.')) return 'Open bridge';
-      if (alert.type === 'backlog') return 'Open subscription';
-      if (alert.type === 'consumer.paused') return 'Open consumers';
-      if (alert.type === 'collection.stale') return 'Collection settings';
-      return 'Connections';
-    },
-
-    /**
-     * The public address of the app's own page, when the alert brings one (orch.md decision 113): Catavigia puts it
-     * in a service.down alert's details, so this page knows no app by name. Only http and https.
-     * @param {object} alert the alert
-     * @returns {string|null} the address, or null
-     */
-    alertPageUrl(alert) {
-      const url = alert.type === 'service.down' ? alert.details?.pageUrl : null;
-      return typeof url === 'string' && /^https?:\/\//.test(url) ? url : null;
-    },
-
-    /**
-     * Takes an alert to where its owner fixes it, with the resource selected; an app's own page opens in a new tab.
-     * @param {object} alert the alert
-     */
-    async runAlertAction(alert) {
-      const page = this.alertPageUrl(alert);
-      if (page) {
-        window.open(page, '_blank', 'noopener');
+    /** Opens the alerts in Grafana, in a new tab (Prometheus' rules, orch.md decision 154). */
+    openAlerts() {
+      const url = this.alertBadge.grafanaUrl || (this.grafana.url ? `${this.grafana.url}/alerting/list` : '');
+      if (!url) {
+        this.notify("Grafana's address is not known: see ⚙️ Settings → Connections", 'error');
         return;
       }
-      try {
-        if (alert.type === 'poison') {
-          this.openConsumers('deadletters');
-          await this.loadDeadLetters();
-          await this.peekDeadLetters(alert.subject);
-        } else if (alert.type.startsWith('bridge.')) {
-          await this.loadBridges();
-          const bridge = this.bridges.list.find((b) => b.name === alert.subject);
-          if (bridge) await this.openBridgeOf(bridge);
-          else this.openBridges();
-        } else if (alert.type === 'backlog') {
-          await this.openSubscriptionOf(alert.subject);
-        } else if (alert.type === 'consumer.paused') {
-          this.openConsumers('consumers');
-        } else if (alert.type === 'collection.stale') {
-          await this.openSettings('refresh');
-        } else {
-          await this.openSettings('connections');
-        }
-      } catch (e) {
-        this.notify('Could not open it: ' + e.message, 'error');
-      }
+      window.open(url, '_blank', 'noopener');
     },
 
-    /**
-     * Opens the topic view of a backlog alert's subject, with the subscription's history open.
-     * @param {string} subject `persistent://tenant/namespace/topic|subscription`
-     */
-    async openSubscriptionOf(subject) {
-      const bar = subject.lastIndexOf('|');
-      const topic = subject.slice(0, bar);
-      const subscription = subject.slice(bar + 1);
-      const m = topic.match(/^[a-z-]+:\/\/([^/]+)\/([^/]+)\/(.+)$/);
-      if (!m) return;
-      await this.clickTreeTopic(m[1], m[2], m[3]);
-      this.tab = 'stats';
-      this.toggleSubHistory(subscription, true);
-      setTimeout(() => document.getElementById(`sub-row-${subscription}`)?.scrollIntoView({ block: 'center' }), 300);
-    },
-
-    // ── Catavigia URL (stored in MongoDB, audited) ──────────────────────────
-    /**
-     * Reads Catavigia's URL setting.
-     */
-    async loadCatavigiaSettings() {
-      try {
-        Object.assign(this.alerts.settings, await this.api('/api/v1/settings/catavigia'));
-      } catch (e) {
-        this.notify('Settings: ' + e.message, 'error');
-      }
-    },
-
-    /**
-     * Goes back to the default Catavigia URL, after a confirmation.
-     */
-    async resetCatavigiaUrl() {
-      if (!confirm(`Go back to the default Catavigia URL ${this.alerts.settings.defaultUrl}?`)) return;
-      if (await this.changeCatavigiaUrl('DELETE')) this.alerts.settings.draft = this.alerts.settings.url;
-    },
-
-    /**
-     * Saves or resets the Catavigia URL, then reloads the badge from the new address.
-     * @param {'PUT'|'DELETE'} method PUT saves `body.url`, DELETE goes back to the default
-     * @param {{url: string}} [body] new URL
-     * @returns {Promise<boolean>} whether the change was saved
-     */
-    async changeCatavigiaUrl(method, body) {
-      const s = this.alerts.settings;
-      s.saving = true;
-      try {
-        const options = { method };
-        if (body) options.body = JSON.stringify(body);
-        Object.assign(s, await this.api('/api/v1/settings/catavigia', options));
-        s.healthState = null;
-        this.notify(`Catavigia URL set to ${s.url}`);
-        this.loadAlertSummary();
-        if (this.alertsView) this.loadAlerts();
-        return true;
-      } catch (e) {
-        this.notify('Catavigia URL not saved: ' + e.message, 'error');
-        return false;
-      } finally {
-        s.saving = false;
-      }
-    },
-
-    /**
-     * Checks that Catapulsar reaches Catavigia and shows the result in Settings.
-     */
-    async checkCatavigia() {
-      const s = this.alerts.settings;
-      s.healthState = 'checking';
-      s.healthMsg = '';
-      try {
-        const r = await this.api(`${ALERTS_API}/summary`);
-        s.healthState = 'ok';
-        s.healthMsg = `${s.url} · ${r.open} open alert(s)`;
-      } catch (e) {
-        s.healthState = 'error';
-        s.healthMsg = e.message;
-      }
-    },
-
-    // ── Settings → Alerts: thresholds read by Catavigia ─────────────────────
-    /**
-     * Reads Catavigia's thresholds (Settings → Alerts), each with a draft to edit.
-     */
-    async loadAlertThresholds() {
-      try {
-        const list = await this.api('/api/v1/settings/alerts');
-        this.alertThresholds = list.map((t) => ({ ...t, draft: t.value }));
-      } catch (e) {
-        this.notify('Alert settings: ' + e.message, 'error');
-      }
-    },
-
-    /**
-     * Gives the label and hint shown for an alert threshold.
-     * @param {string} name threshold name
-     * @returns {{label: string, hint: string}} its texts; the name itself when unknown
-     */
-    thresholdInfo(name) {
-      return ALERT_THRESHOLDS[name] ?? { label: name, hint: '' };
-    },
-
-    /**
-     * Saves or resets one threshold.
-     * @param {object} threshold the threshold, with its `draft`
-     * @param {'PUT'|'DELETE'} method PUT saves the draft, DELETE goes back to the default
-     * @returns {Promise<boolean>} whether it was saved
-     */
-    async saveAlertThreshold(threshold, method) {
-      try {
-        const options = { method };
-        if (method === 'PUT') options.body = JSON.stringify({ value: Number(threshold.draft) });
-        const r = await this.api(`/api/v1/settings/alerts/${threshold.name}`, options);
-        Object.assign(threshold, r, { draft: r.value });
-        if (method === 'DELETE') this.notify(`${this.thresholdInfo(threshold.name).label}: back to ${r.value}`);
-        return true;
-      } catch (e) {
-        this.notify(`${this.thresholdInfo(threshold.name).label} not saved: ${e.message}`, 'error');
-        return false;
-      }
-    },
-
-    // ── Backlog limit per subscription (topic view, Catavigia) ──────────────
-    /** Loads the global default and every subscription's own limit; an unreachable Catavigia shows "—". */
-    async loadSubLimits() {
-      try {
-        const r = await this.api(LIMITS_API);
-        const byKey = {};
-        (r.limits || []).forEach((l) => {
-          byKey[`${l.topic}|${l.subscription}`] = l.limit;
-        });
-        Object.assign(this.subLimits, { global: r.globalLimit, byKey, error: '' });
-      } catch (e) {
-        Object.assign(this.subLimits, { global: null, byKey: {}, error: e.message });
-      }
-    },
-
-    /**
-     * Tells whether a subscription is watched by the backlog check (not a DLQ's own, not Pulsar's).
-     * @param {string} name subscription name
-     * @returns {boolean} whether it has a limit
-     */
-    subHasLimit(name) {
-      if (this.isSystemSub(name)) return false;
-      return !(name === 'dlq' && (this.sel.topic || '').endsWith('-DLQ'));
-    },
-
-    /**
-     * Gives the backlog limit set on a subscription of the selected topic.
-     * @param {string} name subscription name
-     * @returns {?number} its own limit, or null when the global default applies
-     */
-    subOwnLimit(name) {
-      return this.subLimits.byKey[`${this.currentTopicName()}|${name}`] ?? null;
-    },
-
-    /**
-     * Gives the backlog limit that applies to a subscription of the selected topic.
-     * @param {string} name subscription name
-     * @returns {?number} its own limit or the global default; null when unknown
-     */
-    subLimit(name) {
-      return this.subOwnLimit(name) ?? this.subLimits.global;
-    },
-
-    /**
-     * Gives what the Limit column shows for a subscription.
-     * @param {string} name subscription name
-     * @returns {string} its limit, "global (N)", or "—"
-     */
-    subLimitLabel(name) {
-      if (!this.subHasLimit(name)) return '—';
-      if (this.subLimits.global == null) return '—';
-      const own = this.subOwnLimit(name);
-      return own != null ? this.fmtNum(own) : `global (${this.fmtNum(this.subLimits.global)})`;
-    },
-
-    /**
-     * Starts editing the backlog limit of a subscription.
-     * @param {string} name subscription name
-     */
-    editSubLimit(name) {
-      this.subLimits.editing = name;
-      this.subLimits.draft = this.subOwnLimit(name) ?? this.subLimits.global ?? '';
-    },
-
-    /**
-     * Saves a subscription's own limit, or removes it to use the global default (audited by both apps).
-     * @param {string} name subscription name
-     * @param {'PUT'|'DELETE'} method PUT saves the draft, DELETE uses the global default
-     */
-    async saveSubLimit(name, method) {
-      const q = new URLSearchParams({ topic: this.currentTopicName(), subscription: name });
-      this.subLimits.saving = true;
-      try {
-        const options = { method };
-        if (method === 'PUT') options.body = JSON.stringify({ limit: Number(this.subLimits.draft) });
-        await this.api(`${LIMITS_API}?${q}`, options);
-        this.subLimits.editing = null;
-        this.notify(
-          method === 'PUT'
-            ? `Limit of ${name} set to ${this.fmtNum(Number(this.subLimits.draft))}`
-            : `${name} uses the global limit again`,
-        );
-        await this.loadSubLimits();
-      } catch (e) {
-        this.notify('Limit not saved: ' + e.message, 'error');
-      } finally {
-        this.subLimits.saving = false;
-      }
-    },
-
-    // ── History of a subscription (Catametricas, decision 78) ───────────────
-    /**
-     * Shows or hides the chart under a subscription's row.
-     * @param {string} name subscription name
-     * @param {boolean} [open] force open
-     */
-    toggleSubHistory(name, open) {
-      const show = open ?? !this.subHistory.open[name];
-      this.subHistory.open = { ...this.subHistory.open, [name]: show };
-      if (show) this.loadSubHistory(name);
-    },
-
-    /**
-     * Loads a subscription's history for the chosen period.
-     * @param {string} name subscription name
-     */
-    async loadSubHistory(name) {
-      const h = this.subHistory;
-      const { tenant, namespace, topic } = this.sel;
-      const local = (topic || '').replace(/^.*\//, '');
-      h.loading = { ...h.loading, [name]: true };
-      try {
-        const r = await this.api(
-          `/api/v1/overview/${tenant}/${namespace}/${encodeURIComponent(local)}` +
-            `/subscriptions/${encodeURIComponent(name)}?period=${h.period}`,
-        );
-        h.data = { ...h.data, [name]: r };
-        h.error = { ...h.error, [name]: '' };
-      } catch (e) {
-        h.error = { ...h.error, [name]: e.message };
-      } finally {
-        h.loading = { ...h.loading, [name]: false };
-      }
-    },
-
-    /**
-     * Changes the period of every open subscription chart.
-     * @param {string} period 1h, 24h, 7d or 30d
-     */
-    setSubHistoryPeriod(period) {
-      this.subHistory.period = period;
-      Object.entries(this.subHistory.open).forEach(([name, open]) => {
-        if (open) this.loadSubHistory(name);
-      });
-    },
-
-    /**
-     * Geometry of a subscription's chart: backlog line, its maximum shaded, delivered bars, limit line.
-     * @param {string} name subscription name
-     * @returns {object} paths, bars and labels
-     */
-    subChartModel(name) {
-      const d = this.subHistory.data[name];
-      const width = 760,
-        height = 140; // the same as the viewBox in index.html
-      const backlog = d?.backlog ?? [];
-      const backlogMax = d?.backlogMax ?? [];
-      const out = d?.msgsOut ?? [];
-      const limit = this.subHasLimit(name) ? this.subLimit(name) : null;
-      const top = this.niceMax(
-        Math.max(
-          0,
-          ...backlogMax.filter((v) => v != null),
-          ...backlog.filter((v) => v != null),
-          limit != null && limit < 10 * Math.max(1, ...backlog.filter((v) => v != null)) ? limit : 0,
-        ),
-      );
-      const outTop = this.niceMax(Math.max(0, ...out));
-      const n = Math.max(backlog.length, 1);
-      const barWidth = Math.max(1, width / n - 1);
-      // One path for every bar: Alpine cannot repeat elements inside an <svg>.
-      const barsPath = out
-        .map((v, i) => {
-          const h = v ? Math.max(1, (v / outTop) * (height * 0.35)) : 0;
-          return h
-            ? `M${((i * width) / n).toFixed(1)},${height}v${(-h).toFixed(1)}h${barWidth.toFixed(1)}` +
-                `v${h.toFixed(1)}Z`
-            : '';
-        })
-        .join('');
-      const times = d?.times ?? [];
-      const long = ['7d', '30d'].includes(this.subHistory.period);
-      const label = (t) =>
-        new Date(t).toLocaleString(
-          'en-GB',
-          long
-            ? { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }
-            : { hour: '2-digit', minute: '2-digit' },
-        );
-      const xs = times.length ? [0, Math.floor((times.length - 1) / 2), times.length - 1] : [];
-      return {
-        width,
-        height,
-        top,
-        outTop,
-        barsPath,
-        line: this.linePath(backlog, width, height, top),
-        maxLine: this.linePath(backlogMax, width, height, top),
-        limitY: limit != null && limit <= top ? height - 1 - (limit / top) * (height - 2) : null,
-        yLabels: [top, top / 2, 0].map((v) => this.fmtCompact(v)),
-        xLabels: xs.map((i) => ({ x: times.length > 1 ? (i / (times.length - 1)) * width : 0, text: label(times[i]) })),
-        empty: backlog.every((v) => v == null) && out.every((v) => !v),
-        times,
-        backlog,
-        backlogMax,
-        out,
-        label,
-      };
-    },
-
-    /**
-     * Updates the hover text of a subscription's chart.
-     * @param {string} name subscription name
-     * @param {MouseEvent} event mouse move over the chart
-     */
-    subChartHover(name, event) {
-      const m = this.subChartModel(name);
-      if (m.times.length < 2) return;
-      const rect = event.currentTarget.getBoundingClientRect();
-      const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-      const i = Math.round(ratio * (m.times.length - 1));
-      const b = m.backlog[i];
-      this.subHistory.hover = {
-        name,
-        x: (i / (m.times.length - 1)) * m.width,
-        text:
-          `${m.label(m.times[i])} · backlog ${b == null ? 'no data' : this.fmtNum(b)}` +
-          (m.backlogMax[i] != null ? ` (max ${this.fmtNum(m.backlogMax[i])})` : '') +
-          ` · delivered ${this.fmtNum(m.out[i] ?? 0)}`,
-      };
-    },
-
-    // ── Consumers and dead letters (ADR 0015) ──────────────────────────────
+    // ── Consumers and dead letters (orch.md decision 154) ──────────────────────────────
     /**
      * Opens the Consumers panel (closing the other panels) and loads it.
      * @param {'consumers'|'deadletters'} [tab] tab to show; the last one when omitted
@@ -2543,7 +1575,6 @@ function app() {
     openConsumers(tab) {
       if (this.bridgesView) this.closeBridges();
       if (this.auditView) this.closeAudit();
-      this.alertsView = false;
       this.consumersView = true;
       if (tab) this.cons.tab = tab;
       this.loadConsumers();
@@ -2779,7 +1810,6 @@ function app() {
     openAudit() {
       if (this.bridgesView) this.closeBridges();
       this.consumersView = false;
-      this.alertsView = false;
       this.auditView = true;
       this.loadCatauditSettings();
       this.audit.page = 0;
@@ -3026,7 +2056,6 @@ function app() {
     openBridges() {
       if (this.auditView) this.closeAudit();
       this.consumersView = false;
-      this.alertsView = false;
       this.bridgesView = true;
       this.loadCataponteSettings();
       this.loadBridges();

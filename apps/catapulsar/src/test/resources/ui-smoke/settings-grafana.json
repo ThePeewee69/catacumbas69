@@ -1,0 +1,5 @@
+{
+  "url": "https://grafana.example.com",
+  "defaultUrl": "https://grafana.example.com",
+  "custom": false
+}

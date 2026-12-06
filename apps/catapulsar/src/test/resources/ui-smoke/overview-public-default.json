@@ -2,16 +2,8 @@
   "scope": "namespace",
   "tenant": "public",
   "namespace": "default",
-  "period": "24h",
-  "stepSeconds": 3600,
-  "times": [
-    "2026-11-13T17:00:00Z",
-    "2026-11-13T18:00:00Z",
-    "2026-11-13T19:00:00Z",
-    "2026-11-13T20:00:00Z"
-  ],
-  "collectedAt": "2026-11-13T20:59:30Z",
-  "intervalSeconds": 30,
+  "readAt": "2026-12-06T19:00:00Z",
+  "unread": [],
   "summary": {
     "name": null,
     "current": {
@@ -28,40 +20,58 @@
       "producers": 1,
       "consumers": 2
     },
-    "period": {
-      "msgsIn": 5400,
-      "msgsOut": 5390,
-      "bytesIn": 648000,
-      "bytesOut": 646800
-    },
-    "total": {
-      "msgsIn": 120000,
-      "msgsOut": 119990,
-      "bytesIn": 14400000,
-      "bytesOut": 14398800
-    },
-    "series": {
-      "msgsIn": [
-        1300,
-        1400,
-        1350,
-        1350
-      ],
-      "msgsOut": [
-        1300,
-        1395,
-        1350,
-        1345
-      ],
-      "backlog": [
-        0,
-        5,
-        0,
-        10
-      ]
-    }
+    "namespaces": [
+      "public/default"
+    ],
+    "topics": []
   },
   "rows": [
+    {
+      "name": "audit",
+      "current": {
+        "topics": 1,
+        "partitions": 1,
+        "backlogMsgs": 0,
+        "backlogBytes": 0,
+        "msgRateIn": 0,
+        "msgRateOut": 0,
+        "throughputIn": 0,
+        "throughputOut": 0,
+        "storageSize": 174762,
+        "subscriptions": 1,
+        "producers": 0,
+        "consumers": 1
+      },
+      "namespaces": [
+        "public/default"
+      ],
+      "topics": [
+        "persistent://public/default/audit"
+      ]
+    },
+    {
+      "name": "events",
+      "current": {
+        "topics": 1,
+        "partitions": 1,
+        "backlogMsgs": 0,
+        "backlogBytes": 0,
+        "msgRateIn": 0.5,
+        "msgRateOut": 0.5,
+        "throughputIn": 60.0,
+        "throughputOut": 60.0,
+        "storageSize": 174762,
+        "subscriptions": 1,
+        "producers": 1,
+        "consumers": 1
+      },
+      "namespaces": [
+        "public/default"
+      ],
+      "topics": [
+        "persistent://public/default/events"
+      ]
+    },
     {
       "name": "orders",
       "current": {
@@ -69,145 +79,21 @@
         "partitions": 1,
         "backlogMsgs": 10,
         "backlogBytes": 1200,
-        "msgRateIn": 1.5,
-        "msgRateOut": 1.5,
-        "throughputIn": 180.0,
-        "throughputOut": 180.0,
-        "storageSize": 524288,
-        "subscriptions": 2,
-        "producers": 1,
-        "consumers": 2
-      },
-      "period": {
-        "msgsIn": 5400,
-        "msgsOut": 5390,
-        "bytesIn": 648000,
-        "bytesOut": 646800
-      },
-      "total": {
-        "msgsIn": 120000,
-        "msgsOut": 119990,
-        "bytesIn": 14400000,
-        "bytesOut": 14398800
-      },
-      "series": {
-        "msgsIn": [
-          1300,
-          1400,
-          1350,
-          1350
-        ],
-        "msgsOut": [
-          1300,
-          1395,
-          1350,
-          1345
-        ],
-        "backlog": [
-          0,
-          5,
-          0,
-          10
-        ]
-      }
-    },
-    {
-      "name": "orders-archive",
-      "current": {
-        "topics": 1,
-        "partitions": 1,
-        "backlogMsgs": 0,
-        "backlogBytes": 0,
-        "msgRateIn": 1.5,
-        "msgRateOut": 1.5,
-        "throughputIn": 180.0,
-        "throughputOut": 180.0,
-        "storageSize": 524288,
+        "msgRateIn": 1.0,
+        "msgRateOut": 1.0,
+        "throughputIn": 120.0,
+        "throughputOut": 120.0,
+        "storageSize": 174762,
         "subscriptions": 1,
         "producers": 1,
-        "consumers": 2
+        "consumers": 1
       },
-      "period": {
-        "msgsIn": 5400,
-        "msgsOut": 5390,
-        "bytesIn": 648000,
-        "bytesOut": 646800
-      },
-      "total": {
-        "msgsIn": 120000,
-        "msgsOut": 119990,
-        "bytesIn": 14400000,
-        "bytesOut": 14398800
-      },
-      "series": {
-        "msgsIn": [
-          1300,
-          1400,
-          1350,
-          1350
-        ],
-        "msgsOut": [
-          1300,
-          1395,
-          1350,
-          1345
-        ],
-        "backlog": [
-          0,
-          5,
-          0,
-          10
-        ]
-      }
-    },
-    {
-      "name": "orders-eu",
-      "current": {
-        "topics": 1,
-        "partitions": 1,
-        "backlogMsgs": 0,
-        "backlogBytes": 0,
-        "msgRateIn": 1.5,
-        "msgRateOut": 1.5,
-        "throughputIn": 180.0,
-        "throughputOut": 180.0,
-        "storageSize": 524288,
-        "subscriptions": 0,
-        "producers": 1,
-        "consumers": 2
-      },
-      "period": {
-        "msgsIn": 5400,
-        "msgsOut": 5390,
-        "bytesIn": 648000,
-        "bytesOut": 646800
-      },
-      "total": {
-        "msgsIn": 120000,
-        "msgsOut": 119990,
-        "bytesIn": 14400000,
-        "bytesOut": 14398800
-      },
-      "series": {
-        "msgsIn": [
-          1300,
-          1400,
-          1350,
-          1350
-        ],
-        "msgsOut": [
-          1300,
-          1395,
-          1350,
-          1345
-        ],
-        "backlog": [
-          0,
-          5,
-          0,
-          10
-        ]
-      }
+      "namespaces": [
+        "public/default"
+      ],
+      "topics": [
+        "persistent://public/default/orders"
+      ]
     }
   ]
 }

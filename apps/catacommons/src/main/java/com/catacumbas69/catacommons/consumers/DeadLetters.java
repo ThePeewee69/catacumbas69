@@ -7,7 +7,7 @@ import org.apache.pulsar.client.api.DeadLetterPolicy;
 import org.apache.pulsar.client.api.MessageId;
 
 /**
- * Dead-letter topics (ADR 0015, orch.md decision 68): {@code <topic>-<subscription>-DLQ} in the topic's namespace,
+ * Dead-letter topics (orch.md decisions 68, 154): {@code <topic>-<subscription>-DLQ} in the topic's namespace,
  * with the subscription {@code dlq}, whose backlog is the number of poison messages left to look at.
  */
 public final class DeadLetters {

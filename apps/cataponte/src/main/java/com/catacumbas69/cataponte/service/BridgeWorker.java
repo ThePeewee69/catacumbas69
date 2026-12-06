@@ -44,7 +44,8 @@ import org.slf4j.MDC;
  * <ul>
  *   <li><b>Unordered</b>: a message a destination <i>refuses</i> (not valid, too large, schema not compatible) is
  *   negatively acknowledged; on {@code Shared} and {@code Key_Shared} subscriptions Pulsar moves it to the DLQ after
- *   {@code dlq.max-deliveries} deliveries (ADR 0015). Any other failure means the destination is <i>unavailable</i>:
+ *   {@code dlq.max-deliveries} deliveries (orch.md decision 154). Any other failure means the destination is
+ *   <i>unavailable</i>:
  *   the worker reports {@code FAILED}, pauses its consumer, keeps the failed messages and sends them again itself
  *   (1 s doubling up to the start back-off maximum) until they are accepted, then resumes. They are not
  *   redelivered by Pulsar, so an outage does not count towards the DLQ.</li>

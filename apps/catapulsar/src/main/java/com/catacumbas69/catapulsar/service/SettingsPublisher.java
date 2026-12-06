@@ -88,6 +88,8 @@ public class SettingsPublisher {
             return false;
         }
         Setting.ids().forEach(id -> changed(id, stored.get(id)));
+        // The settings of Catametricas and Catavigia, gone with them (orch.md decision 154): forgotten by the topic
+        Setting.retired().forEach(id -> sender.send(id, null));
         LOG.info("Published {} setting(s) to the settings topic ({} saved)", Setting.ids().size(), stored.size());
         return true;
     }

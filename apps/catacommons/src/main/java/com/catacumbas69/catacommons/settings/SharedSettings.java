@@ -57,7 +57,7 @@ public class SharedSettings implements ApplicationListener<ApplicationReadyEvent
     /**
      * Returns a setting's current value.
      *
-     * @param key setting key, e.g. {@code catametricas.collect-interval-seconds}
+     * @param key setting key, e.g. {@code dlq.max-deliveries}
      * @return the value, or empty for "use the default" (no value, tombstone, or topic not read yet)
      */
     public Optional<String> get(String key) {

@@ -13,19 +13,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.catacumbas69.catapulsar.service.AlertThresholdsService;
-import com.catacumbas69.catapulsar.service.CatavigiaEndpoint;
-import com.catacumbas69.catapulsar.service.CollectIntervalService;
-import com.catacumbas69.catapulsar.service.IntegerSettingService;
 import com.catacumbas69.catapulsar.service.DeadLetterDeliveriesService;
 import com.catacumbas69.catapulsar.service.InvalidSettingException;
 import com.catacumbas69.catapulsar.service.CataponteEndpoint;
-import com.catacumbas69.catapulsar.service.CatametricasEndpoint;
+import com.catacumbas69.catapulsar.service.AlertmanagerEndpoint;
+import com.catacumbas69.catapulsar.service.GrafanaEndpoint;
 import com.catacumbas69.catapulsar.service.CatauditEndpoint;
 import com.catacumbas69.catapulsar.service.RefreshIntervalService;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,67 +42,17 @@ class SettingsControllerTest {
     private CatauditEndpoint cataudit;
 
     @MockitoBean
-    private CatametricasEndpoint catametricas;
+    private AlertmanagerEndpoint alertmanager;
+
+    @MockitoBean
+    private GrafanaEndpoint grafana;
 
     @MockitoBean
     private RefreshIntervalService refresh;
 
     @MockitoBean
-    private CollectIntervalService collect;
-
-    @MockitoBean
     private DeadLetterDeliveriesService deliveries;
 
-    @MockitoBean
-    private CatavigiaEndpoint catavigia;
-
-    @MockitoBean
-    private AlertThresholdsService thresholds;
-
-    @Test
-    void alerts_listsEveryThreshold_andChangesOneByName() throws Exception {
-        IntegerSettingService debounce = org.mockito.Mockito.mock(IntegerSettingService.class);
-        when(debounce.value()).thenReturn(2);
-        when(debounce.defaultValue()).thenReturn(2);
-        when(debounce.min()).thenReturn(1);
-        when(debounce.max()).thenReturn(10);
-        when(debounce.change(eq(3), any())).thenReturn(3);
-        Map<String, IntegerSettingService> all = new LinkedHashMap<>();
-        all.put("debounce", debounce);
-        when(thresholds.all()).thenReturn(all);
-        when(thresholds.get("debounce")).thenReturn(Optional.of(debounce));
-
-        mvc.perform(get("/api/v1/settings/alerts"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("debounce"))
-                .andExpect(jsonPath("$[0].custom").value(false));
-        mvc.perform(put("/api/v1/settings/alerts/debounce").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"value\":3}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.value").value(3))
-                .andExpect(jsonPath("$.custom").value(true));
-    }
-
-    @Test
-    void alerts_unknownThreshold_is404() throws Exception {
-        when(thresholds.get("nope")).thenReturn(Optional.empty());
-
-        mvc.perform(delete("/api/v1/settings/alerts/nope")).andExpect(status().isNotFound());
-    }
-
-    @Test
-    void catavigia_urlCanBeChanged() throws Exception {
-        when(catavigia.url()).thenReturn("http://localhost:8085");
-        when(catavigia.defaultUrl()).thenReturn("http://catavigia:8085");
-        when(catavigia.isCustom()).thenReturn(true);
-
-        mvc.perform(put("/api/v1/settings/catavigia").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"url\":\"http://localhost:8085\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.url").value("http://localhost:8085"));
-
-        verify(catavigia).change(eq("http://localhost:8085"), any());
-    }
 
     @Test
     void deadLetters_changesTheDeliveriesForEveryApp() throws Exception {
@@ -130,42 +74,6 @@ class SettingsControllerTest {
         when(refresh.defaultValue()).thenReturn(10);
         when(refresh.min()).thenReturn(2);
         when(refresh.max()).thenReturn(300);
-        when(collect.defaultValue()).thenReturn(60);
-        when(collect.min()).thenReturn(15);
-        when(collect.max()).thenReturn(600);
-    }
-
-    @Test
-    void collectInterval_canBeReadChangedAndReset() throws Exception {
-        when(collect.value()).thenReturn(60);
-        when(collect.change(eq(120), any())).thenReturn(120);
-        when(collect.reset(any())).thenReturn(60);
-
-        mvc.perform(get("/api/v1/settings/collect-interval"))
-                .andExpect(jsonPath("$.seconds").value(60))
-                .andExpect(jsonPath("$.min").value(15))
-                .andExpect(jsonPath("$.max").value(600))
-                .andExpect(jsonPath("$.custom").value(false));
-        mvc.perform(put("/api/v1/settings/collect-interval").header("X-Forwarded-For", "10.0.0.9")
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"seconds\":120}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.seconds").value(120))
-                .andExpect(jsonPath("$.custom").value(true));
-        mvc.perform(delete("/api/v1/settings/collect-interval")).andExpect(status().isOk());
-
-        verify(collect).change(120, "10.0.0.9");
-        verify(collect).reset(any());
-    }
-
-    @Test
-    void collectInterval_returns400_outOfRange() throws Exception {
-        when(collect.change(eq(5), any()))
-                .thenThrow(new InvalidSettingException("seconds", "must be between 15 and 600"));
-
-        mvc.perform(put("/api/v1/settings/collect-interval")
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"seconds\":5}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("seconds"));
     }
 
     @Test
@@ -316,20 +224,38 @@ class SettingsControllerTest {
     }
 
     @Test
-    void catametricas_getChangeAndReset() throws Exception {
-        when(catametricas.url()).thenReturn("http://localhost:8083");
-        when(catametricas.defaultUrl()).thenReturn("http://catametricas:8083");
-        when(catametricas.isCustom()).thenReturn(true);
+    void alertmanager_getChangeAndReset() throws Exception {
+        when(alertmanager.url()).thenReturn("http://localhost:9093");
+        when(alertmanager.defaultUrl()).thenReturn("http://alertmanager:9093");
+        when(alertmanager.isCustom()).thenReturn(true);
 
-        mvc.perform(get("/api/v1/settings/catametricas"))
+        mvc.perform(get("/api/v1/settings/alertmanager"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.url").value("http://localhost:8083"))
-                .andExpect(jsonPath("$.defaultUrl").value("http://catametricas:8083"));
-        mvc.perform(put("/api/v1/settings/catametricas").header("X-Forwarded-For", "10.0.0.9")
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"http://localhost:8083\"}"))
+                .andExpect(jsonPath("$.url").value("http://localhost:9093"))
+                .andExpect(jsonPath("$.defaultUrl").value("http://alertmanager:9093"));
+        mvc.perform(put("/api/v1/settings/alertmanager").header("X-Forwarded-For", "10.0.0.9")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"http://localhost:9093\"}"))
                 .andExpect(status().isOk());
-        verify(catametricas).change("http://localhost:8083", "10.0.0.9");
-        mvc.perform(delete("/api/v1/settings/catametricas")).andExpect(status().isOk());
-        verify(catametricas).reset(any());
+        verify(alertmanager).change("http://localhost:9093", "10.0.0.9");
+        mvc.perform(delete("/api/v1/settings/alertmanager")).andExpect(status().isOk());
+        verify(alertmanager).reset(any());
+    }
+
+    @Test
+    void grafana_getChangeAndReset() throws Exception {
+        when(grafana.url()).thenReturn("https://grafana.example.com");
+        when(grafana.defaultUrl()).thenReturn("https://grafana.microshift.catacumbas69.com");
+        when(grafana.isCustom()).thenReturn(true);
+
+        mvc.perform(get("/api/v1/settings/grafana"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value("https://grafana.example.com"));
+        mvc.perform(put("/api/v1/settings/grafana").header("X-Forwarded-For", "10.0.0.9")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"https://grafana.example.com\"}"))
+                .andExpect(status().isOk());
+        verify(grafana).change("https://grafana.example.com", "10.0.0.9");
+        mvc.perform(delete("/api/v1/settings/grafana")).andExpect(status().isOk());
+        verify(grafana).reset(any());
     }
 }

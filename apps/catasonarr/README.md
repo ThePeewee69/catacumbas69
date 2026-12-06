@@ -306,8 +306,7 @@ API key for `/api/v3`; without it Catasonarr refuses to start for lack of the cl
 SPRING_PROFILES_ACTIVE=no-auth;PULSAR_SERVICE_URL=http://192.168.86.35:31080;PULSAR_BROKER_URL=pulsar://192.168.86.35:31650;PULSAR_LISTENER_NAME=external;SPRING_DATA_MONGODB_URI=mongodb://<user>:<password>@192.168.86.35:32017/catacumbas69?authSource=admin&directConnection=true;CATAPONTE_URL=http://localhost:8082
 ```
 
-Start it after Catavigia and before Catapulsar: Cataponte → Cataudit → Catametricas → Catavigia → Catasonarr →
-Catapulsar. It registers `audit-catasonarr` in Cataponte at start-up and retries while Cataponte is not up. It
+Start it after Cataudit and before Catapulsar: Cataponte → Cataudit → Catasonarr → Catapulsar. It registers `audit-catasonarr` in Cataponte at start-up and retries while Cataponte is not up. It
 creates `catacumbas69/catasonarr` and its `events` topic in the Pulsar it points at. Open <http://localhost:8086>;
 `curl -s http://localhost:8086/api/v3/system/status` answers without a key. `/data` and `/downloads` exist only in
 the pod: on the Mac, add a local folder as root folder (Settings) to try adding series. TVmaze needs no key; for
@@ -330,5 +329,5 @@ PUID/PGID) and mounts the NAS as Sonarr does: `/data` (`/volume1/Media`) and `/d
 the image has `ffprobe` (Alpine's `ffmpeg`). Before the first Sync, see the one-time setup
 in [`microshift/apps/catacumbas69-apps/README.md`](../../microshift/apps/catacumbas69-apps/README.md#catasonarr).
 
-Catavigia watches its readiness: `service.down` (critical) opens when it is not `UP` or does not answer
-(`CATASONARR_URL` in Catavigia, orch.md decision 111).
+Prometheus watches its readiness: `CatacumbasServiceDown` (critical) fires when no replica is ready, and
+`CatacumbasConsumerPaused` when its pages consumer is paused (orch.md decision 154).

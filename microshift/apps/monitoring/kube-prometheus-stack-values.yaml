@@ -1,11 +1,31 @@
 # Values of kube-prometheus-stack 93.2.2 on meloes (orch.md decision 90), read by microshift/argocd/monitoring.yaml.
-# A lean stack: operator, Prometheus, Grafana, kube-state-metrics and node-exporter; no Alertmanager (Catavigia
-# raises the alerts), and none of the control-plane targets MicroShift runs inside its own process.
+# A lean stack: operator, Prometheus, Alertmanager, Grafana, kube-state-metrics and node-exporter, and none of the
+# control-plane targets MicroShift runs inside its own process. The alerts are Prometheus' rules (the chart's and
+# catacumbas69-alerts.yaml, orch.md decision 154): Alertmanager holds them, Grafana shows them, Catapulsar's badge
+# counts them. No notification is sent (no receiver): they are seen in Grafana.
 # CPU requests are small because meloes' requests are nearly full (decision 85); memory is what really counts.
 
-# ── Off: Alertmanager and what MicroShift does not expose ─────────────────
+# ── Alertmanager (orch.md decision 154): holds the alerts firing, for Grafana and Catapulsar's badge. The chart's
+#    configuration sends them nowhere (receiver "null"); silences are kept on its volume ──
 alertmanager:
-  enabled: false
+  enabled: true
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 5m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: topolvm-provisioner
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 1Gi
+
+# ── Off: what MicroShift does not expose ──────────────────────────────────
 kubeControllerManager:
   enabled: false
 kubeScheduler:
@@ -24,7 +44,6 @@ windowsMonitoring:
 defaultRules:
   create: true
   rules:
-    alertmanager: false
     etcd: false
     kubeControllerManager: false
     kubeProxy: false

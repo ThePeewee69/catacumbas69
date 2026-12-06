@@ -6,8 +6,8 @@ import static org.awaitility.Awaitility.await;
 import com.catacumbas69.catacommons.pulsar.CatacumbasTopics;
 import com.catacumbas69.catacommons.settings.SettingValue;
 import com.catacumbas69.catacommons.test.CatacumbasContainers;
-import com.catacumbas69.catapulsar.dto.AlertThresholdResponse;
 import com.catacumbas69.catapulsar.dto.CountSettingRequest;
+import com.catacumbas69.catapulsar.dto.CountSettingResponse;
 import com.catacumbas69.catapulsar.dto.MessageDTO;
 import com.catacumbas69.catapulsar.dto.ProduceRequest;
 import com.catacumbas69.catapulsar.dto.ProduceResponse;
@@ -38,8 +38,8 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * The UI's API against a real Pulsar and MongoDB (TEST-3, orch.md decision 91): a topic and a subscription
- * created through it, a message produced and peeked with its key and properties, a backlog cleared, and an alert
- * threshold saved in MongoDB and published on the settings topic that the other apps read.
+ * created through it, a message produced and peeked with its key and properties, a backlog cleared, and the
+ * deliveries before a DLQ saved in MongoDB and published on the settings topic that the other apps read.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class CatapulsarApiIT {
@@ -111,18 +111,18 @@ class CatapulsarApiIT {
     }
 
     @Test
-    void alertThreshold_isSavedInMongoDb_andPublishedOnTheSettingsTopic() throws Exception {
-        ResponseEntity<AlertThresholdResponse> changed = http.exchange("/api/v1/settings/alerts/debounce",
-                HttpMethod.PUT, new HttpEntity<>(new CountSettingRequest(3)), AlertThresholdResponse.class);
+    void deadLetterDeliveries_areSavedInMongoDb_andPublishedOnTheSettingsTopic() throws Exception {
+        ResponseEntity<CountSettingResponse> changed = http.exchange("/api/v1/settings/dead-letters",
+                HttpMethod.PUT, new HttpEntity<>(new CountSettingRequest(7)), CountSettingResponse.class);
 
         assertThat(changed.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(changed.getBody()).isNotNull();
-        assertThat(changed.getBody().value()).isEqualTo(3);
+        assertThat(changed.getBody().value()).isEqualTo(7);
         assertThat(changed.getBody().custom()).isTrue();
-        Setting saved = mongoTemplate.findById("alerts.debounce", Setting.class);
+        Setting saved = mongoTemplate.findById(Setting.DLQ_MAX_DELIVERIES, Setting.class);
         assertThat(saved).isNotNull();
-        assertThat(saved.getValue()).isEqualTo("3");
-        await().atMost(WAIT).ignoreExceptions().until(() -> "3".equals(lastPublished("alerts.debounce")));
+        assertThat(saved.getValue()).isEqualTo("7");
+        await().atMost(WAIT).ignoreExceptions().until(() -> "7".equals(lastPublished(Setting.DLQ_MAX_DELIVERIES)));
     }
 
     /** Creates a topic of its own and a subscription on it, both through the API. */
@@ -144,7 +144,10 @@ class CatapulsarApiIT {
                 .getSubscriptions().get(subscription).getMsgBacklog();
     }
 
-    /** The last value of a key on the settings topic, read from the start; {@code null} if none or removed. */
+    /**
+     * The last value of a key on the settings topic, read from the start; {@code null} if none or removed. A removal
+     * (tombstone, as the defaults are published at start) has no data at all, not an empty array.
+     */
     private static String lastPublished(String key) throws Exception {
         String last = null;
         try (Reader<SettingValue> reader = client.newReader(Schema.JSON(SettingValue.class))
@@ -157,7 +160,8 @@ class CatapulsarApiIT {
                     break;
                 }
                 if (key.equals(message.getKey())) {
-                    last = message.getData().length == 0 || message.getValue() == null
+                    byte[] data = message.getData();
+                    last = data == null || data.length == 0 || message.getValue() == null
                             ? null : message.getValue().value();
                 }
             }

@@ -166,7 +166,7 @@ public class BridgeProxyController {
     }
 
     /**
-     * Skips the message an ordered {@code Failover} bridge is stuck on (ADR 0015).
+     * Skips the message an ordered {@code Failover} bridge is stuck on (orch.md decision 154).
      *
      * @param id bridge id
      * @param body {@code {"messageId": "…"}}

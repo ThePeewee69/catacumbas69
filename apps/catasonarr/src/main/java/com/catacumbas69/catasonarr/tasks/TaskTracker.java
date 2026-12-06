@@ -73,9 +73,9 @@ public class TaskTracker {
     public void started(ApplicationReadyEvent ready) {
         try {
             var index = mongo.indexOps(TaskRun.class);
-            index.ensureIndex(new Index("queuedAt", Sort.Direction.ASC).named("taskruns_ttl").expire(keep));
-            index.ensureIndex(new Index("status", Sort.Direction.ASC).named("taskruns_status"));
-            index.ensureIndex(new Index("task", Sort.Direction.ASC).on("queuedAt", Sort.Direction.DESC)
+            index.createIndex(new Index("queuedAt", Sort.Direction.ASC).named("taskruns_ttl").expire(keep));
+            index.createIndex(new Index("status", Sort.Direction.ASC).named("taskruns_status"));
+            index.createIndex(new Index("task", Sort.Direction.ASC).on("queuedAt", Sort.Direction.DESC)
                     .named("taskruns_task"));
             long left = mongo.updateMulti(Query.query(Criteria.where("status").in(OPEN)),
                     Update.update("status", "interrupted").set("endedAt", clock.instant())

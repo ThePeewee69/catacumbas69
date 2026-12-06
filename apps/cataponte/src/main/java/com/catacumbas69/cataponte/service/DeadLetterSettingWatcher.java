@@ -9,8 +9,8 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Follows the shared setting {@code dlq.max-deliveries} (ADR 0015): the DLQ policy is fixed when a bridge subscribes,
- * so when the value changes the bridges that have a DLQ are restarted.
+ * Follows the shared setting {@code dlq.max-deliveries} (orch.md decision 154): the DLQ policy is fixed when a bridge
+ * subscribes, so when the value changes the bridges that have a DLQ are restarted.
  */
 @Slf4j
 @Component

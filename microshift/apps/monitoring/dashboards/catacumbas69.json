@@ -1,7 +1,7 @@
 {
   "uid": "catacumbas69-apps",
   "title": "catacumbas69 · apps",
-  "description": "As cinco apps no meloes: alertas da Catavigia, bridges, tarefas, auditoria, HTTP, JVM, memória face ao limite, restarts e o backlog do Pulsar.",
+  "description": "As apps no meloes: alertas a disparar (regras do Prometheus), bridges, consumidores em pausa, auditoria, HTTP, JVM, memória face ao limite, restarts e o backlog do Pulsar.",
   "tags": [
     "catacumbas69"
   ],
@@ -99,7 +99,7 @@
     },
     {
       "type": "stat",
-      "title": "Alertas abertos",
+      "title": "Alertas a disparar",
       "id": 3,
       "datasource": {
         "type": "prometheus",
@@ -118,7 +118,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum(max by (type, severity) (catavigia_alerts_open{severity=\"critical\"}))",
+          "expr": "count(ALERTS{alertstate=\"firing\", severity=\"critical\"}) or vector(0)",
           "legendFormat": "críticos"
         },
         {
@@ -127,7 +127,7 @@
             "uid": "${datasource}"
           },
           "refId": "B",
-          "expr": "sum(max by (type, severity) (catavigia_alerts_open{severity=\"warning\"}))",
+          "expr": "count(ALERTS{alertstate=\"firing\", severity=\"warning\"}) or vector(0)",
           "legendFormat": "avisos"
         }
       ],
@@ -162,7 +162,7 @@
         "graphMode": "area",
         "textMode": "auto"
       },
-      "description": "Cada réplica da Catavigia publica a mesma contagem; por isso usa-se o máximo, não a soma."
+      "description": "As regras do Prometheus (as nossas, catacumbas69-alerts.yaml, e as do chart), de severidade critical ou warning: as que o sino da Catapulsar conta (orch.md decisão 154)."
     },
     {
       "type": "stat",
@@ -206,7 +206,7 @@
     },
     {
       "type": "table",
-      "title": "Alertas abertos por tipo",
+      "title": "Alertas a disparar por regra",
       "id": 5,
       "datasource": {
         "type": "prometheus",
@@ -225,7 +225,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "max by (type, severity) (catavigia_alerts_open) > 0",
+          "expr": "count by (alertname, severity) (ALERTS{alertstate=\"firing\", severity=~\"critical|warning\"})",
           "legendFormat": "",
           "instant": true,
           "format": "table"
@@ -472,7 +472,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Catametricas: tarefas e duração da recolha",
+      "title": "Consumidores em pausa",
       "id": 11,
       "datasource": {
         "type": "prometheus",
@@ -491,17 +491,8 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum by (outcome) (rate(catametricas_tasks_total[$__rate_interval]))",
-          "legendFormat": "tarefas {{outcome}}/s"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "refId": "B",
-          "expr": "sum(rate(catametricas_collect_duration_seconds_sum[$__rate_interval])) / sum(rate(catametricas_collect_duration_seconds_count[$__rate_interval]))",
-          "legendFormat": "duração média (s)"
+          "expr": "max by (app, consumer) (catacumbas69_consumer_paused)",
+          "legendFormat": "{{app}} · {{consumer}}"
         }
       ],
       "fieldConfig": {
@@ -514,7 +505,8 @@
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "max": 1
         },
         "overrides": []
       },
@@ -527,7 +519,8 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "description": "1 enquanto o consumidor está em pausa, automática ou à mão (catacommons, orch.md decisão 154)."
     },
     {
       "type": "bargauge",

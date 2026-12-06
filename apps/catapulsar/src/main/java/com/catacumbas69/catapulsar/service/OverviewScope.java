@@ -1,6 +1,5 @@
 package com.catacumbas69.catapulsar.service;
 
-import com.catacumbas69.catapulsar.service.CatametricasClient.TopicStats;
 import java.util.Locale;
 import java.util.function.Function;
 
@@ -11,17 +10,15 @@ import java.util.function.Function;
 public enum OverviewScope {
 
     /** Whole cluster, one row per tenant. */
-    CLUSTER("tenant", TopicStats::tenant),
+    CLUSTER(TopicSample::tenant),
     /** One tenant, one row per namespace. */
-    TENANT("namespace", TopicStats::namespace),
+    TENANT(TopicSample::namespace),
     /** One namespace, one row per topic. */
-    NAMESPACE("topic", TopicStats::baseName);
+    NAMESPACE(TopicSample::baseName);
 
-    private final String groupBy;
-    private final Function<TopicStats, String> row;
+    private final Function<TopicSample, String> row;
 
-    OverviewScope(String groupBy, Function<TopicStats, String> row) {
-        this.groupBy = groupBy;
+    OverviewScope(Function<TopicSample, String> row) {
         this.row = row;
     }
 
@@ -35,21 +32,12 @@ public enum OverviewScope {
     }
 
     /**
-     * Returns what a row is, as Catametricas' {@code groupBy} parameter.
-     *
-     * @return {@code tenant}, {@code namespace} or {@code topic}
-     */
-    public String groupBy() {
-        return groupBy;
-    }
-
-    /**
      * Returns the row a topic belongs to.
      *
      * @param topic a topic or partition
      * @return its tenant, namespace or local name without partition suffix
      */
-    public String rowOf(TopicStats topic) {
+    public String rowOf(TopicSample topic) {
         return row.apply(topic);
     }
 }

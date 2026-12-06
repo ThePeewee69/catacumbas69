@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 
 import com.catacumbas69.catacommons.CatacommonsProperties;
 import com.catacumbas69.catacommons.events.EventPublisher;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -38,6 +39,25 @@ class ConsumerControlTest {
             Clock.systemUTC());
     private final ConsumerGate gate = control.register("audit", "persistent://catacumbas69/cataudit/audit",
             "cataudit", Set.of(ConnectionProbe.MONGODB));
+
+    @Test
+    void eachGate_isAGauge_oneWhilePaused() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        control.bindMeters(registry);
+        ConsumerGate later = control.register("tasks", "persistent://catacumbas69/cataudit/tasks", "cataudit",
+                Set.of());
+
+        assertThat(registry.get("catacumbas69.consumer.paused").tags("app", "cataudit", "consumer", "audit").gauge()
+                .value()).isZero();
+        gate.pauseAutomatically("MongoDB unavailable");
+        later.pauseManually("hugo");
+
+        // Decision 154: Prometheus' alert reads them, the gates registered before and after the registry
+        assertThat(registry.get("catacumbas69.consumer.paused").tags("consumer", "audit").gauge().value())
+                .isEqualTo(1.0);
+        assertThat(registry.get("catacumbas69.consumer.paused").tags("consumer", "tasks").gauge().value())
+                .isEqualTo(1.0);
+    }
 
     @Test
     void resumesAutomatically_onlyOnceTheDependencyAnswers() {

@@ -1,10 +1,7 @@
 package com.catacumbas69.catapulsar.model;
 
-import com.catacumbas69.catacommons.alerts.AlertSetting;
 import java.time.Instant;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
@@ -25,29 +22,32 @@ public class Setting {
     /** Cataudit base URL (ADR 0009). */
     public static final String CATAUDIT_URL = "catapulsar.cataudit-url";
 
-    /** Catametricas base URL (ADR 0013). */
-    public static final String CATAMETRICAS_URL = "catapulsar.catametricas-url";
-
     /** UI auto-refresh interval, in seconds. */
     public static final String REFRESH_INTERVAL_SECONDS = "catapulsar.refresh-interval-seconds";
 
-    /** Catametricas' collection interval, in seconds; Catametricas reads it from the settings topic. */
-    public static final String COLLECT_INTERVAL_SECONDS = "catametricas.collect-interval-seconds";
+    /** Alertmanager base URL, from which the badge counts the alerts firing (orch.md decision 154). */
+    public static final String ALERTMANAGER_URL = "catapulsar.alertmanager-url";
 
-    /** Catavigia base URL (ADR 0015). */
-    public static final String CATAVIGIA_URL = "catapulsar.catavigia-url";
+    /** Grafana's address, which the badge and the overviews open (orch.md decision 154). */
+    public static final String GRAFANA_URL = "catapulsar.grafana-url";
 
     /**
-     * Deliveries before a message goes to its DLQ, read by Cataudit, Catametricas, Cataponte and Catavigia
-     * (ADR 0015).
+     * Deliveries before a message goes to its DLQ, read by every app with consumer control and by Cataponte
+     * (orch.md decision 154).
      */
     public static final String DLQ_MAX_DELIVERIES = "dlq.max-deliveries";
 
     /** Every shared setting. */
-    private static final Set<String> IDS = Stream.concat(
-            Stream.of(CATAPONTE_URL, CATAUDIT_URL, CATAMETRICAS_URL, CATAVIGIA_URL, REFRESH_INTERVAL_SECONDS,
-                    COLLECT_INTERVAL_SECONDS, DLQ_MAX_DELIVERIES),
-            AlertSetting.all().stream().map(AlertSetting::key)).collect(Collectors.toUnmodifiableSet());
+    private static final Set<String> IDS = Set.of(CATAPONTE_URL, CATAUDIT_URL, ALERTMANAGER_URL, GRAFANA_URL,
+            REFRESH_INTERVAL_SECONDS, DLQ_MAX_DELIVERIES);
+
+    /**
+     * The settings of Catametricas and Catavigia, removed with them (orch.md decision 154): published as tombstones
+     * at start-up, so the settings topic forgets them.
+     */
+    private static final Set<String> RETIRED = Set.of("catapulsar.catametricas-url", "catapulsar.catavigia-url",
+            "catametricas.collect-interval-seconds", "alerts.check-interval", "alerts.debounce", "alerts.backlog-limit",
+            "alerts.collection-stale-intervals");
 
     @Id
     private String id;
@@ -121,5 +121,14 @@ public class Setting {
      */
     public static Set<String> ids() {
         return IDS;
+    }
+
+    /**
+     * Returns the ids of the settings removed with Catametricas and Catavigia (orch.md decision 154).
+     *
+     * @return the ids (= topic keys), published as tombstones at start-up
+     */
+    public static Set<String> retired() {
+        return RETIRED;
     }
 }

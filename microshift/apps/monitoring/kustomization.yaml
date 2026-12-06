@@ -10,6 +10,7 @@ resources:
   - apps-podmonitor.yaml
   - pulsar-podmonitor.yaml
   - recyclarr-podmonitor.yaml
+  - catacumbas69-alerts.yaml   # the apps' alerts, Catavigia's before (orch.md decision 154)
 generatorOptions:
   disableNameSuffixHash: true
   labels:

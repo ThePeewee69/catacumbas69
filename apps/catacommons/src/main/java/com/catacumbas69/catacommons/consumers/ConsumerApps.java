@@ -9,8 +9,8 @@ import org.apache.pulsar.client.admin.PulsarAdminException;
 /**
  * Finds the apps whose consumers are controlled (orch.md decision 118): those whose namespace
  * {@code catacumbas69/<app>} has a {@code consumers} topic, which catacommons creates when an app turns its consumer
- * control on. Catapulsar's Consumers panel and Catavigia's {@code consumer.paused} read them, so neither names an
- * app in its code and a new app is found on its own.
+ * control on. Catapulsar's Consumers panel reads them, so it names no app in its code and a new app is found on its
+ * own.
  */
 public final class ConsumerApps {
 

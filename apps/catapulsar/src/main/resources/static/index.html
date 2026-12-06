@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Catapulsar</title>
     <link rel="icon" type="image/svg+xml" href="/catapulsar-icon.svg" />
-    <link rel="stylesheet" href="/catapulsar.css?v=30" />
-    <script src="/catapulsar.js?v=30" defer></script>
+    <link rel="stylesheet" href="/catapulsar.css?v=31" />
+    <script src="/catapulsar.js?v=31" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.14.8/cdn.min.js" defer></script>
   </head>
   <body x-data="app()">
@@ -42,19 +42,19 @@
               aria-controls="settings-panel-refresh"
               @click="settings.tab = 'refresh'"
             >
-              ⏱ Refresh &amp; collection
+              ⏱ Refresh
             </button>
             <button
               type="button"
               role="tab"
               class="tab"
-              id="settings-tab-alerts"
-              :class="{ active: settings.tab === 'alerts' }"
-              :aria-selected="settings.tab === 'alerts'"
-              aria-controls="settings-panel-alerts"
-              @click="settings.tab = 'alerts'"
+              id="settings-tab-deadletters"
+              :class="{ active: settings.tab === 'deadletters' }"
+              :aria-selected="settings.tab === 'deadletters'"
+              aria-controls="settings-panel-deadletters"
+              @click="settings.tab = 'deadletters'"
             >
-              🔔 Alerts
+              ☠ Dead letters
             </button>
           </div>
 
@@ -183,95 +183,95 @@
 
               <div class="divider"></div>
 
-              <div class="field settings-catametricas-url-field">
-                <label for="catametricas-url">Catametricas URL</label>
+              <div class="field settings-alertmanager-url-field">
+                <label for="alertmanager-url">Alertmanager URL</label>
                 <input
-                  id="catametricas-url"
+                  id="alertmanager-url"
                   type="url"
-                  x-model.trim="catametricas.draft"
-                  placeholder="http://catametricas:8083"
+                  x-model.trim="alertmanager.draft"
+                  placeholder="http://prometheus-kube-prometheus-alertmanager.monitoring.svc:9093"
                   autocomplete="off"
                   @keydown.enter="saveSettings()"
                 />
               </div>
               <p class="settings-hint">
-                Default (<span class="mono">CATAMETRICAS_URL</span>):
-                <span class="mono" x-text="catametricas.defaultUrl"></span>
-                <template x-if="catametricas.custom">
+                Default (<span class="mono">ALERTMANAGER_URL</span>):
+                <span class="mono" x-text="alertmanager.defaultUrl"></span>
+                <template x-if="alertmanager.custom">
                   <button
                     type="button"
                     class="link-btn"
-                    :disabled="catametricas.saving"
-                    @click="resetCatametricasUrl()"
+                    :disabled="alertmanager.saving"
+                    @click="resetUrlSetting(alertmanager, 'Alertmanager URL')"
                   >
                     use default
                   </button>
                 </template>
-                <br />Where the overviews read their statistics. Applies to every user immediately, is saved in MongoDB
-                and recorded in the audit log.
+                <br />Where the 🔔 badge counts the alerts firing (Prometheus' rules, orch.md decision 154). Applies to
+                every user immediately, is saved in MongoDB and recorded in the audit log.
               </p>
               <div class="health-row">
                 <button
                   type="button"
-                  class="btn btn-ghost settings-catametricas-check-btn"
-                  @click="checkCatametricas()"
+                  class="btn btn-ghost settings-alertmanager-check-btn"
+                  @click="checkAlertmanager()"
                 >
-                  <template x-if="catametricas.healthState==='checking'"
-                    ><span class="spinner settings-catametricas-check-spinner"></span
+                  <template x-if="alertmanager.healthState==='checking'"
+                    ><span class="spinner settings-alertmanager-check-spinner"></span
                   ></template>
-                  <template x-if="catametricas.healthState!=='checking'"><span>🩺</span></template>
-                  Check Catametricas
+                  <template x-if="alertmanager.healthState!=='checking'"><span>🩺</span></template>
+                  Check Alertmanager
                 </button>
-                <template x-if="catametricas.healthState==='ok'">
-                  <span class="health-msg ok">✓ <span x-text="catametricas.healthMsg"></span></span>
+                <template x-if="alertmanager.healthState==='ok'">
+                  <span class="health-msg ok">✓ <span x-text="alertmanager.healthMsg"></span></span>
                 </template>
-                <template x-if="catametricas.healthState==='error'">
-                  <span class="health-msg error">✕ <span x-text="catametricas.healthMsg"></span></span>
+                <template x-if="alertmanager.healthState==='error'">
+                  <span class="health-msg error">✕ <span x-text="alertmanager.healthMsg"></span></span>
                 </template>
               </div>
 
               <div class="divider"></div>
 
-              <div class="field settings-catavigia-url-field">
-                <label for="catavigia-url">Catavigia URL</label>
+              <div class="field settings-grafana-url-field">
+                <label for="grafana-url">Grafana URL</label>
                 <input
-                  id="catavigia-url"
+                  id="grafana-url"
                   type="url"
-                  x-model.trim="alerts.settings.draft"
-                  placeholder="http://catavigia:8085"
+                  x-model.trim="grafana.draft"
+                  placeholder="https://grafana.microshift.catacumbas69.com"
                   autocomplete="off"
                   @keydown.enter="saveSettings()"
                 />
               </div>
               <p class="settings-hint">
-                Default (<span class="mono">CATAVIGIA_URL</span>):
-                <span class="mono" x-text="alerts.settings.defaultUrl"></span>
-                <template x-if="alerts.settings.custom">
+                Default (<span class="mono">GRAFANA_URL</span>):
+                <span class="mono" x-text="grafana.defaultUrl"></span>
+                <template x-if="grafana.custom">
                   <button
                     type="button"
                     class="link-btn"
-                    :disabled="alerts.settings.saving"
-                    @click="resetCatavigiaUrl()"
+                    :disabled="grafana.saving"
+                    @click="resetUrlSetting(grafana, 'Grafana URL')"
                   >
                     use default
                   </button>
                 </template>
-                <br />Where the Alerts panel, the badge and the backlog limits come from. Applies to every user
-                immediately, is saved in MongoDB and recorded in the audit log.
+                <br />Grafana as your browser opens it: the 🔔 badge opens its alerts, and each overview row its Pulsar
+                dashboard. Applies to every user immediately, is saved in MongoDB and recorded in the audit log.
               </p>
               <div class="health-row">
-                <button type="button" class="btn btn-ghost settings-catavigia-check-btn" @click="checkCatavigia()">
-                  <template x-if="alerts.settings.healthState==='checking'"
-                    ><span class="spinner settings-catavigia-check-spinner"></span
+                <button type="button" class="btn btn-ghost settings-grafana-check-btn" @click="checkGrafana()">
+                  <template x-if="grafana.healthState==='checking'"
+                    ><span class="spinner settings-grafana-check-spinner"></span
                   ></template>
-                  <template x-if="alerts.settings.healthState!=='checking'"><span>🩺</span></template>
-                  Check Catavigia
+                  <template x-if="grafana.healthState!=='checking'"><span>🩺</span></template>
+                  Check Grafana
                 </button>
-                <template x-if="alerts.settings.healthState==='ok'">
-                  <span class="health-msg ok">✓ <span x-text="alerts.settings.healthMsg"></span></span>
+                <template x-if="grafana.healthState==='ok'">
+                  <span class="health-msg ok">✓ <span x-text="grafana.healthMsg"></span></span>
                 </template>
-                <template x-if="alerts.settings.healthState==='error'">
-                  <span class="health-msg error">✕ <span x-text="alerts.settings.healthMsg"></span></span>
+                <template x-if="grafana.healthState==='error'">
+                  <span class="health-msg error">✕ <span x-text="grafana.healthMsg"></span></span>
                 </template>
               </div>
             </section>
@@ -304,70 +304,14 @@
                 <br />How often the screen refreshes, for every user; saved in MongoDB and recorded in the audit log.
                 The on/off switch in the top bar only affects this browser.
               </p>
-
-              <div class="divider"></div>
-
-              <div class="field settings-collect-field">
-                <label for="collect-seconds">Catametricas collection interval (seconds)</label>
-                <input
-                  id="collect-seconds"
-                  type="number"
-                  step="1"
-                  :min="collect.min"
-                  :max="collect.max"
-                  x-model.number="collect.draft"
-                  @keydown.enter="saveSettings()"
-                />
-              </div>
-              <p class="settings-hint">
-                <span x-text="collect.min + '–' + collect.max + ' s · default ' + collect.defaultSeconds + ' s'"></span>
-                <template x-if="collect.custom">
-                  <button type="button" class="link-btn" @click="saveCollectInterval('DELETE')">use default</button>
-                </template>
-                <br />How often Catametricas reads every topic's statistics into MongoDB. Applies from its next
-                interval; saved in MongoDB and recorded in the audit log.
-              </p>
             </section>
 
             <section
-              id="settings-panel-alerts"
+              id="settings-panel-deadletters"
               role="tabpanel"
-              aria-labelledby="settings-tab-alerts"
-              x-show="settings.tab === 'alerts'"
+              aria-labelledby="settings-tab-deadletters"
+              x-show="settings.tab === 'deadletters'"
             >
-              <p class="settings-hint settings-alerts-hint">
-                Read by Catavigia before every round, for every user; saved in MongoDB and recorded in the audit log.
-              </p>
-              <template x-for="t in alertThresholds" :key="t.name">
-                <div>
-                  <div class="field settings-threshold-field">
-                    <label :for="'alert-threshold-' + t.name" x-text="thresholdInfo(t.name).label"></label>
-                    <input
-                      :id="'alert-threshold-' + t.name"
-                      :aria-label="thresholdInfo(t.name).label"
-                      type="number"
-                      step="1"
-                      :min="t.min"
-                      :max="t.max"
-                      x-model.number="t.draft"
-                      @keydown.enter="saveSettings()"
-                    />
-                  </div>
-                  <p class="settings-hint">
-                    <span x-text="fmtNum(t.min) + '–' + fmtNum(t.max) + ' · default ' + fmtNum(t.defaultValue)"></span>
-                    <template x-if="t.custom">
-                      <button type="button" class="link-btn" @click="saveAlertThreshold(t, 'DELETE')">
-                        use default
-                      </button>
-                    </template>
-                    <br /><span x-text="thresholdInfo(t.name).hint"></span>
-                  </p>
-                  <div class="divider"></div>
-                </div>
-              </template>
-              <template x-if="alertThresholds.length === 0">
-                <p class="muted settings-alerts-error">Alert settings could not be read.</p>
-              </template>
               <div class="field settings-dlq-field">
                 <label for="dlq-deliveries">Deliveries before a message goes to its dead-letter topic</label>
                 <input
@@ -387,9 +331,8 @@
                 </template>
                 <br />A message that keeps failing on its own is moved to
                 <span class="mono">&lt;topic&gt;-&lt;subscription&gt;-DLQ</span>
-                after this many deliveries (Cataudit, Catametricas, Catavigia and unordered Shared/Key_Shared bridges).
-                Outages do not count. Changing it makes them subscribe again; saved in MongoDB and recorded in the audit
-                log.
+                after this many deliveries (Cataudit, Catasonarr and unordered Shared/Key_Shared bridges). Outages do
+                not count. Changing it makes them subscribe again; saved in MongoDB and recorded in the audit log.
               </p>
             </section>
           </div>
@@ -399,7 +342,7 @@
             <button
               type="button"
               class="btn btn-primary"
-              :disabled="bridges.settings.saving || audit.settings.saving || alerts.settings.saving || auto.saving"
+              :disabled="bridges.settings.saving || audit.settings.saving || alertmanager.saving || grafana.saving || auto.saving"
               @click="saveSettings()"
             >
               Save
@@ -1137,8 +1080,7 @@
         <button
           type="button"
           class="btn btn-ghost bridges-btn alerts-btn topbar-panel-btn"
-          :class="{'active': alertsView}"
-          @click="alertsView ? (alertsView = false) : openAlerts()"
+          @click="openAlerts()"
           :title="alertBadgeTitle()"
         >
           <span aria-hidden="true">🔔</span>
@@ -1214,366 +1156,7 @@
       </nav>
 
       <div id="content">
-        <!-- ─ Alerts panel: open and archived alerts from Catavigia (ADR 0015) ─ -->
-        <template x-if="alertsView">
-          <div class="alerts-panel">
-            <div class="bridges-header">
-              <div>
-                <div class="alerts-title">Alerts</div>
-                <div class="muted alerts-subtitle">
-                  What Catavigia sees on the platform. It only watches: each alert takes you to where it is fixed.
-                </div>
-                <button type="button" class="cataponte-url" @click="openSettings()" title="Change the Catavigia URL">
-                  <span>Catavigia:</span>
-                  <span class="mono" x-text="alerts.settings.url || '…'"></span>
-                  <template x-if="alerts.settings.custom"><span class="tag tag-blue">custom</span></template>
-                  <span aria-hidden="true">✎</span>
-                </button>
-              </div>
-              <div class="alerts-head-actions">
-                <button
-                  type="button"
-                  class="btn btn-ghost alerts-thresholds-btn"
-                  @click="openSettings('alerts')"
-                  title="Thresholds: backlog limit, check interval, debounce"
-                >
-                  ⚙ Thresholds
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost alerts-refresh-btn"
-                  title="Refresh"
-                  @click="alerts.tab === 'open' ? loadAlerts() : loadAlertArchive()"
-                >
-                  ↺
-                </button>
-              </div>
-            </div>
-            <div class="tabs" role="tablist" aria-label="Alerts sections">
-              <button
-                type="button"
-                role="tab"
-                class="tab"
-                :class="{ active: alerts.tab === 'open' }"
-                :aria-selected="alerts.tab === 'open'"
-                @click="selectAlertsTab('open')"
-              >
-                Open
-                <span class="tab-count" x-show="alertBadge.open > 0" x-text="alertBadge.open"></span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                class="tab"
-                :class="{ active: alerts.tab === 'archived' }"
-                :aria-selected="alerts.tab === 'archived'"
-                @click="selectAlertsTab('archived')"
-              >
-                Archived
-              </button>
-            </div>
-
-            <!-- Open -->
-            <template x-if="alerts.tab === 'open'">
-              <div>
-                <template x-if="alerts.loading"
-                  ><div class="alerts-open-loading"><div class="spinner"></div></div
-                ></template>
-                <template x-if="!alerts.loading && alerts.error">
-                  <div class="card empty">
-                    <div class="big" aria-hidden="true">🔔</div>
-                    <p class="alerts-open-error-title">Alerts unavailable</p>
-                    <p class="muted alerts-open-error-text" x-text="alerts.error"></p>
-                  </div>
-                </template>
-                <template x-if="!alerts.loading && !alerts.error && alerts.open.length === 0">
-                  <div class="card empty">
-                    <div class="big" aria-hidden="true">✓</div>
-                    <p>No open alert.</p>
-                  </div>
-                </template>
-                <template x-if="!alerts.loading && !alerts.error && alerts.open.length > 0">
-                  <div>
-                    <div class="alerts-toolbar">
-                      <span
-                        class="muted alerts-open-count"
-                        x-text="alerts.open.length + ' open · ' + alerts.open.filter(a => !a.seenAt).length + ' not seen'"
-                      ></span>
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-xs"
-                        :disabled="alerts.busy || !alerts.open.some(a => !a.seenAt && !a.local)"
-                        @click="markAllAlertsSeen()"
-                      >
-                        Mark all seen
-                      </button>
-                    </div>
-                    <div class="table-wrap">
-                      <table class="card-table audit-table alerts-table">
-                        <thead>
-                          <tr>
-                            <th>Severity</th>
-                            <th>Alert</th>
-                            <th>Subject</th>
-                            <th>Open for</th>
-                            <th>Last seen</th>
-                            <th>Seen by</th>
-                            <th></th>
-                          </tr>
-                        </thead>
-                        <template x-for="a in alerts.open" :key="a.id">
-                          <tbody>
-                            <tr
-                              class="audit-row"
-                              :class="{ 'expanded': alerts.expanded === a.id, 'alert-unseen': !a.seenAt }"
-                              tabindex="0"
-                              :aria-expanded="alerts.expanded === a.id"
-                              @click="toggleAlert(alerts, a.id)"
-                              @keydown.enter.prevent="toggleAlert(alerts, a.id)"
-                              @keydown.space.prevent="toggleAlert(alerts, a.id)"
-                            >
-                              <td data-label="Severity">
-                                <span
-                                  class="tag"
-                                  :class="a.severity === 'critical' ? 'tag-failed' : 'tag-orange'"
-                                  x-text="a.severity"
-                                ></span>
-                              </td>
-                              <td data-label="Alert">
-                                <span class="mono" x-text="a.type"></span>
-                                <div class="muted alert-type-label" x-text="alertTypeLabel(a.type)"></div>
-                              </td>
-                              <td data-label="Subject" class="mono alert-subject" x-text="a.subject"></td>
-                              <td
-                                data-label="Open for"
-                                :title="auditTime(a.openedAt)"
-                                x-text="alertAge(a.openedAt)"
-                              ></td>
-                              <td
-                                data-label="Last seen"
-                                :title="auditTime(a.lastSeenAt)"
-                                x-text="alertAge(a.lastSeenAt) + ' ago'"
-                              ></td>
-                              <td
-                                data-label="Seen by"
-                                class="mono"
-                                x-text="a.seenBy || (a.local ? 'in memory' : '—')"
-                              ></td>
-                              <td class="cell-actions" @click.stop>
-                                <button
-                                  type="button"
-                                  class="btn btn-ghost btn-xs"
-                                  @click="runAlertAction(a)"
-                                  x-text="alertActionLabel(a)"
-                                ></button>
-                                <template x-if="!a.seenAt && !a.local">
-                                  <button
-                                    type="button"
-                                    class="btn btn-ghost btn-xs"
-                                    :disabled="alerts.busy"
-                                    @click="markAlertSeen(a)"
-                                  >
-                                    Mark seen
-                                  </button>
-                                </template>
-                              </td>
-                            </tr>
-                            <tr x-show="alerts.expanded === a.id" class="audit-detail-row">
-                              <td colspan="7">
-                                <div class="audit-detail">
-                                  <template x-if="auditPairs(a.details).length > 0">
-                                    <table class="audit-kv">
-                                      <thead>
-                                        <tr>
-                                          <th>Detail</th>
-                                          <th>Value</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        <template x-for="[k, v] in auditPairs(a.details)" :key="k">
-                                          <tr>
-                                            <td class="mono" x-text="k"></td>
-                                            <td class="payload" x-text="v"></td>
-                                          </tr>
-                                        </template>
-                                      </tbody>
-                                    </table>
-                                  </template>
-                                  <div class="muted audit-meta">
-                                    <span>Opened <span x-text="auditTime(a.openedAt)"></span></span>
-                                    <template x-if="a.seenAt"
-                                      ><span>Seen <span x-text="auditTime(a.seenAt)"></span></span
-                                    ></template>
-                                    <template x-if="a.local"
-                                      ><span
-                                        >Kept in memory by this Catavigia replica until MongoDB answers</span
-                                      ></template
-                                    >
-                                    <span>Id <span class="mono" x-text="a.id"></span></span>
-                                  </div>
-                                </div>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </template>
-                      </table>
-                    </div>
-                  </div>
-                </template>
-              </div>
-            </template>
-
-            <!-- Archived -->
-            <template x-if="alerts.tab === 'archived'">
-              <div>
-                <form class="audit-filters card" @submit.prevent="applyAlertFilters()">
-                  <div class="field">
-                    <label for="alerts-type">Type</label>
-                    <select id="alerts-type" x-model="alerts.archive.filters.type" @change="applyAlertFilters()">
-                      <option value="">All</option>
-                      <template x-for="t in alertTypes()" :key="t"><option :value="t" x-text="t"></option></template>
-                    </select>
-                  </div>
-                  <div class="field audit-filter-wide">
-                    <label for="alerts-subject">Subject starts with</label>
-                    <input
-                      id="alerts-subject"
-                      type="text"
-                      x-model="alerts.archive.filters.subject"
-                      placeholder="persistent://tenant/namespace/ · bridge name · app"
-                    />
-                  </div>
-                  <div class="field">
-                    <label for="alerts-period">Closed in</label>
-                    <select id="alerts-period" x-model="alerts.archive.filters.period" @change="applyAlertFilters()">
-                      <option value="24h">Last 24 hours</option>
-                      <option value="7d">Last 7 days</option>
-                      <option value="30d">Last 30 days</option>
-                      <option value="all">Everything</option>
-                    </select>
-                  </div>
-                  <div class="audit-filter-actions">
-                    <button type="submit" class="btn btn-primary alerts-archive-search-btn">Search</button>
-                    <button type="button" class="btn btn-ghost alerts-archive-clear-btn" @click="clearAlertFilters()">
-                      Clear
-                    </button>
-                  </div>
-                </form>
-                <template x-if="alerts.archive.loading"
-                  ><div class="alerts-archive-loading"><div class="spinner"></div></div
-                ></template>
-                <template x-if="!alerts.archive.loading && alerts.archive.error">
-                  <div class="card empty">
-                    <p class="alerts-archive-error" x-text="'Archive unavailable: ' + alerts.archive.error"></p>
-                  </div>
-                </template>
-                <template x-if="!alerts.archive.loading && !alerts.archive.error && alerts.archive.items.length === 0">
-                  <div class="card empty"><p>No closed alert for these filters.</p></div>
-                </template>
-                <template x-if="!alerts.archive.loading && !alerts.archive.error && alerts.archive.items.length > 0">
-                  <div>
-                    <div class="table-wrap">
-                      <table class="card-table audit-table alerts-table">
-                        <thead>
-                          <tr>
-                            <th>Severity</th>
-                            <th>Alert</th>
-                            <th>Subject</th>
-                            <th>Closed</th>
-                            <th>Was open</th>
-                            <th>Seen by</th>
-                          </tr>
-                        </thead>
-                        <template x-for="a in alerts.archive.items" :key="a.id">
-                          <tbody>
-                            <tr
-                              class="audit-row"
-                              :class="{ 'expanded': alerts.archive.expanded === a.id }"
-                              tabindex="0"
-                              :aria-expanded="alerts.archive.expanded === a.id"
-                              @click="toggleAlert(alerts.archive, a.id)"
-                              @keydown.enter.prevent="toggleAlert(alerts.archive, a.id)"
-                              @keydown.space.prevent="toggleAlert(alerts.archive, a.id)"
-                            >
-                              <td data-label="Severity">
-                                <span
-                                  class="tag"
-                                  :class="a.severity === 'critical' ? 'tag-failed' : 'tag-orange'"
-                                  x-text="a.severity"
-                                ></span>
-                              </td>
-                              <td data-label="Alert"><span class="mono" x-text="a.type"></span></td>
-                              <td data-label="Subject" class="mono alert-subject" x-text="a.subject"></td>
-                              <td data-label="Closed" class="muted audit-when" x-text="auditTime(a.closedAt)"></td>
-                              <td data-label="Was open" x-text="alertDuration(a.durationSeconds)"></td>
-                              <td data-label="Seen by" class="mono" x-text="a.seenBy || '—'"></td>
-                            </tr>
-                            <tr x-show="alerts.archive.expanded === a.id" class="audit-detail-row">
-                              <td colspan="6">
-                                <div class="audit-detail">
-                                  <template x-if="auditPairs(a.details).length > 0">
-                                    <table class="audit-kv">
-                                      <thead>
-                                        <tr>
-                                          <th>Detail (last seen)</th>
-                                          <th>Value</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        <template x-for="[k, v] in auditPairs(a.details)" :key="k">
-                                          <tr>
-                                            <td class="mono" x-text="k"></td>
-                                            <td class="payload" x-text="v"></td>
-                                          </tr>
-                                        </template>
-                                      </tbody>
-                                    </table>
-                                  </template>
-                                  <div class="muted audit-meta">
-                                    <span>Opened <span x-text="auditTime(a.openedAt)"></span></span>
-                                    <span>Last seen <span x-text="auditTime(a.lastSeenAt)"></span></span>
-                                    <template x-if="a.seenAt"
-                                      ><span>Seen <span x-text="auditTime(a.seenAt)"></span></span
-                                    ></template>
-                                    <span>Id <span class="mono" x-text="a.id"></span></span>
-                                  </div>
-                                </div>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </template>
-                      </table>
-                    </div>
-                    <div class="audit-pager">
-                      <button
-                        type="button"
-                        class="btn btn-ghost alerts-archive-prev-btn"
-                        :disabled="alerts.archive.page === 0"
-                        @click="alertArchiveGo(-1)"
-                      >
-                        ← Newer
-                      </button>
-                      <span
-                        class="muted"
-                        x-text="'Page ' + (alerts.archive.page + 1) + ' of ' + alertArchivePages() + ' · ' + alerts.archive.total + ' closed'"
-                      ></span>
-                      <button
-                        type="button"
-                        class="btn btn-ghost alerts-archive-next-btn"
-                        :disabled="alerts.archive.page + 1 >= alertArchivePages()"
-                        @click="alertArchiveGo(1)"
-                      >
-                        Older →
-                      </button>
-                    </div>
-                  </div>
-                </template>
-              </div>
-            </template>
-          </div>
-        </template>
-
-        <!-- ─ Consumers panel: the apps' consumers and the dead-letter topics (ADR 0015) ─ -->
+        <!-- ─ Consumers panel: the apps' consumers and the dead-letter topics (orch.md decision 154) ─ -->
         <template x-if="consumersView">
           <div class="consumers-panel">
             <div class="bridges-header">
@@ -1634,7 +1217,7 @@
                 </template>
                 <template x-if="!cons.loading && !cons.error && consumerGroups().length === 0">
                   <div class="card empty">
-                    <p>No consumer has reported yet. Cataudit and Catametricas publish their state every 10 s.</p>
+                    <p>No consumer has reported yet. Cataudit and Catasonarr publish their state every 10 s.</p>
                   </div>
                 </template>
                 <template x-for="g in consumerGroups()" :key="g.key">
@@ -2487,7 +2070,8 @@
           </div>
         </template>
 
-        <!-- ─ Overview: cluster (tenants), tenant (namespaces) or namespace (topics) — Catametricas statistics ─ -->
+        <!-- ─ Overview: cluster (tenants), tenant (namespaces) or namespace (topics) — the state now, read from Pulsar;
+             the history in Grafana (orch.md decision 154) ─ -->
         <template x-if="!panelOpen() && !sel.topic">
           <section class="overview" aria-labelledby="overview-title">
             <header class="overview-head">
@@ -2496,73 +2080,18 @@
                 <p class="muted overview-fresh" x-text="overviewFreshness()"></p>
               </div>
               <div class="overview-controls">
-                <button
-                  type="button"
+                <a
                   class="btn btn-ghost btn-xs"
-                  @click="collectNow()"
-                  :disabled="force.busy"
-                  title="Ask Catametricas to collect this view now (each namespace at most once every 5 s); recorded in the audit log"
+                  :href="grafanaLink(overview.data?.summary)"
+                  target="_blank"
+                  rel="noopener"
+                  x-show="grafanaLink(overview.data?.summary)"
+                  title="The history of this view: Pulsar's dashboards in Grafana"
                 >
-                  <template x-if="force.busy"><span class="spinner overview-collect-spinner"></span></template>
-                  <template x-if="!force.busy"><span aria-hidden="true">⟳</span></template>
-                  Collect now
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs live-toggle"
-                  :class="{ on: live.on }"
-                  :aria-pressed="live.on"
-                  x-show="overviewScope() === 'namespace'"
-                  @click="live.on ? stopLive() : startLive()"
-                  title="Collect this namespace every 5 s while this browser tab is visible; turns itself off after 10 minutes"
-                >
-                  <span class="live-dot" aria-hidden="true"></span> Live
-                </button>
-                <div class="seg" role="group" aria-label="Period">
-                  <template x-for="p in ['1h', '24h', '7d', '30d']" :key="p">
-                    <button
-                      type="button"
-                      :class="{ active: overview.period === p }"
-                      :aria-pressed="overview.period === p"
-                      @click="setOverviewPeriod(p)"
-                      x-text="p"
-                    ></button>
-                  </template>
-                </div>
-                <div class="seg" role="group" aria-label="Chart">
-                  <template
-                    x-for="[m, label] in Object.entries({ in: 'Published', out: 'Delivered', backlog: 'Backlog' })"
-                    :key="m"
-                  >
-                    <button
-                      type="button"
-                      :class="{ active: overview.metric === m }"
-                      :aria-pressed="overview.metric === m"
-                      @click="setOverviewMetric(m)"
-                      x-text="label"
-                    ></button>
-                  </template>
-                </div>
+                  <span aria-hidden="true">📈</span> History in Grafana ↗
+                </a>
               </div>
             </header>
-
-            <template x-if="live.on">
-              <div class="live-banner" role="status" aria-live="polite">
-                <span class="live-dot" aria-hidden="true"></span>
-                <strong>LIVE</strong>
-                <span>
-                  <span class="mono" x-text="live.scope"></span> collected every 5 s · only this namespace ·
-                  <span
-                    x-text="live.paused ? 'paused while this browser tab is hidden' : 'only while this tab is visible'"
-                  ></span>
-                  · turns off in <span class="mono" x-text="liveRemaining()"></span>
-                </span>
-                <template x-if="live.lastError">
-                  <span class="live-error" x-text="'· ' + live.lastError"></span>
-                </template>
-                <button type="button" class="btn btn-ghost btn-xs" @click="stopLive()">Stop</button>
-              </div>
-            </template>
 
             <template x-if="overview.loading">
               <div class="overview-loading"><div class="spinner"></div></div>
@@ -2570,7 +2099,6 @@
             <template x-if="!overview.loading && overview.error">
               <div class="card empty">
                 <p x-text="'Statistics unavailable: ' + overview.error"></p>
-                <button type="button" class="link-btn" @click="openSettings()">Check the Catametricas URL</button>
               </div>
             </template>
 
@@ -2579,102 +2107,55 @@
                 <div class="stats-grid">
                   <div class="stat-card">
                     <div class="stat-label">Backlog now</div>
-                    <div class="stat-value" x-text="fmtNum(overview.data.summary.current?.backlogMsgs ?? 0)"></div>
+                    <div class="stat-value" x-text="fmtNum(overview.data.summary.current.backlogMsgs)"></div>
                     <div
                       class="stat-sub"
-                      x-text="fmtBytes(overview.data.summary.current?.backlogBytes ?? 0) + ' waiting'"
+                      x-text="fmtBytes(overview.data.summary.current.backlogBytes) + ' waiting'"
                     ></div>
                   </div>
                   <div class="stat-card">
                     <div class="stat-label">Rate now</div>
-                    <div class="stat-value" x-text="fmt(overview.data.summary.current?.msgRateIn ?? 0)"></div>
+                    <div class="stat-value" x-text="fmt(overview.data.summary.current.msgRateIn)"></div>
                     <div
                       class="stat-sub"
-                      x-text="'msg/s in · ' + fmt(overview.data.summary.current?.msgRateOut ?? 0) + ' out'"
+                      x-text="'msg/s in · ' + fmt(overview.data.summary.current.msgRateOut) + ' out'"
                     ></div>
                   </div>
                   <div class="stat-card">
-                    <div class="stat-label" x-text="'Published · ' + overview.data.period"></div>
-                    <div class="stat-value" x-text="fmtNum(overview.data.summary.period.msgsIn)"></div>
-                    <div class="stat-sub" x-text="fmtBytes(overview.data.summary.period.bytesIn)"></div>
-                  </div>
-                  <div class="stat-card">
-                    <div class="stat-label" x-text="'Delivered · ' + overview.data.period"></div>
-                    <div class="stat-value" x-text="fmtNum(overview.data.summary.period.msgsOut)"></div>
-                    <div class="stat-sub" x-text="fmtBytes(overview.data.summary.period.bytesOut)"></div>
-                  </div>
-                  <div class="stat-card">
-                    <div class="stat-label">All time</div>
-                    <div class="stat-value" x-text="fmtCompact(overview.data.summary.total.msgsIn)"></div>
+                    <div class="stat-label">Throughput now</div>
+                    <div class="stat-value" x-text="fmtBytes(overview.data.summary.current.throughputIn) + '/s'"></div>
                     <div
                       class="stat-sub"
-                      x-text="'published · ' + fmtCompact(overview.data.summary.total.msgsOut) + ' delivered'"
+                      x-text="'in · ' + fmtBytes(overview.data.summary.current.throughputOut) + '/s out'"
                     ></div>
                   </div>
                   <div class="stat-card">
                     <div class="stat-label">Topics</div>
-                    <div class="stat-value" x-text="overview.data.summary.current?.topics ?? 0"></div>
+                    <div class="stat-value" x-text="overview.data.summary.current.topics"></div>
                     <div
                       class="stat-sub"
-                      x-text="(overview.data.summary.current?.subscriptions ?? 0) + ' subs · ' + (overview.data.summary.current?.producers ?? 0) + ' prod · ' + (overview.data.summary.current?.consumers ?? 0) + ' cons'"
+                      x-text="overview.data.summary.current.subscriptions + ' subs · ' + overview.data.summary.current.producers + ' prod · ' + overview.data.summary.current.consumers + ' cons'"
                     ></div>
                   </div>
                   <div class="stat-card">
                     <div class="stat-label">Storage</div>
-                    <div class="stat-value" x-text="fmtBytes(overview.data.summary.current?.storageSize ?? 0)"></div>
+                    <div class="stat-value" x-text="fmtBytes(overview.data.summary.current.storageSize)"></div>
                   </div>
                 </div>
 
-                <div class="card chart-card">
-                  <div class="card-title">
-                    <span class="dot"></span>
-                    <span
-                      x-text="{ in: 'Published', out: 'Delivered', backlog: 'Backlog' }[overview.metric] + ' · last ' + overview.data.period"
-                    ></span>
-                    <span class="chart-hover muted" x-show="overview.hover" x-text="overview.hover?.text"></span>
-                  </div>
-                  <div class="chart">
-                    <div class="chart-y" aria-hidden="true">
-                      <template x-for="(l, i) in chartModel().yLabels" :key="i"><span x-text="l"></span></template>
-                    </div>
-                    <div class="chart-plot">
-                      <svg
-                        viewBox="0 0 760 160"
-                        preserveAspectRatio="none"
-                        role="img"
-                        :aria-label="overviewTitle() + ' — ' + overview.metric + ' per bucket'"
-                        @mousemove="chartHover($event)"
-                        @mouseleave="overview.hover = null"
-                      >
-                        <line x1="0" y1="1" x2="760" y2="1" class="chart-grid" />
-                        <line x1="0" y1="80" x2="760" y2="80" class="chart-grid" />
-                        <line x1="0" y1="159" x2="760" y2="159" class="chart-grid" />
-                        <path :d="chartModel().line" class="chart-line" vector-effect="non-scaling-stroke" />
-                        <line
-                          x-show="overview.hover"
-                          :x1="overview.hover?.x ?? 0"
-                          :x2="overview.hover?.x ?? 0"
-                          y1="0"
-                          y2="160"
-                          class="chart-cursor"
-                          vector-effect="non-scaling-stroke"
-                        />
-                      </svg>
-                      <div class="chart-x" aria-hidden="true">
-                        <template x-for="(l, i) in chartModel().xLabels" :key="i"
-                          ><span x-text="l.text"></span
-                        ></template>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <template x-if="overview.data.unread.length > 0">
+                  <p
+                    class="muted overview-unread"
+                    x-text="'Not read, left out: ' + overview.data.unread.join(', ')"
+                  ></p>
+                </template>
 
                 <div class="card">
                   <div class="card-title"><span class="dot"></span><span x-text="overviewRowLabel()"></span></div>
-                  <template x-if="overviewRows().length === 0">
+                  <template x-if="overview.data.rows.length === 0">
                     <p class="muted overview-empty">Nothing here yet.</p>
                   </template>
-                  <template x-if="overviewRows().length > 0">
+                  <template x-if="overview.data.rows.length > 0">
                     <div class="table-wrap">
                       <table class="card-table overview-table">
                         <thead>
@@ -2682,18 +2163,14 @@
                             <th scope="col">Name</th>
                             <th scope="col">Backlog</th>
                             <th scope="col">Rate now</th>
+                            <th scope="col">Throughput now</th>
                             <th scope="col">Storage</th>
-                            <th scope="col" x-text="'Last ' + overview.data.period"></th>
-                            <th scope="col">All time</th>
-                            <th
-                              scope="col"
-                              x-text="{ in: 'Published', out: 'Delivered', backlog: 'Backlog' }[overview.metric]"
-                            ></th>
+                            <th scope="col">Grafana</th>
                           </tr>
                         </thead>
                         <tbody>
-                          <template x-for="row in overviewRows()" :key="row.name">
-                            <tr :class="{ clickable: canDrill(row), gone: row.gone }" @click="drill(row)">
+                          <template x-for="row in overview.data.rows" :key="row.name">
+                            <tr :class="{ clickable: canDrill(row) }" @click="drill(row)">
                               <td data-label="Name">
                                 <template x-if="canDrill(row)">
                                   <button
@@ -2707,83 +2184,49 @@
                                   <span
                                     class="row-name"
                                     x-text="row.name"
-                                    :title="row.gone ? 'No longer exists; its history still counts' : (overviewScope() === 'namespace' ? 'Partitioned topic: open a partition in the sidebar' : '')"
+                                    title="Partitioned topic: open a partition in the sidebar"
                                   ></span>
                                 </template>
-                                <template x-if="row.gone"><span class="tag tag-binary">deleted</span></template>
                                 <div
                                   class="row-sub muted"
-                                  x-show="row.current"
                                   x-text="overviewScope() === 'namespace'
-                                   ? (row.current?.partitions > 1 ? row.current.partitions + ' partitions · ' : '') + (row.current?.subscriptions ?? 0) + ' subs · ' + (row.current?.producers ?? 0) + ' prod · ' + (row.current?.consumers ?? 0) + ' cons'
-                                   : (row.current?.topics ?? 0) + ' topics · ' + (row.current?.subscriptions ?? 0) + ' subs · ' + (row.current?.consumers ?? 0) + ' cons'"
+                                   ? (row.current.partitions > 1 ? row.current.partitions + ' partitions · ' : '') + row.current.subscriptions + ' subs · ' + row.current.producers + ' prod · ' + row.current.consumers + ' cons'
+                                   : row.current.topics + ' topics · ' + row.current.subscriptions + ' subs · ' + row.current.consumers + ' cons'"
                                 ></div>
                               </td>
                               <td data-label="Backlog">
-                                <template x-if="row.current">
-                                  <div>
-                                    <span
-                                      :class="row.current.backlogMsgs ? 'num-strong' : 'muted'"
-                                      x-text="fmtNum(row.current.backlogMsgs)"
-                                    ></span>
-                                    <div class="row-sub muted" x-text="fmtBytes(row.current.backlogBytes)"></div>
-                                    <div
-                                      class="row-sub muted"
-                                      x-show="isCollectTasksRow(row)"
-                                      title="A scheduled collection of this namespace is itself a task on this topic, acknowledged only when the collection ends"
-                                    >
-                                      may include the task being collected
-                                    </div>
-                                  </div>
-                                </template>
-                                <template x-if="!row.current"><span class="muted">—</span></template>
+                                <span
+                                  :class="row.current.backlogMsgs ? 'num-strong' : 'muted'"
+                                  x-text="fmtNum(row.current.backlogMsgs)"
+                                ></span>
+                                <div class="row-sub muted" x-text="fmtBytes(row.current.backlogBytes)"></div>
                               </td>
                               <td data-label="Rate now">
-                                <template x-if="row.current">
-                                  <div>
-                                    <span x-text="fmt(row.current.msgRateIn) + ' in'"></span>
-                                    <div class="row-sub muted" x-text="fmt(row.current.msgRateOut) + ' out /s'"></div>
-                                  </div>
-                                </template>
-                                <template x-if="!row.current"><span class="muted">—</span></template>
+                                <span x-text="fmt(row.current.msgRateIn) + ' in'"></span>
+                                <div class="row-sub muted" x-text="fmt(row.current.msgRateOut) + ' out /s'"></div>
+                              </td>
+                              <td data-label="Throughput now">
+                                <span x-text="fmtBytes(row.current.throughputIn) + '/s in'"></span>
+                                <div
+                                  class="row-sub muted"
+                                  x-text="fmtBytes(row.current.throughputOut) + '/s out'"
+                                ></div>
                               </td>
                               <td data-label="Storage">
-                                <span
-                                  :class="{ muted: !row.current }"
-                                  x-text="row.current ? fmtBytes(row.current.storageSize) : '—'"
-                                ></span>
+                                <span x-text="fmtBytes(row.current.storageSize)"></span>
                               </td>
-                              <td :data-label="'Last ' + overview.data.period">
-                                <template x-if="row.period">
-                                  <div>
-                                    <span x-text="fmtNum(row.period.msgsIn) + ' in'"></span>
-                                    <div
-                                      class="row-sub muted"
-                                      x-text="fmtNum(row.period.msgsOut) + ' out · ' + fmtBytes(row.period.bytesIn)"
-                                    ></div>
-                                  </div>
-                                </template>
-                                <template x-if="!row.period"><span class="muted">—</span></template>
-                              </td>
-                              <td data-label="All time">
-                                <template x-if="row.total">
-                                  <div>
-                                    <span x-text="fmtCompact(row.total.msgsIn) + ' in'"></span>
-                                    <div class="row-sub muted" x-text="fmtCompact(row.total.msgsOut) + ' out'"></div>
-                                  </div>
-                                </template>
-                                <template x-if="!row.total"><span class="muted">—</span></template>
-                              </td>
-                              <td
-                                :data-label="{ in: 'Published', out: 'Delivered', backlog: 'Backlog' }[overview.metric]"
-                                class="spark-cell"
-                              >
-                                <svg class="spark" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
-                                  <path
-                                    :d="linePath(overviewSeries(row), 120, 28)"
-                                    vector-effect="non-scaling-stroke"
-                                  />
-                                </svg>
+                              <td data-label="History">
+                                <a
+                                  class="link-btn grafana-link"
+                                  :href="grafanaLink(row)"
+                                  target="_blank"
+                                  rel="noopener"
+                                  x-show="grafanaLink(row)"
+                                  @click.stop
+                                  :title="'The history of ' + row.name + ' in Grafana'"
+                                  :aria-label="'History of ' + row.name + ' in Grafana'"
+                                  >📈 ↗</a
+                                >
                               </td>
                             </tr>
                           </template>
@@ -2863,7 +2306,6 @@
                                 <th>Name</th>
                                 <th>Type</th>
                                 <th>Backlog</th>
-                                <th>Limit</th>
                                 <th>Msg/s</th>
                                 <th>Consumers</th>
                                 <th></th>
@@ -2893,62 +2335,7 @@
                                   </td>
                                   <td data-label="Type"><span class="tag tag-blue" x-text="sub.type ?? '-'"></span></td>
                                   <td data-label="Backlog">
-                                    <span
-                                      class="mono"
-                                      :class="{ 'over-limit': subHasLimit(name) && subLimit(name) != null && (sub.msgBacklog ?? 0) > subLimit(name) }"
-                                      x-text="fmtNum(sub.msgBacklog ?? 0)"
-                                    ></span>
-                                  </td>
-                                  <td data-label="Limit" class="sub-limit">
-                                    <template x-if="subLimits.editing !== name">
-                                      <button
-                                        type="button"
-                                        class="link-btn"
-                                        :disabled="!subHasLimit(name) || subLimits.global == null"
-                                        :title="!subHasLimit(name) ? 'Not watched by the backlog alert'
-                                                  : subLimits.global == null ? 'Catavigia does not answer: ' + subLimits.error
-                                                  : 'Change the backlog limit of this subscription'"
-                                        @click="editSubLimit(name)"
-                                      >
-                                        <span x-text="subLimitLabel(name)"></span>
-                                        <span x-show="subHasLimit(name) && subLimits.global != null" aria-hidden="true"
-                                          >✎</span
-                                        >
-                                      </button>
-                                    </template>
-                                    <template x-if="subLimits.editing === name">
-                                      <form class="sub-limit-form" @submit.prevent="saveSubLimit(name, 'PUT')">
-                                        <input
-                                          type="number"
-                                          min="1"
-                                          max="1000000000"
-                                          step="1"
-                                          x-model.number="subLimits.draft"
-                                          aria-label="Backlog limit"
-                                          @keydown.escape="subLimits.editing = null"
-                                        />
-                                        <button
-                                          type="submit"
-                                          class="btn btn-primary btn-xs"
-                                          :disabled="subLimits.saving"
-                                        >
-                                          Save
-                                        </button>
-                                        <template x-if="subOwnLimit(name) != null">
-                                          <button
-                                            type="button"
-                                            class="link-btn"
-                                            :disabled="subLimits.saving"
-                                            @click="saveSubLimit(name, 'DELETE')"
-                                          >
-                                            use global
-                                          </button>
-                                        </template>
-                                        <button type="button" class="link-btn" @click="subLimits.editing = null">
-                                          cancel
-                                        </button>
-                                      </form>
-                                    </template>
+                                    <span class="mono" x-text="fmtNum(sub.msgBacklog ?? 0)"></span>
                                   </td>
                                   <td data-label="Msg/s" x-text="fmt(sub.msgRateOut ?? 0)"></td>
                                   <td data-label="Consumers">
@@ -2968,16 +2355,16 @@
                                     </button>
                                   </td>
                                   <td class="cell-actions">
-                                    <button
-                                      type="button"
+                                    <a
                                       class="btn btn-ghost btn-xs"
-                                      :aria-expanded="!!subHistory.open[name]"
-                                      :class="{ active: subHistory.open[name] }"
-                                      title="History of this subscription (Catametricas)"
-                                      @click="toggleSubHistory(name)"
+                                      :href="grafanaTopicLink()"
+                                      target="_blank"
+                                      rel="noopener"
+                                      x-show="grafanaTopicLink()"
+                                      title="The history of this topic and its subscriptions: Pulsar's topic dashboard in Grafana"
+                                      aria-label="History in Grafana"
+                                      >📈 ↗</a
                                     >
-                                      📈
-                                    </button>
                                     <span
                                       class="tag tag-binary"
                                       x-show="isSystemSub(name)"
@@ -2996,102 +2383,9 @@
                                     </button>
                                   </td>
                                 </tr>
-                                <template x-if="subHistory.open[name]">
-                                  <tr class="sub-history-row">
-                                    <td colspan="7">
-                                      <div class="sub-history">
-                                        <div class="sub-history-head">
-                                          <span class="muted"
-                                            >History of <span class="mono" x-text="name"></span> · backlog (line, max
-                                            shaded) and delivered (bars), from Catametricas</span
-                                          >
-                                          <div class="period-switch">
-                                            <template x-for="p in ['1h', '24h', '7d', '30d']" :key="p">
-                                              <button
-                                                type="button"
-                                                class="btn btn-ghost btn-xs"
-                                                :class="{ active: subHistory.period === p }"
-                                                @click="setSubHistoryPeriod(p)"
-                                                x-text="p"
-                                              ></button>
-                                            </template>
-                                          </div>
-                                        </div>
-                                        <template x-if="subHistory.loading[name] && !subHistory.data[name]">
-                                          <div class="sub-history-loading">
-                                            <div class="spinner"></div>
-                                          </div>
-                                        </template>
-                                        <template x-if="subHistory.error[name]">
-                                          <p
-                                            class="muted sub-history-error"
-                                            x-text="'History unavailable: ' + subHistory.error[name]"
-                                          ></p>
-                                        </template>
-                                        <template x-if="subHistory.data[name] && !subHistory.error[name]">
-                                          <div>
-                                            <template x-if="subChartModel(name).empty">
-                                              <p class="muted sub-history-empty">No history for this period yet.</p>
-                                            </template>
-                                            <div class="sub-chart" x-show="!subChartModel(name).empty">
-                                              <div class="sub-chart-y">
-                                                <template x-for="(l, i) in subChartModel(name).yLabels" :key="i"
-                                                  ><span x-text="l"></span
-                                                ></template>
-                                              </div>
-                                              <svg
-                                                viewBox="0 0 760 140"
-                                                preserveAspectRatio="none"
-                                                class="sub-chart-svg"
-                                                @mousemove="subChartHover(name, $event)"
-                                                @mouseleave="subHistory.hover = null"
-                                              >
-                                                <path class="sub-chart-bar" :d="subChartModel(name).barsPath"></path>
-                                                <path class="sub-chart-max" :d="subChartModel(name).maxLine"></path>
-                                                <path class="sub-chart-line" :d="subChartModel(name).line"></path>
-                                                <line
-                                                  class="sub-chart-limit"
-                                                  x1="0"
-                                                  :x2="subChartModel(name).width"
-                                                  x-show="subChartModel(name).limitY != null"
-                                                  :y1="subChartModel(name).limitY ?? 0"
-                                                  :y2="subChartModel(name).limitY ?? 0"
-                                                ></line>
-                                                <line
-                                                  class="chart-hover-line"
-                                                  x-show="subHistory.hover && subHistory.hover.name === name"
-                                                  :x1="subHistory.hover?.x ?? 0"
-                                                  :x2="subHistory.hover?.x ?? 0"
-                                                  y1="0"
-                                                  :y2="subChartModel(name).height"
-                                                ></line>
-                                              </svg>
-                                            </div>
-                                            <div class="sub-chart-x" x-show="!subChartModel(name).empty">
-                                              <template x-for="(l, i) in subChartModel(name).xLabels" :key="i"
-                                                ><span x-text="l.text"></span
-                                              ></template>
-                                            </div>
-                                            <div class="muted sub-chart-legend">
-                                              <span
-                                                x-text="subHistory.hover && subHistory.hover.name === name ? subHistory.hover.text
-                                                        : 'Delivered bars scale to ' + fmtCompact(subChartModel(name).outTop) + ' per bucket'"
-                                              ></span>
-                                              <template x-if="subChartModel(name).limitY != null">
-                                                <span
-                                                  >· dashed line: limit <span x-text="fmtNum(subLimit(name))"></span
-                                                ></span>
-                                              </template>
-                                            </div>
-                                          </div>
-                                        </template>
-                                      </div>
-                                    </td>
-                                  </tr>
-                                </template>
                                 <template x-if="subConsumersOpen[name] && (sub.consumers ?? []).length">
                                   <tr class="consumers-row">
-                                    <td colspan="7">
+                                    <td colspan="6">
                                       <table class="card-table consumers-table">
                                         <thead>
                                           <tr>
@@ -3466,7 +2760,6 @@
           type="button"
           class="mobile-tab"
           data-testid="nav-alerts"
-          :aria-current="alertsView ? 'page' : null"
           :title="alertBadgeTitle()"
           @click="openAlerts()"
         >

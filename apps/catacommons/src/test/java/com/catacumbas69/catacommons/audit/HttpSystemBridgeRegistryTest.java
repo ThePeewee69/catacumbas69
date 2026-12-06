@@ -45,26 +45,26 @@ class HttpSystemBridgeRegistryTest {
 
     @Test
     void register_putsTheBridgeByName_withTheAppAsActor() {
-        HttpSystemBridgeRegistry registry = new HttpSystemBridgeRegistry(this::url, "catametricas",
+        HttpSystemBridgeRegistry registry = new HttpSystemBridgeRegistry(this::url, "cataudit",
                 Duration.ofSeconds(2));
 
-        registry.register(SystemBridge.audit("catametricas"));
+        registry.register(SystemBridge.audit("cataudit"));
 
         assertThat(method.get()).isEqualTo("PUT");
-        assertThat(path.get()).isEqualTo("/api/v1/bridges/system/audit-catametricas");
-        assertThat(app.get()).isEqualTo("catametricas");
-        assertThat(body.get()).contains("\"name\":\"audit-catametricas\"",
-                "\"topic\":\"persistent://catacumbas69/catametricas/events\"",
+        assertThat(path.get()).isEqualTo("/api/v1/bridges/system/audit-cataudit");
+        assertThat(app.get()).isEqualTo("cataudit");
+        assertThat(body.get()).contains("\"name\":\"audit-cataudit\"",
+                "\"topic\":\"persistent://catacumbas69/cataudit/events\"",
                 "\"topic\":\"persistent://catacumbas69/cataudit/audit\"", "\"subscriptionType\":\"Failover\"");
     }
 
     @Test
     void register_throws_whenCataponteRefuses() {
         status = 400;
-        HttpSystemBridgeRegistry registry = new HttpSystemBridgeRegistry(this::url, "catametricas",
+        HttpSystemBridgeRegistry registry = new HttpSystemBridgeRegistry(this::url, "cataudit",
                 Duration.ofSeconds(2));
 
-        assertThatThrownBy(() -> registry.register(SystemBridge.audit("catametricas")))
+        assertThatThrownBy(() -> registry.register(SystemBridge.audit("cataudit")))
                 .isInstanceOf(RuntimeException.class);
     }
 
