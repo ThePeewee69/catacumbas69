@@ -1310,6 +1310,7 @@ async function detailPage(id) {
       el('div', {}, ['Goes by: ', nameChoice(s)]),
       el('div', { className: 'toolbar' }, [
         el('label', {}, [monitored, ' Monitored']),
+        button('Edit…', 'Its quality profile, new seasons, series type and season folders', () => editSeriesDialog(s)),
         el('button', {
           type: 'button',
           textContent: 'Refresh',
@@ -1764,6 +1765,86 @@ function episodeFileCell(s, e, f, profile) {
       'danger',
     ),
     badge,
+  ]);
+}
+
+/**
+ * Changes a series as Sonarr's Edit does (orch.md decision 152): its quality profile, whether new seasons are
+ * monitored, its type and season folders. A new profile grades its files again (Wanted → Cutoff unmet); nothing is
+ * searched for. The folder and tags are not changed here.
+ *
+ * @param {object} s the series
+ */
+async function editSeriesDialog(s) {
+  let profiles;
+  try {
+    profiles = await profilesDefaultFirst();
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
+  const profile = select(
+    profiles.map((p) => [p.id, p.name]),
+    s.qualityProfileId,
+    { tip: 'The qualities Catasonarr may download for it, and the one it aims for (★ the default)' },
+  );
+  const newItems = select(
+    [
+      ['all', 'Monitored'],
+      ['none', 'Not monitored'],
+    ],
+    s.monitorNewItems || 'all',
+    { tip: 'Whether the seasons TVmaze adds later are monitored' },
+  );
+  const type = select(
+    ['standard', 'daily', 'anime'].map((t) => [t, t]),
+    s.seriesType || 'standard',
+    { tip: 'How episodes are numbered: standard (S01E01), daily (by date) or anime (absolute numbers)' },
+  );
+  const seasonFolder = el('input', {
+    type: 'checkbox',
+    checked: s.seasonFolder,
+    tip: 'Keep each season in its own folder (Season 01, Season 02, …); files already there are not moved',
+  });
+  const save = async (e) => {
+    const change = {
+      seriesIds: [s.id],
+      qualityProfileId: Number(profile.value),
+      monitorNewItems: newItems.value,
+      seriesType: type.value,
+      seasonFolder: seasonFolder.checked,
+    };
+    e.currentTarget.disabled = true;
+    try {
+      await api('PUT', '/api/v3/series/editor', change);
+      dialog.close();
+      toast(
+        change.qualityProfileId === s.qualityProfileId
+          ? `${s.title} saved`
+          : `${s.title} saved: its files are graded again on the new profile`,
+      );
+      route();
+    } catch (err) {
+      toast(err.message, true);
+      e.currentTarget.disabled = false;
+    }
+  };
+  const dialog = modal(`Edit ${s.title}`, [
+    el('div', { className: 'form' }, [
+      ...formRow('Quality profile', profile),
+      ...formRow('New seasons', newItems),
+      ...formRow('Series type', type),
+      ...formRow('Season folders', seasonFolder),
+    ]),
+    el('p', {
+      className: 'muted small',
+      textContent:
+        'A new quality profile grades the files on disk again (Wanted → Cutoff unmet); the searches do the rest, as in Sonarr.',
+    }),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without saving', () => dialog.close()),
+      button('Save', `Save ${s.title}`, save, 'primary'),
+    ]),
   ]);
 }
 

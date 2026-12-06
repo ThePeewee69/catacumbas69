@@ -211,6 +211,8 @@ each file's score (the points of its custom formats in the profile) beside its q
 and average with how it comes about, on its page (*On disk*) and in the lists of a profile's series and of the
 series with files of a quality (Media management → Qualities). **★ Default profile**: Add series and the library
 import start on it, the API uses it when no profile is sent, and *Apply the default…* gives it to series chosen.
+**Edit…** on a series' page (decision 152), as Sonarr's: its quality profile, whether new seasons are monitored,
+its type and season folders; a new profile grades its files again, nothing is searched for.
 **Sizes** (decision 152, Media management → Qualities): each quality's minimum, preferred and maximum MB per minute.
 **Cap on each episode** (the profile's editor, *Size*): Catasonarr's own, e.g. 2 GB for episodes up to 45 minutes;
 a season pack passes when each episode fits. **TRaSH Guides**: *Match with TRaSH* gives the custom formats their

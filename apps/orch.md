@@ -2426,4 +2426,7 @@ Catasonarr (2026-11-21):
      one in Recyclarr's folder whole. (j) **`NetRegex` refuses unbalanced parentheses**, as .NET does: a group never
      closed (`(x265`) or a `)` without its `(` (`x265)`) was closed at the end, or cut the pattern there, without a
      word; now it is "Not enough )'s" / "Too many )'s", so a custom format with one is refused (decision 151's test
-     expected it). Every pattern of the parser and every TRaSH Guides custom format still compiles.
+     expected it). Every pattern of the parser and every TRaSH Guides custom format still compiles. (k) **Edit…**
+     on a series' page, as Sonarr's Edit: its quality profile (★ the default first), new seasons monitored or not,
+     series type and season folders, through `PUT /api/v3/series/editor` (`series.updated`, and a new profile grades
+     its files again: Wanted → Cutoff unmet). Nothing is searched for; the folder and tags stay as they are.
