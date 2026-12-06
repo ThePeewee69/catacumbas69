@@ -9,7 +9,8 @@
 #   1. the ArgoCD Applications catametricas and catavigia, with their resources (the root Application may have
 #      removed the Applications already: then what they left in catacumbas69-apps is deleted by name);
 #   2. the system bridges audit-catametricas and audit-catavigia in Cataponte (through its API, so it is audited);
-#   3. the Pulsar namespaces catacumbas69/catametricas and catacumbas69/catavigia, with their topics and DLQs;
+#   3. the Pulsar namespaces catacumbas69/catametricas and catacumbas69/catavigia, with their topics and DLQs
+#      (topic by topic: the broker does not allow a forced namespace delete);
 #   4. in MongoDB (database catacumbas69): every collection catametricas_* and catavigia_*, and the settings of the
 #      two apps in catapulsar_settings. The new Catapulsar forgets them on the settings topic when it starts.
 # Nothing is kept: there is no copy. Run it again safely: what is gone is skipped.
@@ -25,7 +26,7 @@ fail() {  # a refusal that cannot go unnoticed: red on a terminal; $2 = what cha
   exit 1
 }
 
-[[ $# -eq 0 ]] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ $# -eq 0 ]] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 ssh -o BatchMode=yes "$MELOES" 'oc whoami' >/dev/null || fail "ssh $MELOES 'oc whoami' failed: is the ssh key set up?"
 
 # Every step runs on meloes in bash (meloes' login shell is fish); $1 = what to do: list or delete
@@ -51,8 +52,11 @@ d.getCollectionNames().filter(c => /^(catametricas|catavigia)_/.test(c))
   .forEach(c => { d.getCollection(c).drop(); print('    dropped ' + c); });
 print('    settings removed: ' + d.catapulsar_settings.deleteMany({ _id: { \$in: $RETIRED } }).deletedCount);"
 
+padmin() {  # pulsar-admin in the broker's pod
+  oc -n pulsar exec deploy/pulsar -c pulsar -- bin/pulsar-admin "$@"
+}
 pulsar_namespaces() {  # the namespaces of the tenant catacumbas69, one per line
-  oc -n pulsar exec deploy/pulsar -c pulsar -- bin/pulsar-admin namespaces list catacumbas69 2>/dev/null || true
+  padmin namespaces list catacumbas69 2>/dev/null || true
 }
 
 # ── Cataponte's API, through a port-forward on meloes ──
@@ -104,10 +108,9 @@ for a in "${APPS[@]}"; do
     echo "    $a deleted, with its resources"
   fi
 done
-for a in "${APPS[@]}"; do
-  oc -n "$NS" delete deploy/"$a" svc/"$a" route/"$a" configmap/"$a"-config --ignore-not-found >/dev/null
-done
-echo "    nothing of them left in $NS"
+left=$(oc -n "$NS" delete deploy/catametricas svc/catametricas route/catametricas configmap/catametricas-config \
+  deploy/catavigia svc/catavigia route/catavigia configmap/catavigia-config --ignore-not-found)
+if [[ -n "$left" ]]; then sed 's/^/    /' <<<"$left"; else echo "    nothing of them left in $NS"; fi
 
 echo "2. Bridges in Cataponte"
 start_forward
@@ -117,13 +120,40 @@ bridge_ids | while read -r id name; do
 done
 
 echo "3. Pulsar namespaces"
+# The broker refuses a forced namespace delete (forceDeleteNamespaceAllowed=false): its topics go first, then the
+# empty namespace. Topics are no longer created there on their own, or a reader still open (Catapulsar's on the
+# consumers topic) would bring its topic back in between; a namespace still not empty is tried again.
+err=$(mktemp)
 namespaces=$(pulsar_namespaces)
 for a in "${APPS[@]}"; do
-  if grep -qx "catacumbas69/$a" <<<"$namespaces"; then
-    oc -n pulsar exec deploy/pulsar -c pulsar -- bin/pulsar-admin namespaces delete -f "catacumbas69/$a"
-    echo "    catacumbas69/$a deleted, with its topics"
+  ns="catacumbas69/$a"
+  if ! grep -qx "$ns" <<<"$namespaces"; then
+    echo "    $ns: already gone"
+    continue
   fi
+  padmin namespaces set-auto-topic-creation "$ns" >/dev/null 2>&1 || true
+  gone=false
+  for attempt in 1 2 3; do
+    for t in $(padmin topics list-partitioned-topics "$ns" 2>/dev/null); do
+      padmin topics delete-partitioned-topic -f "$t" >/dev/null 2>&1 && echo "    deleted $t" || true
+    done
+    for t in $(padmin topics list "$ns" 2>/dev/null | grep -v -e '-partition-[0-9]*$' -e '/__'); do
+      padmin topics delete -f "$t" >/dev/null 2>&1 && echo "    deleted $t" || true
+    done
+    if padmin namespaces delete "$ns" >/dev/null 2>"$err"; then
+      gone=true
+      break
+    fi
+    echo "    $ns not empty yet (attempt $attempt of 3), trying again in 5 s"
+    sleep 5
+  done
+  if ! $gone; then
+    echo "    $ns not deleted: $(grep -i reason "$err" | tail -1)" >&2
+    exit 1
+  fi
+  echo "    $ns deleted"
 done
+rm -f "$err"
 
 echo "4. MongoDB"
 mongo "$MONGO_DELETE"

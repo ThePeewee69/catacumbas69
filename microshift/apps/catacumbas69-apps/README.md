@@ -353,9 +353,10 @@ bash microshift/apps/catacumbas69-apps/kill-overkill.sh
 It lists what it will delete on meloes and asks for `yes`: the ArgoCD Applications `catametricas` and `catavigia`
 with their resources (or what the root Application left behind when it removed them), the bridges
 `audit-catametricas` and `audit-catavigia`, the Pulsar namespaces `catacumbas69/catametricas` and
-`catacumbas69/catavigia` (with their topics and DLQs), the collections `catametricas_*` and `catavigia_*` and
-their settings in `catapulsar_settings`. No copy is kept. It can run again: what is gone is skipped. The DNS
-records `catametricas` and `catavigia`, and their images in the registry, can go too.
+`catacumbas69/catavigia` (with their topics and DLQs, topic by topic: the broker refuses a forced namespace
+delete), the collections `catametricas_*` and `catavigia_*` and their settings in `catapulsar_settings`. No copy
+is kept. It can run again: what is gone is skipped. The DNS records `catametricas` and `catavigia`, and their
+images in the registry, can go too.
 
 ## Troubleshooting
 
