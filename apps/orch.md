@@ -730,7 +730,8 @@ Pyramid: many unit tests, focused slice tests, few end-to-end tests.
 - **OPS-2 [MUST]** Image tags are immutable (`<version>-<git-sha>`); `latest` is never deployed. Images go to
   the registry in MicroShift (`registry.catacumbas69.com`, decision 82). `apps/build/push.sh` refuses to build with
   uncommitted changes under `apps/` (`FORCE=1` builds a `-dirty-<date-time>` tag, for tests only) and writes the
-  pushed tag into the app's `kustomization.yaml` (decision 83).
+  pushed tag into the app's `kustomization.yaml` (decision 83). `apps/build/prune-registry.sh` keeps the newest
+  `KEEP` tags of each image (default 5) and every tag in use, and deletes the rest (decision 155).
 - **OPS-3 [MUST]** Kubernetes manifests live in this repository under `microshift/` and are synced by ArgoCD
   (one Application per app, Sync by hand). All apps share the namespace `catacumbas69-apps`, one folder per app
   (`microshift/apps/catacumbas69-apps/<app>/`: ConfigMap, Deployment, Service, Route, kustomization). Each
@@ -797,6 +798,8 @@ Closed on 2026-10-30:
 - **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
   keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
+- **2026-12-06, the registry pruned** (decision 155): `apps/build/prune-registry.sh` keeps the newest 5 tags of
+  each image and those in use, deletes the rest, garbage-collects and restarts the registry.
 - **2026-12-06, kill overkill apps** (decision 154): Catametricas and Catavigia removed. The overviews show the state
   now, read from Pulsar, with links to Grafana's Pulsar dashboards; the alerts are Prometheus' rules, held by
   Alertmanager, seen in Grafana, counted by Catapulsar's 🔔; the dead-letter rules move here from ADR 0015.
@@ -2521,3 +2524,14 @@ Catasonarr (2026-11-21):
      or for all (`catacumbas69/<app>/consumer-commands`); a manual pause is resumed only by hand; each replica
      publishes its consumers' state every 10 s on the compacted `catacumbas69/<app>/consumers`; every change is an
      event `consumer.paused|resumed|checked`.
+155. **The registry pruned.** Every `push.sh` leaves a new tag in the registry on meloes and none is ever removed,
+     so it held about 9 GB (Catasonarr alone near 40 images). `apps/build/prune-registry.sh`, run on the Mac:
+     (a) of every image in the registry it keeps the **newest 5 tags** (Hugo's choice; `KEEP=n` changes it), newest
+     by the date the image was built (its `created`), and **every tag in use**: each app's `newTag` in
+     `microshift/apps/catacumbas69-apps/*/kustomization.yaml` and every image of the pods and Deployments running
+     in `catacumbas69-apps`; a tag that shares its image with a kept tag stays with it. (b) It lists per image
+     what stays and what goes, and asks for "yes". (c) It deletes the rest through the registry API (by digest;
+     `REGISTRY_STORAGE_DELETE_ENABLED=true`), runs `registry garbage-collect` in the registry's pod and restarts
+     it, since its in-memory cache of layers could otherwise make a later push of a collected layer fail with
+     *blob unknown*. A tag whose image is already gone is shown and left alone. No `push.sh` may run meanwhile.
+     Before it, by hand, the images `catametricas` and `catavigia` were deleted and collected (decision 154).

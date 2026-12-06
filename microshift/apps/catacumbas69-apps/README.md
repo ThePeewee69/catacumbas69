@@ -373,4 +373,4 @@ images in the registry, can go too.
 | A change to `microshift/argocd/<app>.yaml` does not reach the cluster, although the Application is `Synced` at the new commit | The root Application `microshift` has not applied the file yet: Refresh `microshift`, then `<app>` (*Where each thing runs*) |
 | `podman machine ssh` says `podman-machine-default … does not exist` | Name the machine: `podman machine ssh Catacumbas69` |
 | `podman push` fails with a timeout | The Route waits 5 min (`haproxy.router.openshift.io/timeout`); raise it in `registry-route.yaml` |
-| Registry full | Delete old tags through the registry API, then `registry garbage-collect /etc/docker/registry/config.yml` in its pod |
+| Registry full | `apps/build/prune-registry.sh` on the Mac: keeps the newest 5 tags of each image and those in use, deletes the rest, garbage-collects and restarts the registry (orch.md decision 155) |
