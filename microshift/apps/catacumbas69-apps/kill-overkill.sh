@@ -131,7 +131,10 @@ for a in "${APPS[@]}"; do
     echo "    $ns: already gone"
     continue
   fi
-  padmin namespaces set-auto-topic-creation "$ns" >/dev/null 2>&1 || true
+  if ! padmin namespaces set-auto-topic-creation --disable "$ns" >/dev/null 2>"$err"; then
+    echo "    automatic topic creation in $ns not turned off: $(tail -1 "$err")" >&2
+    exit 1
+  fi
   gone=false
   for attempt in 1 2 3; do
     for t in $(padmin topics list-partitioned-topics "$ns" 2>/dev/null); do
