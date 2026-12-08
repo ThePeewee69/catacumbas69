@@ -1,7 +1,8 @@
 # The alerts of the catacumbas69 apps (orch.md decision 154), which Catavigia raised before: Prometheus evaluates them
 # every 30 s, Alertmanager holds those firing, Grafana shows them (Alerting → Alert rules) and Catapulsar's 🔔 badge
 # counts them. Each fires after 2 minutes in a row, about Catavigia's 2 rounds of 30 s and the scrape; the limits are
-# Catavigia's defaults. Labels: severity (critical or warning, as Catavigia's), source catacumbas69.
+# Catavigia's defaults. Catasonarr's (decision 157) wait longer: 10 min for a download client, 30 min for the indexers,
+# 1 h for a blocked import, 6 h for a stalled torrent. Labels: severity (critical or warning), source catacumbas69.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -107,3 +108,57 @@ spec:
             summary: "MongoDB's replica set {{ $labels.statefulset }} has no majority"
             description: >-
               Half of its members or fewer are ready: no primary can be elected, so the apps cannot write.
+        # ── Catasonarr (orch.md decision 157): its own metrics, read every 30 s ──
+        - alert: CatasonarrDownloadClientDown
+          expr: max by (client) (catasonarr_downloadclient_available) == 0
+          for: 10m
+          labels:
+            severity: critical
+            source: catacumbas69
+          annotations:
+            summary: "Download client {{ $labels.client }} does not answer Catasonarr"
+            description: >-
+              Catasonarr could not read it for 10 minutes: nothing is grabbed, downloaded or imported. See Catasonarr →
+              Settings → Download clients (Test).
+        - alert: CatasonarrIndexersFailing
+          expr: (sum(catasonarr_indexer_usable) == 0) and (count(catasonarr_indexer_usable) > 0)
+          for: 30m
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "No indexer is usable by Catasonarr"
+            description: >-
+              Every enabled indexer failed or is left out for 30 minutes: the RSS sync and the searches find nothing.
+              See Catasonarr → Settings → Indexers.
+        - alert: CatasonarrImportBlocked
+          expr: max by (release) (catasonarr_download_problem{problem="importBlocked"}) > 0
+          for: 1h
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "{{ $labels.release }} cannot be imported"
+            description: >-
+              Downloaded, but its import has been blocked for an hour. See Catasonarr → Activity → Queue for why, then
+              fix it or Remove….
+        - alert: CatasonarrTaskFailing
+          expr: max by (task) (catasonarr_task_failures_consecutive) >= 3
+          for: 2m
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "Catasonarr's task {{ $labels.task }} failed 3 times in a row"
+            description: "{{ $value }} failed runs in a row. See Catasonarr → System → Tasks → History."
+        - alert: CatasonarrTorrentStalled
+          expr: max by (release) (catasonarr_download_problem{problem="stalled"}) > 0
+          for: 6h
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "{{ $labels.release }} is stalled"
+            description: >-
+              For 6 hours its torrent has found no one to download from. See Catasonarr → Activity → Queue →
+              Replace…: it removes the torrent, blocklists the release and searches for another.

@@ -3072,3 +3072,21 @@ table.tasks .failed-count {
 .queue-batch select {
   width: auto;
 }
+
+/* Deleting files or a series: the files to tick and the torrents that go with them (orch.md decision 157) */
+.file-picks {
+  max-height: 40vh;
+  overflow: auto;
+  padding-left: 0;
+  list-style: none;
+}
+
+.file-pick {
+  padding: 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+
+.torrent-list {
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+}

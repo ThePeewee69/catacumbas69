@@ -229,6 +229,39 @@ public class TrackedDownloadService implements QueueView {
     }
 
     /**
+     * Every torrent in the clients, whatever its state (also imported and seeding), as last read.
+     *
+     * @return the downloads
+     */
+    public List<TrackedDownload> inClients() {
+        return List.copyOf(tracked.values());
+    }
+
+    /**
+     * Removes a torrent and its files from its client, not as a queue removal (orch.md decision 157): after the
+     * episode files it gave, or its series, were deleted. Told as {@code torrent.removed}, in its flow.
+     *
+     * @param downloadId the torrent's hash
+     * @param reason {@link TorrentEvents#REMOVED_FILE_DELETED} or {@link TorrentEvents#REMOVED_SERIES_DELETED}
+     * @param actor who asked
+     * @return whether it was in a client and was removed
+     */
+    public boolean removeTorrent(String downloadId, String reason, String actor) {
+        Optional<TrackedDownload> found = find(downloadId);
+        if (found.isEmpty()) {
+            return false;
+        }
+        TrackedDownload t = found.get();
+        DownloadClient client = clients.find(t.item.clientId()).orElse(null);
+        if (client == null) {
+            return false;
+        }
+        Flow.run(t.trackingId, () -> removeFromClient(client, t, reason, actor));
+        tracked.remove(key(t.item.clientId(), t.item.downloadId()));
+        return true;
+    }
+
+    /**
      * A download by its hash.
      *
      * @param downloadId the hash

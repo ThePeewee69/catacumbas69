@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catasonarr.download.FileSources;
 import com.catacumbas69.catasonarr.dto.SeriesResource;
 import com.catacumbas69.catasonarr.metadata.MetadataService;
 import com.catacumbas69.catasonarr.metadata.SeriesInfo;
@@ -45,6 +46,7 @@ public class SeriesController {
     private final MetadataService metadata;
     private final CommandService commands;
     private final SeriesListCache cache;
+    private final FileSources sources;
 
     /**
      * Creates the controller.
@@ -54,14 +56,16 @@ public class SeriesController {
      * @param metadata TVmaze and TMDB, for the lookup
      * @param commands commands, for the search asked when a series is added
      * @param cache every series, kept in memory
+     * @param sources the series' torrents in the clients (decision 157)
      */
     public SeriesController(SeriesService series, EpisodeService episodes, MetadataService metadata,
-                            CommandService commands, SeriesListCache cache) {
+                            CommandService commands, SeriesListCache cache, FileSources sources) {
         this.series = series;
         this.episodes = episodes;
         this.metadata = metadata;
         this.commands = commands;
         this.cache = cache;
+        this.sources = sources;
     }
 
     /**
@@ -214,11 +218,26 @@ public class SeriesController {
     }
 
     /**
+     * A series' torrents still in the download clients, whatever their state (Catasonarr's own, decision 157).
+     *
+     * @param id the series
+     * @return the torrents
+     */
+    @Operation(summary = "The series' torrents still in the download clients")
+    @GetMapping("/{id}/torrents")
+    public List<FileSources.SeriesTorrent> torrents(@PathVariable int id) {
+        series.get(id);
+        return sources.ofSeries(id);
+    }
+
+    /**
      * Deletes a series; with {@code deleteFiles=true} its folder on the NAS too, as Sonarr.
      *
      * @param id the id
      * @param deleteFiles delete the folder
      * @param addImportListExclusion ignored: no import lists yet
+     * @param removeTorrents also remove its torrents from the download clients, with their files (Catasonarr's own,
+     *                       decision 157)
      * @param principal who
      * @param request the request
      * @return an empty object, as Sonarr
@@ -227,8 +246,14 @@ public class SeriesController {
     @DeleteMapping("/{id}")
     public Map<String, Object> delete(@PathVariable int id, @RequestParam(defaultValue = "false") boolean deleteFiles,
                                       @RequestParam(defaultValue = "false") boolean addImportListExclusion,
+                                      @RequestParam(defaultValue = "false") boolean removeTorrents,
                                       Principal principal, HttpServletRequest request) {
-        series.delete(id, deleteFiles, RequestActor.of(principal, request));
+        String actor = RequestActor.of(principal, request);
+        if (removeTorrents) {
+            // Before the series goes: its torrents are known by their series
+            sources.removeSeriesTorrents(id, actor);
+        }
+        series.delete(id, deleteFiles, actor);
         return Map.of();
     }
 

@@ -19,6 +19,7 @@ configMapGenerator:
   - name: dashboards-catacumbas69
     files:
       - dashboards/catacumbas69.json
+      - dashboards/catasonarr.json   # orch.md decision 157
       - dashboards/meloes.json
     options:
       annotations:

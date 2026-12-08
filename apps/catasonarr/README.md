@@ -52,6 +52,21 @@ restarts (the torrents are kept in `catasonarr_torrents`). A release held back i
 flow of the search that found it; it keeps that flow, which its grab goes on, and when it goes it is
 `pendingrelease.removed` (`grabbed`, `removed`, `expired`, `notHeldAgain` by the RSS sync, `seriesDeleted`).
 
+**Metrics, alerts and a dashboard** (decision 157): `/actuator/prometheus` has, besides the JVM and HTTP ones,
+`catasonarr_downloadclient_available{client}`, `catasonarr_indexer_usable{indexer}`, `catasonarr_queue_items{state}`
+(and `held`), `catasonarr_download_problem{download_id,release,problem}` (`importBlocked`, `stalled`),
+`catasonarr_task_failures_consecutive{task}`, `catasonarr_task_duration_seconds{task,status}` and
+`catasonarr_events_total{entity,action}`. Prometheus alerts on them
+(`microshift/apps/monitoring/catacumbas69-alerts.yaml`): a download client that does not answer for 10 min, no
+indexer usable for 30 min, an import blocked for 1 h, a task failing 3 times in a row, a torrent stalled for 6 h.
+Grafana's **catacumbas69 · Catasonarr** dashboard shows them over time.
+
+**Deleting files leaves no torrent behind** (decision 157): an import moves the video out of its torrent, so a
+torrent still in its client keeps only what was left (samples, .nfo, folders). Deleting a file (✕), a season's
+files (**Delete files…** on the season, each ticked) or a series with its folder asks whether to remove those
+torrents from their clients with their files: ticked, and shown only when they are still there. Each is
+`torrent.removed` (`reason` `episodeFileDeleted` or `seriesDeleted`).
+
 | Phase | What |
 |---|---|
 | 0 (done) | Skeleton: module, login (Dex for the page, API key for the API v3), `system/status`, deployment |
@@ -88,6 +103,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `POST /api/v1/release/search?episodeId=` or `?seriesId=&seasonNumber=`, `GET /api/v1/release/search/{id}`, `POST …/{id}/stop` | Catasonarr's own, for the page (decision 133): start an interactive search, read it while it runs (each indexer as it answers, the releases once done), stop waiting |
 | `GET /api/v3/indexerstatus` | Each indexer's health (decisions 131 and 134): until when it is left out and why, and its last test (when, passed, why not) |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now; `/bulk` takes `{"ids": [...]}` (decision 156) |
+| `GET /api/v3/episodefile/sources?episodeFileIds=`; `DELETE /api/v3/episodefile/{id}`, `/bulk` with `removeTorrents`; `GET /api/v3/series/{id}/torrents`; `DELETE /api/v3/series/{id}` with `removeTorrents` | Catasonarr's own (decision 157): the torrent each file came from and whether it is still in its client; a series' torrents in the clients; delete them with the files or the series |
 | `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147). The rename is a command: `Rename`, `RenameFiles`, `RenameSeries` |
 | `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged by MongoDB; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries`) | The episodes missing, and those below their cutoff with their file (decisions 145 and 149) |
 | Catasonarr's own `GET /api/v3/wanted/count?monitored=` | How many are missing and below the cutoff, and whether the start's backfill is still running (series done and in all), for the badges (decision 149) |
@@ -179,7 +195,9 @@ waiting* decides on what came (decision 133).
 
 **Activity** (decision 122): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
 release now; a tick per item, one for all and *Select a series…*, then **Grab selected** or **Remove selected…**,
-which removes the torrents and their files from the client too unless unticked, decision 156), the history (a page at a time, by event; mark a grab as failed) and the blocklist. Every column sorts
+which removes the torrents and their files from the client too unless unticked, decision 156; **Replace…** on a
+stalled download removes its torrent, blocklists the release, ticked by default, and searches for another,
+decision 157), the history (a page at a time, by event; mark a grab as failed) and the blocklist. Every column sorts
 (a click, again to reverse; the order is kept in the browser): the queue and the blocklist in the browser, the
 history too while it has up to 2000 records (read once, sorted and paged in the browser, decision 144), else by
 Catasonarr over every page; the tabs, the buttons and the headings stay in place while a list scrolls
@@ -278,7 +296,7 @@ API key without showing it. `CATASONARR_URL=http://localhost:8086` sends it to t
 | `/api/v3/**` with a key | Sonarr's API key, in `X-Api-Key` or `?apikey=` (the key of the Sonarr it replaces) | Prowlarr, Bazarr, Overseerr, Jellyseerr, Homarr, the import script |
 | `/api/v3/**` without a key | The Dex session, with CSRF (`X-XSRF-TOKEN`) | The page |
 | everything else | Dex (`https://auth.catacumbas69.com`), as Catapulsar (SEC-2): `/api/**` answers `401`, pages go to Dex | The browser |
-| `/actuator/health/**`, `/actuator/prometheus`, `/swagger-ui.html`, `/v3/api-docs` | none | Probes, Prometheus, API docs |
+| `/actuator/health/**`, `/actuator/prometheus`, `/swagger-ui.html`, `/v3/api-docs` | none | Probes, Prometheus (Catasonarr's own metrics too, decision 157), API docs |
 
 `GET /api/v3/system/status` answers with Sonarr's field names, `appName` `Catasonarr` and, as `version`, the
 version of the Sonarr it replaces (`CATASONARR_SONARR_VERSION`, default `4.0.20.0`), so the clients' version

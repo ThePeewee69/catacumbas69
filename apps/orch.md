@@ -798,6 +798,9 @@ Closed on 2026-10-30:
 - **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
   keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
+- **2026-12-08, Catasonarr in Grafana, and no torrent left behind** (decision 157): Catasonarr's own metrics, five
+  alerts (client down, no indexer, import blocked, task failing, torrent stalled) and a dashboard; *Replace…* for a
+  stalled download; deleting files, a season's or a series asks to remove their torrents from the clients.
 - **2026-12-08, the queue in batches, and the torrents' own events** (decision 156): the queue's items are ticked
   and grabbed or removed together; each torrent is told as `torrent.added`, `torrent.completed` and
   `torrent.removed` with its files, indexer and release, and each held-back release as `pendingrelease.added` and
@@ -2566,3 +2569,25 @@ Catasonarr (2026-11-21):
      held release again: it now carries them meanwhile, so one held again keeps its flow and **when it was first
      held** (before, the time was reset at each sync, so the queue's *time left* never went down) and is not told
      again.
+157. **Catasonarr in Grafana, Replace…, and no torrent left behind.** Hugo, new to Grafana's alerting, accepted the
+     proposal. (a) **Rules in git only**: Grafana-managed rules (its *New alert rule*) live in Grafana's database,
+     outside git and ArgoCD, so they are not used; every alert is a Prometheus rule in
+     `catacumbas69-alerts.yaml`. (b) **Metrics** (`CatasonarrMetrics`, read every 30 s):
+     `catasonarr_downloadclient_available{client}`, `catasonarr_indexer_usable{indexer}`,
+     `catasonarr_queue_items{state}` (and `held`), `catasonarr_download_problem{download_id,release,problem}`
+     (`importBlocked`; `stalled`, qBittorrent's `stalledDL`), `catasonarr_task_failures_consecutive{task}`,
+     `catasonarr_task_duration_seconds{task,status}` and `catasonarr_events_total{entity,action}` (every event told,
+     through a new local `CatasonarrEvents.Told`). (c) **Alerts** (the times are the proposal Hugo accepted):
+     `CatasonarrDownloadClientDown` (critical, 10 min), `CatasonarrIndexersFailing` (none usable, 30 min),
+     `CatasonarrImportBlocked` (1 h), `CatasonarrTaskFailing` (3 failed runs in a row), `CatasonarrTorrentStalled`
+     (6 h), with promtool tests. (d) **Dashboard** *catacumbas69 · Catasonarr* (`dashboards/catasonarr.json`):
+     clients, indexers, problems, the queue by state, grabs, imports and failures per day, torrents and held-back
+     releases per hour, the tasks and the API v3. (e) **Replace…** (Hugo's choice) on a stalled download in the
+     queue: its torrent and files go from the client and another release is searched for its episodes; *Blocklist
+     the release* is ticked by default (Hugo: only in this dialog), and unticked the search is asked by the page.
+     (f) **Torrent leftovers**: an import moves the video out of its torrent, so a torrent still in its client
+     keeps only what was left. Each file's torrent is found from the import that made it (`data.fileId` of its
+     `downloadFolderImported` record); deleting a file, a season's files (*Delete files…*, each ticked) or a series
+     with its folder (Hugo's choice: all three) asks to remove those torrents with their files, ticked and shown
+     only when they are still in their client (`removeTorrents`, Catasonarr's own parameter, false by default so
+     Sonarr's clients are unchanged); each is `torrent.removed` (`episodeFileDeleted`, `seriesDeleted`).

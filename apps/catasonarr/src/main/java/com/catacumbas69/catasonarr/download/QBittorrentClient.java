@@ -26,6 +26,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class QBittorrentClient implements TorrentClient {
 
+    /** What a torrent that finds no one to download from says (qBittorrent's {@code stalledDL}). */
+    public static final String STALLED = "The download is stalled with no connections";
+
     private final ObjectMapper json = new ObjectMapper();
     /** The session cookie (name=value) of each address and user: an unsaved client being tested has no id yet. */
     private final Map<String, String> cookies = new ConcurrentHashMap<>();
@@ -132,7 +135,7 @@ public class QBittorrentClient implements TorrentClient {
                     break;
                 case "stalledDL":
                     status = "warning";
-                    message = "The download is stalled with no connections";
+                    message = STALLED;
                     break;
                 case "missingFiles":
                     status = "warning";

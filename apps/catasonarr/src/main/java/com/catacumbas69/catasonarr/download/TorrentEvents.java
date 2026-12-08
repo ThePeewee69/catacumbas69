@@ -47,6 +47,10 @@ public class TorrentEvents {
     public static final String REMOVED_MANUAL = "manual";
     /** Deleted in the client, not by Catasonarr. */
     public static final String REMOVED_OUTSIDE = "removedOutside";
+    /** Removed with the episode files it gave, which were deleted (decision 157). */
+    public static final String REMOVED_FILE_DELETED = "episodeFileDeleted";
+    /** Removed with its series, deleted with its files (decision 157). */
+    public static final String REMOVED_SERIES_DELETED = "seriesDeleted";
 
     private static final Logger LOG = LoggerFactory.getLogger(TorrentEvents.class);
     /** How long a torrent Catasonarr removed is not taken for one added or deleted by hand. */

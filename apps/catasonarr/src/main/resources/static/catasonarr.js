@@ -1496,6 +1496,12 @@ function seasonBlock(s, season, episodes, fileById, profile) {
       ),
   });
   const stats = season.statistics || {};
+  // Each file once (a file may hold several episodes), oldest episode first (orch.md decision 157)
+  const seasonFiles = [...new Set(mine.map((e) => e.episodeFileId).filter(Boolean))]
+    .reverse()
+    .map((id) => fileById.get(id))
+    .filter(Boolean)
+    .map((file) => ({ file, label: file.relativePath }));
   const rows = mine.map((e) =>
     el('tr', {}, [
       el('td', {}, [
@@ -1559,6 +1565,14 @@ function seasonBlock(s, season, episodes, fileById, profile) {
       button('Rename…', 'See which of this season’s files the naming would rename, and choose', () =>
         renameDialog(s, season.seasonNumber),
       ),
+      seasonFiles.length
+        ? button(
+            'Delete files…',
+            'Delete this season’s files (to the recycle bin), and the torrents they came from; asks first',
+            () => deleteFilesDialog(seasonFiles, `Delete the files of season ${season.seasonNumber}?`),
+            'danger',
+          )
+        : null,
     ]),
     el('table', {}, [
       el('thead', {}, [
@@ -1762,8 +1776,8 @@ function episodeFileCell(s, e, f, profile) {
     ` ${bytes(f.size)} `,
     button(
       '✕',
-      'Delete this file (to the recycle bin); asks first',
-      () => deleteAfterAsking(`/api/v3/episodefile/${f.id}`, `the file of ${episodeCode(e)}, ${f.relativePath}`),
+      'Delete this file (to the recycle bin), and the torrent it came from if still in its client; asks first',
+      () => deleteFilesDialog([{ file: f, label: f.relativePath }], `Delete the file of ${episodeCode(e)}?`),
       'danger',
     ),
     badge,
@@ -1898,25 +1912,141 @@ async function refresh(seriesId) {
 }
 
 /**
- * Deletes a series, after asking.
+ * Deletes a series, after asking. With its folder, its torrents still in the download clients can go too, with
+ * their files (orch.md decision 157): ticked when there are some.
  *
  * @param {object} s the series
  * @param {boolean} deleteFiles delete its folder too
  */
 async function remove(s, deleteFiles) {
-  const what = deleteFiles
-    ? `${s.title} AND its folder ${s.path} on the NAS (cannot be undone)`
-    : `${s.title} from Catasonarr (files stay)`;
-  if (!window.confirm(`Delete ${what}?`)) {
+  const go = async (removeTorrents) => {
+    try {
+      await api('DELETE', `/api/v3/series/${s.id}?deleteFiles=${deleteFiles}&removeTorrents=${removeTorrents}`);
+      toast(`${s.title} deleted`);
+      window.location.hash = '#/';
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  if (!deleteFiles) {
+    if (window.confirm(`Delete ${s.title} from Catasonarr (files stay)?`)) {
+      await go(false);
+    }
     return;
   }
+  let torrents;
   try {
-    await api('DELETE', `/api/v3/series/${s.id}?deleteFiles=${deleteFiles}`);
-    toast(`${s.title} deleted`);
-    window.location.hash = '#/';
+    torrents = await api('GET', `/api/v3/series/${s.id}/torrents`);
   } catch (e) {
     toast(e.message, true);
+    return;
   }
+  const tick = tickBox(true, 'Also remove these torrents and what is left of their files from the download clients');
+  const dialog = modal(`Delete ${s.title} and its folder?`, [
+    el('p', { textContent: `Its folder ${s.path} on the NAS is deleted too: this cannot be undone.` }),
+    ...(torrents.length
+      ? [
+          el('div', { className: 'form' }, [...formRow('Remove its torrents from the client', tick)]),
+          el(
+            'ul',
+            { className: 'muted small torrent-list' },
+            torrents.map((t) => el('li', { textContent: `${t.torrent} (${t.client}, ${t.state})` })),
+          ),
+        ]
+      : []),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without deleting', () => dialog.close()),
+      button(
+        'Delete',
+        'Delete the series and its folder',
+        async () => {
+          dialog.close();
+          await go(torrents.length > 0 && tick.checked);
+        },
+        'danger',
+      ),
+    ]),
+  ]);
+}
+
+/**
+ * Deletes episode files after asking (to the recycle bin), one or a season's (orch.md decision 157). An import
+ * moves the video out of its torrent, so a torrent still in its client keeps only what was left (samples, .nfo,
+ * folders): ticked by default, it is removed from the client with its files.
+ *
+ * @param {Array<{file: object, label: string}>} items the files, each with what to call it
+ * @param {string} title the dialog's title
+ */
+async function deleteFilesDialog(items, title) {
+  let sources;
+  try {
+    const query = new URLSearchParams(items.map((i) => ['episodeFileIds', String(i.file.id)]));
+    sources = await api('GET', `/api/v3/episodefile/sources?${query}`);
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
+  const sourceOf = new Map(sources.map((x) => [x.episodeFileId, x]));
+  const picks = items.map(() => tickBox(true, 'Delete this file'));
+  const chosen = () => items.filter((i, k) => picks[k].checked);
+  const torrents = () => [
+    ...new Map(
+      chosen()
+        .map((i) => sourceOf.get(i.file.id))
+        .filter((x) => x && x.inClient)
+        .map((x) => [x.downloadId, x]),
+    ).values(),
+  ];
+  const torrentTick = tickBox(true, 'Also remove the torrents these files came from, with what is left of them');
+  const torrentList = el('ul', { className: 'muted small torrent-list' });
+  const torrentPart = el('div', {}, [
+    el('div', { className: 'form' }, [...formRow('Remove the torrents from the client', torrentTick)]),
+    torrentList,
+  ]);
+  const show = () => {
+    const now = torrents();
+    torrentList.replaceChildren(...now.map((x) => el('li', { textContent: `${x.torrent} (${x.client})` })));
+    torrentPart.hidden = now.length === 0;
+  };
+  picks.forEach((p) => p.addEventListener('change', show));
+  show();
+  const go = async () => {
+    const ids = chosen().map((i) => i.file.id);
+    if (!ids.length) {
+      dialog.close();
+      return;
+    }
+    const removeTorrents = torrentTick.checked && torrents().length > 0;
+    try {
+      if (ids.length === 1) {
+        await api('DELETE', `/api/v3/episodefile/${ids[0]}?removeTorrents=${removeTorrents}`);
+      } else {
+        await api('DELETE', `/api/v3/episodefile/bulk?removeTorrents=${removeTorrents}`, { episodeFileIds: ids });
+      }
+      dialog.close();
+      toast(ids.length === 1 ? 'File deleted' : `${ids.length} files deleted`);
+      route();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const files =
+    items.length === 1
+      ? el('p', { className: 'release-title', textContent: items[0].label })
+      : el(
+          'ul',
+          { className: 'file-picks' },
+          items.map((i, k) => el('li', { className: 'file-pick' }, [el('label', {}, [picks[k], ` ${i.label}`])])),
+        );
+  const dialog = modal(title, [
+    files,
+    el('p', { className: 'muted small', textContent: 'The files go to the recycle bin.' }),
+    torrentPart,
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without deleting', () => dialog.close()),
+      button('Delete', 'Delete the ticked files as asked', go, 'danger'),
+    ]),
+  ]);
 }
 
 /**
@@ -4096,6 +4226,9 @@ async function queueView(tabs) {
   const rowOf = (q) => {
     const done = q.size ? Math.round(((q.size - q.sizeleft) / q.size) * 100) : 0;
     const messages = (q.statusMessages || []).flatMap((m) => m.messages.map((text) => `${m.title}: ${text}`));
+    if (q.stalled) {
+      messages.push('Stalled: the torrent finds no one to download from'); // orch.md decision 157
+    }
     const state = queueStateText(q);
     const tick = tickBox(queueSelected.has(q.id), 'Tick it for Grab selected or Remove selected');
     tick.setAttribute('aria-label', `Select ${q.title}`);
@@ -4140,6 +4273,11 @@ async function queueView(tabs) {
                 toast(e.message, true);
               }
             }),
+        q.stalled
+          ? button('Replace…', 'Give up this stalled release and search for another; asks first', () =>
+              replaceInQueue(q, data.records),
+            )
+          : null,
         button(
           'Remove…',
           'Remove this download (all its episodes) from the queue; asks what else to do',
@@ -4255,6 +4393,49 @@ async function queueView(tabs) {
   };
   clearTimeout(queueTimer);
   queueTimer = setTimeout(tick, 20000);
+}
+
+/**
+ * Replaces a stalled download (orch.md decision 157): its torrent and files go from the client, the release goes to
+ * the blocklist (ticked by default) and another is searched for its episodes.
+ *
+ * @param {object} q the queue item
+ * @param {Array<object>} all every queue item, for the download's other episodes
+ */
+function replaceInQueue(q, all) {
+  const block = tickBox(true, 'Blocklist the release, so the search does not grab it again');
+  const episodeIds = [
+    ...new Set(all.filter((o) => o.downloadId === q.downloadId && o.episodeId).map((o) => o.episodeId)),
+  ];
+  const go = async () => {
+    try {
+      // With the blocklist Catasonarr searches again itself; without it the search is asked here
+      await api(
+        'DELETE',
+        `/api/v3/queue/${q.id}?removeFromClient=true&blocklist=${block.checked}&skipRedownload=false`,
+      );
+      if (!block.checked && episodeIds.length) {
+        await api('POST', '/api/v3/command', { name: 'EpisodeSearch', episodeIds });
+      }
+      dialog.close();
+      toast('Removed; searching for another release');
+      route();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const dialog = modal(`Replace ${q.title}?`, [
+    el('p', {
+      textContent:
+        'Its torrent finds no one to download from. The torrent and its files are removed from the download ' +
+        'client, then another release is searched for its episodes.',
+    }),
+    el('div', { className: 'form' }, [...formRow('Blocklist the release', block)]),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without replacing', () => dialog.close()),
+      button('Replace', 'Remove it and search for another', go, 'danger'),
+    ]),
+  ]);
 }
 
 /**

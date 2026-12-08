@@ -109,6 +109,16 @@ public final class TrackedDownload {
     }
 
     /**
+     * Whether its torrent finds no one to download from (orch.md decision 157): the queue offers
+     * <i>Replace…</i>, and an alert fires when it lasts.
+     *
+     * @return whether it is stalled
+     */
+    public boolean stalled() {
+        return "warning".equals(item.status()) && QBittorrentClient.STALLED.equals(item.message());
+    }
+
+    /**
      * The episodes' ids.
      *
      * @return the ids

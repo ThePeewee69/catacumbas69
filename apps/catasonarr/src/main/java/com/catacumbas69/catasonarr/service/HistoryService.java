@@ -265,6 +265,18 @@ public class HistoryService {
     }
 
     /**
+     * The import that made an episode file (orch.md decision 157): its download's id is the torrent it came from.
+     *
+     * @param episodeFileId the file
+     * @return the newest import record that names it, if any
+     */
+    public Optional<History> importOf(int episodeFileId) {
+        return Optional.ofNullable(mongo.findOne(Query.query(Criteria.where("eventType").is(DOWNLOAD_FOLDER_IMPORTED)
+                .and("data.fileId").is(String.valueOf(episodeFileId))).with(Sort.by(Sort.Direction.DESC, "date")),
+                History.class));
+    }
+
+    /**
      * A download's grab records.
      *
      * @param downloadId the download's id

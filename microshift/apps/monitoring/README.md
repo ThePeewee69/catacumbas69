@@ -38,7 +38,10 @@ manager, the scheduler, etcd and kube-proxy (disabled in the values, with their 
 Prometheus evaluates the chart's rules and ours, `catacumbas69-alerts.yaml` (Catavigia's checks before it was
 removed): `PulsarDeadLetters`, `PulsarBacklog` (above 10 000), `CataponteBridgeFailed`, `CatacumbasConsumerPaused`
 (warning) and `CatacumbasServiceDown`, `PulsarBrokerDown`, `PulsarStorageFailing`, `MongoDBNoMajority` (critical),
-each after 2 minutes in a row. **Alertmanager** (`prometheus-kube-prometheus-alertmanager:9093`, inside the
+each after 2 minutes in a row; and Catasonarr's (orch.md decision 157), from its own metrics:
+`CatasonarrDownloadClientDown` (critical, 10 min), `CatasonarrIndexersFailing` (no indexer usable, 30 min),
+`CatasonarrImportBlocked` (1 h), `CatasonarrTaskFailing` (3 failed runs in a row) and `CatasonarrTorrentStalled`
+(6 h; the queue's *Replace…* blocklists it and searches for another), warnings. **Alertmanager** (`prometheus-kube-prometheus-alertmanager:9093`, inside the
 cluster only, 1 Gi for its silences) holds those firing and sends them nowhere (the chart's receiver `null`).
 They are seen in **Grafana → Alerting → Alert rules** (the Prometheus datasource) and **Alert groups** (the
 Alertmanager datasource the chart adds), and counted by Catapulsar's 🔔, which opens Grafana's list. A rule is
@@ -50,6 +53,7 @@ changed in the file, then commit and Sync `monitoring`; to check one before: `pr
 | Folder | Dashboard | Source |
 |---|---|---|
 | catacumbas69 | **catacumbas69 · apps**: replicas up, alerts firing, bridges, messages, audit, consumers paused, Pulsar backlog, HTTP, heap, memory against the limit, restarts | `dashboards/catacumbas69.json` (ours) |
+| catacumbas69 | **catacumbas69 · Catasonarr** (orch.md decision 157): download clients and indexers answering, downloads with problems one by one, the queue by state, grabs, imports and failures per day, torrents and held-back releases per hour, the tasks (failures in a row, duration, failed runs) and the API v3 (requests and response time) | `dashboards/catasonarr.json` (ours) |
 | catacumbas69 | **meloes · máquina**: CPU, load, memory, swap, disks, pressure, temperature, network, what is reserved on the node, top containers | `dashboards/meloes.json` (ours) |
 | Pulsar | Broker, Topic and Messaging Metrics | `dashboards/pulsar-*.json`, from [streamnative/apache-pulsar-grafana-dashboard](https://github.com/streamnative/apache-pulsar-grafana-dashboard) (`dashboards.kubernetes/`, commit `9a61a26`, Apache 2.0); changed: the `DataSource` variable no longer hides datasources named `Prometheus` (its `regex`), which hid the only one here |
 | JVM | JVM (Micrometer), Spring Boot 3.x Statistics | `dashboards/jvm-micrometer.json` and `dashboards/spring-boot-3.json`, from grafana.com: 4701 revision 10 and 19004 as published on 2026-11-11; changed: every `${DS_PROMETHEUS}` (and one fixed uid) points at the datasource `prometheus` |

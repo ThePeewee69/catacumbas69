@@ -350,6 +350,8 @@ public class QueueService {
         r.put("indexer", t.indexer);
         r.put("outputPath", item.outputPath());
         r.put("episodeHasFile", file != null);
+        // Catasonarr's own: no one to download from, so the page offers Replace… (orch.md decision 157)
+        r.put("stalled", t.stalled());
         return r;
     }
 

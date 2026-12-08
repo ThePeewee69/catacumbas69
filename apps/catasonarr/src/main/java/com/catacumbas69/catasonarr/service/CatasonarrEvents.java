@@ -27,6 +27,16 @@ public class CatasonarrEvents {
     public record Changed(String entity, String action) {
     }
 
+    /**
+     * An event as told, inside Catasonarr, for its metrics (orch.md decision 157).
+     *
+     * @param entity e.g. {@code release}
+     * @param action e.g. {@code grabbed}
+     * @param details what the event keeps
+     */
+    public record Told(String entity, String action, Map<String, ?> details) {
+    }
+
     private final EventPublisher events;
     private final ApplicationEventPublisher local;
 
@@ -55,6 +65,7 @@ public class CatasonarrEvents {
                        Map<String, ?> after) {
         events.publish(entity, action, subject, EventData.change(actor, before, after, null), Flow.current());
         local.publishEvent(new Changed(entity, action));
+        local.publishEvent(new Told(entity, action, after == null ? Map.of() : after));
     }
 
     /**
@@ -69,6 +80,7 @@ public class CatasonarrEvents {
     public void action(String entity, String action, String subject, String actor, Map<String, ?> details) {
         events.publish(entity, action, subject, EventData.action(actor, details), Flow.current());
         local.publishEvent(new Changed(entity, action));
+        local.publishEvent(new Told(entity, action, details == null ? Map.of() : details));
     }
 
     /**
