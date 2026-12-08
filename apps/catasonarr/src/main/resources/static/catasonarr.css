@@ -3053,3 +3053,22 @@ table.tasks .failed-count {
 .activity-head .stat-value {
   font-size: 1.25rem;
 }
+
+/* Queue: a tick per item and the batch's buttons, pushed to the right of the toolbar (orch.md decision 156) */
+.activity th.select,
+.activity td.select {
+  width: 2.5rem;
+  text-align: center;
+}
+
+.queue-batch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-left: auto;
+}
+
+.queue-batch select {
+  width: auto;
+}

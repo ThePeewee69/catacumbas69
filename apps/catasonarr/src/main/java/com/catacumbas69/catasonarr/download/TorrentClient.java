@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.download;
 
 import com.catacumbas69.catasonarr.model.DownloadClient;
+import com.catacumbas69.catasonarr.model.TorrentFile;
 import java.util.List;
 
 /** One kind of torrent client: qBittorrent or Transmission (orch.md decision 122). */
@@ -28,6 +29,16 @@ public interface TorrentClient {
      * @return its downloads
      */
     List<ClientItem> items(DownloadClient client);
+
+    /**
+     * The files inside a torrent (orch.md decision 156); none while a magnet link still waits for its metadata, or
+     * when the client no longer has it.
+     *
+     * @param client the client
+     * @param hash the torrent's hash
+     * @return the files, with their paths inside the torrent
+     */
+    List<TorrentFile> files(DownloadClient client, String hash);
 
     /**
      * Removes a torrent.

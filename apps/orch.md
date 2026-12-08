@@ -798,6 +798,10 @@ Closed on 2026-10-30:
 - **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
   keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
+- **2026-12-08, the queue in batches, and the torrents' own events** (decision 156): the queue's items are ticked
+  and grabbed or removed together; each torrent is told as `torrent.added`, `torrent.completed` and
+  `torrent.removed` with its files, indexer and release, and each held-back release as `pendingrelease.added` and
+  `pendingrelease.removed`, all in their flows.
 - **2026-12-06, the registry pruned** (decision 155): `apps/build/prune-registry.sh` keeps the newest 5 tags of
   each image and those in use, deletes the rest, garbage-collects and restarts the registry.
 - **2026-12-06, kill overkill apps** (decision 154): Catametricas and Catavigia removed. The overviews show the state
@@ -2119,7 +2123,8 @@ Catasonarr (2026-11-21):
      carries its id): the commands `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch` and
      `CutoffUnmetEpisodeSearch` (`command.received` … `search.finished`), and each interactive search
      (`search.started` … `search.finished`; a grab from its results goes on in it). The RSS sync is not one
-     flow: each release it grabs (or a release held back and grabbed later) starts its own at the grab. The grab
+     flow: each release it grabs starts its own at the grab; a release held back keeps the flow it was held in
+     and its grab goes on in it (decision 156). The grab
      keeps the id in its history (`trackingId` in the grab's data), so the download's events carry it after a
      restart too; a download added by hand, or grabbed before this, gets one of its own. A season pack is **one
      flow** that ends once for each of its episodes. The flow, in order: `release.grabbed`,
@@ -2535,3 +2540,29 @@ Catasonarr (2026-11-21):
      it, since its in-memory cache of layers could otherwise make a later push of a collected layer fail with
      *blob unknown*. A tag whose image is already gone is shown and left alone. No `push.sh` may run meanwhile.
      Before it, by hand, the images `catametricas` and `catavigia` were deleted and collected (decision 154).
+156. **The queue in batches, and the torrents' own events.** Hugo wants to remove what the Activity's queue holds,
+     several at a time, and to see in the audit each torrent added to, finished in and removed from a download
+     client, with its files, indexer and release, in the right flow. (a) **Batch** (Hugo's choice: ticks, *Grab
+     selected*, a series at a time): each queue item has a tick, the heading one for all, and *Select a series…*
+     ticks every item of a series; **Grab selected** grabs the ticked held-back releases now
+     (`POST /api/v3/queue/grab/bulk`), **Remove selected…** asks once (remove from the client, ticked by default;
+     blocklist; do not search again) and removes them all (`DELETE /api/v3/queue/bulk`). A download goes whole, with
+     all its episodes, its torrent and files from the client (`removeFromClient`). The ticks stay while the queue is
+     read again. (b) **`torrent.added`, `torrent.completed`, `torrent.removed`** (Hugo's choice: new events, the
+     others stay, as they tell what Catasonarr decided): told by `TorrentEvents`, with the torrent's name and
+     **files** (path and size: from the .torrent file at the grab, from the client once a magnet link has its
+     metadata), the client, the category, the size, `source` (`catasonarr`, or `outside` when put in the category
+     by hand), and the release, indexer, quality, custom format score, series and episodes; `torrent.completed`
+     adds where it is and its ratio; `torrent.removed` adds `reason` (`imported`, `failed`, `manual`, or
+     **`removedOutside`** when deleted in the client by hand) and whether its files went. Each is told once: the
+     torrents are kept in **`catasonarr_torrents`** (one document per client and hash) until they leave their
+     client, so a restart neither repeats nor misses one. A torrent added by hand gets a flow of its own when first
+     seen, kept there across restarts; one already there from a grab when this began is kept without being told.
+     A torrent given to its client is not taken for deleted during its first 5 minutes (the client may not list it
+     yet), nor one Catasonarr removed for 10 minutes. (c) **Held-back releases** (`pendingrelease.added` and
+     `pendingrelease.removed`, with `reason` `grabbed`, `removed`, `expired`, `notHeldAgain` or `seriesDeleted`)
+     keep the flow they were held in (`trackingId` in `catasonarr_pendingreleases`; one held before has none and
+     gets one when told), and their grab, by the RSS sync or *Grab now*, goes on in it. The RSS sync looks at every
+     held release again: it now carries them meanwhile, so one held again keeps its flow and **when it was first
+     held** (before, the time was reset at each sync, so the queue's *time left* never went down) and is not told
+     again.

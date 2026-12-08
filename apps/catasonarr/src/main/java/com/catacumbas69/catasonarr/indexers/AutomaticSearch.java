@@ -161,13 +161,20 @@ public class AutomaticSearch {
             }
             Instant forget = clock.instant().minus(PENDING_KEPT);
             List<PendingRelease> held = pending.all();
-            pending.remove(held.stream().filter(p -> p.added().isBefore(forget)).map(PendingRelease::id).toList());
+            pending.remove(held.stream().filter(p -> p.added().isBefore(forget)).map(PendingRelease::id).toList(),
+                    PendingReleaseService.REMOVED_EXPIRED, actor);
             List<String> known = releases.stream().map(ReleaseInfo::guid).toList();
             List<PendingRelease> stillHeld = held.stream().filter(p -> !p.added().isBefore(forget)).toList();
             stillHeld.stream().map(PendingRelease::release).filter(r -> !known.contains(r.guid()))
                     .forEach(releases::add);
-            pending.remove(stillHeld.stream().map(PendingRelease::id).toList());
-            Result result = process(decisions.rss(releases), releases.size(), actor);
+            // Held again, a release keeps its flow and when it was first held; told only if it goes (decision 156)
+            pending.carry(stillHeld);
+            Result result;
+            try {
+                result = process(decisions.rss(releases), releases.size(), actor);
+            } finally {
+                pending.endCarry(actor);
+            }
             events.action("rss", "synced", "RSS sync", actor, details(result));
             LOG.info("RSS sync: {}", result.message());
             return result;

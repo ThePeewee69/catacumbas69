@@ -54,7 +54,9 @@ import org.springframework.stereotype.Service;
  * {@code trackingid}: {@code download.completed}, {@code download.importStarted}, {@code episodefile.imported},
  * {@code download.removed}, {@code plex.scanRequested}, {@code download.imported} (or {@code download.failed}) and,
  * last, {@code episode.downloadFinished} for each of its episodes. Their subject is the series and its episodes,
- * e.g. {@code Animal Control S05E09}; the release's title is in the details.
+ * e.g. {@code Animal Control S05E09}; the release's title is in the details. The torrent itself is told by
+ * {@link TorrentEvents} (decision 156): {@code torrent.added}, {@code torrent.completed} and {@code torrent.removed},
+ * also when someone adds or deletes it in the client by hand.
  */
 @Service
 public class TrackedDownloadService implements QueueView {
@@ -72,6 +74,7 @@ public class TrackedDownloadService implements QueueView {
     private final SettingsService settings;
     private final AutomaticSearch search;
     private final CatasonarrEvents events;
+    private final TorrentEvents torrentEvents;
     private final Clock clock;
     private final Map<String, TrackedDownload> tracked = new ConcurrentHashMap<>();
     private final Set<Integer> unavailable = ConcurrentHashMap.newKeySet();
@@ -90,13 +93,14 @@ public class TrackedDownloadService implements QueueView {
      * @param settings completed and failed download handling
      * @param search searches again after a failure (lazy: it needs this queue)
      * @param events events
+     * @param torrentEvents the torrents' own events (decision 156)
      * @param clock the time
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public TrackedDownloadService(DownloadClientService clients, HistoryService history, Library library,
                                   ReleaseMatcher matcher, CustomFormatCalculator formats, EpisodeImporter importer,
                                   BlocklistService blocklist, SettingsService settings, @Lazy AutomaticSearch search,
-                                  CatasonarrEvents events, Clock clock) {
+                                  CatasonarrEvents events, TorrentEvents torrentEvents, Clock clock) {
         this.clients = clients;
         this.history = history;
         this.library = library;
@@ -107,6 +111,7 @@ public class TrackedDownloadService implements QueueView {
         this.settings = settings;
         this.search = search;
         this.events = events;
+        this.torrentEvents = torrentEvents;
         this.clock = clock;
     }
 
@@ -150,6 +155,7 @@ public class TrackedDownloadService implements QueueView {
                     });
                     continue;
                 }
+                torrentsGone(client, items);
                 for (ClientItem item : items) {
                     String key = key(item.clientId(), item.downloadId());
                     seen.add(key);
@@ -159,13 +165,45 @@ public class TrackedDownloadService implements QueueView {
                         return created;
                     });
                     t.item = item;
-                    Flow.run(t.trackingId, () -> process(t, client));
+                    Flow.run(t.trackingId, () -> {
+                        torrentSeen(client, t);
+                        process(t, client);
+                    });
                 }
             }
             tracked.keySet().retainAll(seen);
             return true;
         } finally {
             refreshing.unlock();
+        }
+    }
+
+    /** The torrents a client no longer lists (decision 156); a failure there never stops the refresh. */
+    private void torrentsGone(DownloadClient client, List<ClientItem> items) {
+        try {
+            torrentEvents.gone(client, items);
+        } catch (RuntimeException e) {
+            LOG.warn("Torrents removed from {} not checked: {}", client.name(), e.getMessage());
+        }
+    }
+
+    /** A torrent as listed now (decision 156); a failure there never stops its download's handling. */
+    private void torrentSeen(DownloadClient client, TrackedDownload t) {
+        try {
+            torrentEvents.seen(client, t);
+        } catch (RuntimeException e) {
+            LOG.warn("Torrent {} not checked: {}", t.item.title(), e.getMessage());
+        }
+    }
+
+    /** Removes a torrent and its files from its client, and tells it (decision 156). */
+    private void removeFromClient(DownloadClient client, TrackedDownload t, String reason, String actor) {
+        torrentEvents.removing(client, t);
+        clients.implementation(client).remove(client, t.item.downloadId(), true);
+        try {
+            torrentEvents.removed(client, t, reason, true, actor);
+        } catch (RuntimeException e) {
+            LOG.warn("Removal of {} not told: {}", t.item.title(), e.getMessage());
         }
     }
 
@@ -224,7 +262,7 @@ public class TrackedDownloadService implements QueueView {
         DownloadClient client = clients.find(t.item.clientId()).orElse(null);
         Flow.run(t.trackingId, () -> {
             if (removeFromClient && client != null) {
-                clients.implementation(client).remove(client, t.item.downloadId(), true);
+                removeFromClient(client, t, TorrentEvents.REMOVED_MANUAL, actor);
             }
             if (addToBlocklist) {
                 failed(t, client, "Manually marked as failed", skipRedownload, false, actor);
@@ -289,6 +327,10 @@ public class TrackedDownloadService implements QueueView {
                 t.languages = remote.languages;
             }
             t.added = clock.instant();
+        }
+        if (t.trackingId == null && t.item.clientId() > 0) {
+            // Added by hand: the flow it was first seen in, kept across restarts (decision 156)
+            t.trackingId = torrentEvents.trackingId(t.item.clientId(), hash).orElse(null);
         }
         if (t.trackingId == null) {
             // Added by hand, or grabbed before flows (decision 138): its events still share an id of their own
@@ -431,7 +473,7 @@ public class TrackedDownloadService implements QueueView {
             return;
         }
         try {
-            clients.implementation(client).remove(client, t.item.downloadId(), true);
+            removeFromClient(client, t, TorrentEvents.REMOVED_IMPORTED, CatasonarrEvents.SELF);
             events.action("download", "removed", subject(t), CatasonarrEvents.SELF, details(t, client));
         } catch (RuntimeException e) {
             LOG.warn("Imported {}, but unable to remove it from {}: {}", t.item.title(), client.name(),
@@ -503,7 +545,7 @@ public class TrackedDownloadService implements QueueView {
         }
         if (removeFromClient && client != null && client.removeFailedDownloads()) {
             try {
-                clients.implementation(client).remove(client, t.item.downloadId(), true);
+                removeFromClient(client, t, TorrentEvents.REMOVED_FAILED, actor);
             } catch (RuntimeException e) {
                 LOG.warn("Unable to remove the failed {} from {}: {}", t.item.title(), client.name(), e.getMessage());
             }

@@ -43,6 +43,15 @@ whole flow with one click: `command.received` or `search.started`, `search.finis
 `removed`). The download's events are about `<Series> S05E09`; the release's title is in their details. Each
 release the RSS sync grabs starts its own flow; the grab keeps the id in its history.
 
+**The torrents and the held-back releases have events of their own** (decision 156), in the same flows:
+`torrent.added` (grabbed, or put in the `catasonarr` category in the client by hand), `torrent.completed` (all of
+it downloaded) and `torrent.removed` (`reason`: `imported`, `failed`, `manual` from the queue, or `removedOutside`
+when deleted in the client by hand). Each carries the torrent's name and its files (path and size), the client,
+the indexer, the release, its quality, custom format score, series and episodes, and is told once, also across
+restarts (the torrents are kept in `catasonarr_torrents`). A release held back is `pendingrelease.added`, in the
+flow of the search that found it; it keeps that flow, which its grab goes on, and when it goes it is
+`pendingrelease.removed` (`grabbed`, `removed`, `expired`, `notHeldAgain` by the RSS sync, `seriesDeleted`).
+
 | Phase | What |
 |---|---|
 | 0 (done) | Skeleton: module, login (Dex for the page, API key for the API v3), `system/status`, deployment |
@@ -78,7 +87,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET/PUT /api/v1/jackett`, `POST /api/v1/jackett/apikey`, `/test`, `/sync` | Catasonarr's own, for Settings → Indexers → Jackett (decision 132): the address, the API key (`********`, never shown; read from Jackett), whether its indexers are kept, the last sync; Dex session only |
 | `POST /api/v1/release/search?episodeId=` or `?seriesId=&seasonNumber=`, `GET /api/v1/release/search/{id}`, `POST …/{id}/stop` | Catasonarr's own, for the page (decision 133): start an interactive search, read it while it runs (each indexer as it answers, the releases once done), stop waiting |
 | `GET /api/v3/indexerstatus` | Each indexer's health (decisions 131 and 134): until when it is left out and why, and its last test (when, passed, why not) |
-| `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now |
+| `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now; `/bulk` takes `{"ids": [...]}` (decision 156) |
 | `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147). The rename is a command: `Rename`, `RenameFiles`, `RenameSeries` |
 | `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged by MongoDB; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries`) | The episodes missing, and those below their cutoff with their file (decisions 145 and 149) |
 | Catasonarr's own `GET /api/v3/wanted/count?monitored=` | How many are missing and below the cutoff, and whether the start's backfill is still running (series done and in all), for the badges (decision 149) |
@@ -169,7 +178,8 @@ The interactive search shows each indexer as it answers (and how long it took), 
 waiting* decides on what came (decision 133).
 
 **Activity** (decision 122): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
-release now), the history (a page at a time, by event; mark a grab as failed) and the blocklist. Every column sorts
+release now; a tick per item, one for all and *Select a series…*, then **Grab selected** or **Remove selected…**,
+which removes the torrents and their files from the client too unless unticked, decision 156), the history (a page at a time, by event; mark a grab as failed) and the blocklist. Every column sorts
 (a click, again to reverse; the order is kept in the browser): the queue and the blocklist in the browser, the
 history too while it has up to 2000 records (read once, sorted and paged in the browser, decision 144), else by
 Catasonarr over every page; the tabs, the buttons and the headings stay in place while a list scrolls

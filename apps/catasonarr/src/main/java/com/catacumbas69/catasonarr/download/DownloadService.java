@@ -30,8 +30,9 @@ import org.springframework.stereotype.Service;
  * Grabs a release (orch.md decision 122), as Sonarr's {@code DownloadService} and {@code TorrentClientBase}: picks
  * the client, fetches the .torrent (or follows Prowlarr's redirect to a magnet link), adds it in Catasonarr's
  * category, and records the grab in the history with the torrent's hash, which is how the download is followed.
- * The grab goes on in the flow of the search that found it, or starts its own (RSS sync, a release held back); the
- * flow's id is kept in the grab's history, so the download's later events carry it too (rule EVT-9, decision 138).
+ * The grab goes on in the flow of the search that found it, or of the one a held-back release was held in
+ * (decision 156), or starts its own (RSS sync); the flow's id is kept in the grab's history, so the download's later
+ * events carry it too (rule EVT-9, decision 138). Then the torrent is told as {@code torrent.added}.
  */
 @Service
 public class DownloadService {
@@ -60,6 +61,7 @@ public class DownloadService {
     private final HistoryService history;
     private final PendingReleaseService pending;
     private final CatasonarrEvents events;
+    private final TorrentEvents torrentEvents;
     private final Clock clock;
 
     /**
@@ -70,15 +72,18 @@ public class DownloadService {
      * @param history the history
      * @param pending held-back releases
      * @param events events
+     * @param torrentEvents the torrents' own events (decision 156)
      * @param clock the time
      */
     public DownloadService(DownloadClientService clients, IndexerService indexers, HistoryService history,
-                           PendingReleaseService pending, CatasonarrEvents events, Clock clock) {
+                           PendingReleaseService pending, CatasonarrEvents events, TorrentEvents torrentEvents,
+                           Clock clock) {
         this.clients = clients;
         this.indexers = indexers;
         this.history = history;
         this.pending = pending;
         this.events = events;
+        this.torrentEvents = torrentEvents;
         this.clock = clock;
     }
 
@@ -91,7 +96,10 @@ public class DownloadService {
      * @throws NoClientException when no client is enabled for the series
      */
     public String grab(RemoteEpisode remote, String actor) {
-        String flow = Flow.current() != null ? Flow.current() : Flow.newId();
+        // The search's flow; or, for a release held back, the flow it was held in (decision 156); or a new one
+        String flow = Flow.current() != null ? Flow.current()
+                : pending.flowOf(remote.series.id(), remote.release.title(), remote.release.indexerId())
+                .orElseGet(Flow::newId);
         return Flow.with(flow, () -> grabInFlow(remote, actor, flow));
     }
 
@@ -138,7 +146,7 @@ public class DownloadService {
         data.put("trackingId", flow);
         history.record(HistoryService.GRABBED, remote.series.id(), remote.episodeIds(), release.title(),
                 remote.parsed.quality, remote.languages, torrent.hash(), data);
-        pending.removeForEpisodes(remote.series.id(), remote.episodeIds());
+        pending.removeForEpisodes(remote.series.id(), remote.episodeIds(), actor);
 
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("release", release.title());
@@ -151,13 +159,43 @@ public class DownloadService {
         details.put("size", release.size());
         details.put("customFormatScore", remote.customFormatScore);
         details.put("releaseSource", remote.releaseSource);
-        events.action("release", "grabbed", Flow.subject(remote.series.title(), remote.episodes), actor, details);
+        String subject = Flow.subject(remote.series.title(), remote.episodes);
+        events.action("release", "grabbed", subject, actor, details);
+        tellAdded(client, torrent, remote, subject, ratio, seedTime, actor);
         LOG.info("Grabbed {} for {} {} with {} (by {})", release.title(), remote.series.title(),
                 remote.episodes.stream().map(DownloadService::sxe).toList(), client.name(), actor);
         return torrent.hash();
     }
 
     private record Torrent(String hash, String magnet, byte[] file) {
+    }
+
+    /** {@code torrent.added} (decision 156); not being able to tell it never undoes the grab. */
+    @SuppressWarnings("checkstyle:parameternumber")
+    private void tellAdded(DownloadClient client, Torrent torrent, RemoteEpisode remote, String subject, Double ratio,
+                           Integer seedTime, String actor) {
+        ReleaseInfo release = remote.release;
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("subject", subject);
+        metadata.put("release", release.title());
+        metadata.put("indexer", release.indexer());
+        metadata.put("indexerId", release.indexerId());
+        metadata.put("infoUrl", release.infoUrl());
+        metadata.put("publishedDate", release.publishDate() == null ? null : release.publishDate().toString());
+        metadata.put("quality", remote.parsed.quality.toString());
+        metadata.put("releaseGroup", remote.parsed.releaseGroup);
+        metadata.put("customFormatScore", remote.customFormatScore);
+        metadata.put("releaseSource", remote.releaseSource);
+        metadata.put("seriesId", remote.series.id());
+        metadata.put("series", remote.series.title());
+        metadata.put("episodeIds", remote.episodeIds());
+        metadata.put("seedRatio", ratio);
+        metadata.put("seedTimeMinutes", seedTime);
+        try {
+            torrentEvents.grabbed(client, torrent.hash(), release.title(), torrent.file(), metadata, actor);
+        } catch (RuntimeException e) {
+            LOG.warn("Grabbed {}, but its torrent.added was not told: {}", release.title(), e.getMessage());
+        }
     }
 
     /** The .torrent from the release's link, or the magnet link it redirects to or the indexer gives. */

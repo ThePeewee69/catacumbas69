@@ -17,8 +17,10 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param added when it was first seen
  * @param release the release
  * @param reason {@code delay}, {@code downloadClientUnavailable} or {@code fallback}
+ * @param trackingId the flow it was held in, which its grab goes on (rule EVT-9, decision 156); {@code null} for
+ *                   one held before
  */
 @Document("catasonarr_pendingreleases")
 public record PendingRelease(@Id int id, int seriesId, List<Integer> episodeIds, String title, Instant added,
-                             ReleaseInfo release, String reason) {
+                             ReleaseInfo release, String reason, String trackingId) {
 }

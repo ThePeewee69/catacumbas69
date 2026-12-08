@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.download;
 
 import com.catacumbas69.catasonarr.model.DownloadClient;
+import com.catacumbas69.catasonarr.model.TorrentFile;
 import com.catacumbas69.catasonarr.service.RemotePathMappingService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -122,6 +123,20 @@ public class TransmissionClient implements TorrentClient {
                     left, eta < 0 ? null : eta, status, message, output, t.path("uploadRatio").asDouble()));
         }
         return items;
+    }
+
+    @Override
+    public List<TorrentFile> files(DownloadClient client, String hash) {
+        ObjectNode args = json.createObjectNode();
+        args.putArray("ids").add(hash.toLowerCase());
+        args.putArray("fields").add("files");
+        List<TorrentFile> files = new ArrayList<>();
+        for (JsonNode t : rpc(client, "torrent-get", args).path("torrents")) {
+            for (JsonNode f : t.path("files")) {
+                files.add(new TorrentFile(f.path("name").asText(), f.path("length").asLong()));
+            }
+        }
+        return files;
     }
 
     @Override

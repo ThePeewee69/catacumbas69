@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.download;
 
 import com.catacumbas69.catasonarr.model.DownloadClient;
+import com.catacumbas69.catasonarr.model.TorrentFile;
 import com.catacumbas69.catasonarr.service.RemotePathMappingService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -157,6 +158,21 @@ public class QBittorrentClient implements TorrentClient {
                     status, message, output, t.path("ratio").asDouble()));
         }
         return items;
+    }
+
+    @Override
+    public List<TorrentFile> files(DownloadClient client, String hash) {
+        HttpResponse<String> response;
+        try {
+            response = call(client, "GET", "/api/v2/torrents/files?hash=" + hash.toLowerCase(), null, null);
+        } catch (ClientException e) {
+            return List.of(); // qBittorrent answers 404 for a torrent it no longer has
+        }
+        List<TorrentFile> files = new ArrayList<>();
+        for (JsonNode f : read(response.body())) {
+            files.add(new TorrentFile(f.path("name").asText(), f.path("size").asLong()));
+        }
+        return files;
     }
 
     @Override

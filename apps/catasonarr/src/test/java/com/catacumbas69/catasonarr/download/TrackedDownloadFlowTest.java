@@ -61,6 +61,7 @@ class TrackedDownloadFlowTest {
     private final SettingsService settings = mock(SettingsService.class);
     private final Settings values = mock(Settings.class);
     private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final TorrentEvents torrentEvents = mock(TorrentEvents.class);
     private final DownloadClient client = mock(DownloadClient.class);
     private final Series series = mock(Series.class);
     private final Episode episode = new Episode(9, 7, 0, 5, 9, null, "Pilot", null, null, null, 30, true, List.of(), 0);
@@ -88,7 +89,7 @@ class TrackedDownloadFlowTest {
         CustomFormatCalculator formats = mock(CustomFormatCalculator.class);
         when(formats.forTitle(any(), any(), anyList(), anyLong(), any())).thenReturn(List.of());
         service = new TrackedDownloadService(clients, history, library, mock(ReleaseMatcher.class), formats, importer,
-                mock(BlocklistService.class), settings, mock(AutomaticSearch.class), events,
+                mock(BlocklistService.class), settings, mock(AutomaticSearch.class), events, torrentEvents,
                 Clock.fixed(Instant.parse("2026-12-01T21:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -112,6 +113,37 @@ class TrackedDownloadFlowTest {
         assertThat(told.get(4).details()).containsEntry("episodeId", 9).containsEntry("outcome", "imported");
         verify(torrents).remove(client, HASH, true);
         assertThat(Flow.current()).isNull();
+    }
+
+    @Test
+    void theTorrent_isToldAsSeen_andRemovedAfterItsImport() {
+        grabbedIn("flow-4");
+        when(torrents.items(client)).thenReturn(List.of(item("completed")));
+        when(importer.importDownload(eq(series), eq(folder), any(), anyString())).thenReturn(List.of(
+                new EpisodeImporter.Outcome(folder.resolve("a.mkv"), List.of(9), "/tv/a.mkv", null, false)));
+
+        service.refresh();
+
+        verify(torrentEvents).gone(eq(client), anyList());
+        verify(torrentEvents).seen(eq(client), any(TrackedDownload.class));
+        verify(torrentEvents).removing(eq(client), any(TrackedDownload.class));
+        verify(torrentEvents).removed(eq(client), any(TrackedDownload.class), eq(TorrentEvents.REMOVED_IMPORTED),
+                eq(true), eq(CatasonarrEvents.SELF));
+    }
+
+    @Test
+    void aRemovalFromTheQueue_tellsTheTorrentRemoved_byWhoAsked() {
+        grabbedIn("flow-5");
+        when(clients.find(1)).thenReturn(java.util.Optional.of(client));
+        when(torrents.items(client)).thenReturn(List.of(item("downloading")));
+        service.refresh();
+
+        service.remove(HASH, true, false, false, "hugo");
+
+        verify(torrents).remove(client, HASH, true);
+        verify(torrentEvents).removed(eq(client), any(TrackedDownload.class), eq(TorrentEvents.REMOVED_MANUAL),
+                eq(true), eq("hugo"));
+        assertThat(told).extracting(Told::type).contains("queue.removed");
     }
 
     @Test

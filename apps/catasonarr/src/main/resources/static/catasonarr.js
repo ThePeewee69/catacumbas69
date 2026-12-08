@@ -3024,6 +3024,7 @@ function secondsLeft(left) {
 
 /** The queue's columns: key, heading, highest first. */
 const QUEUE_COLUMNS = [
+  [null, ''],
   ['series', 'Series'],
   ['episode', 'Episode'],
   ['title', 'Release'],
@@ -3063,6 +3064,9 @@ function queueStateText(q) {
 
 /** The queue's next reading, so only one is waiting. */
 let queueTimer;
+
+/** The queue items ticked for a batch (orch.md decision 156), kept while the queue is read again. */
+const queueSelected = new Set();
 
 /** The history's columns: Sonarr's sort key, heading, highest first; sorted by Catasonarr over every page. */
 const HISTORY_COLUMNS = [
@@ -4093,7 +4097,19 @@ async function queueView(tabs) {
     const done = q.size ? Math.round(((q.size - q.sizeleft) / q.size) * 100) : 0;
     const messages = (q.statusMessages || []).flatMap((m) => m.messages.map((text) => `${m.title}: ${text}`));
     const state = queueStateText(q);
+    const tick = tickBox(queueSelected.has(q.id), 'Tick it for Grab selected or Remove selected');
+    tick.setAttribute('aria-label', `Select ${q.title}`);
+    tick.addEventListener('change', () => {
+      if (tick.checked) {
+        queueSelected.add(q.id);
+      } else {
+        queueSelected.delete(q.id);
+      }
+      showSelection();
+    });
+    ticks.set(q.id, tick);
     return el('tr', { className: q.trackedDownloadStatus === 'ok' ? '' : q.trackedDownloadStatus }, [
+      el('td', { className: 'select' }, [tick]),
       el('td', {}, [
         q.series
           ? el('a', { href: `#/series/${q.seriesId}`, textContent: q.series.title, tip: 'Open the series' })
@@ -4127,11 +4143,66 @@ async function queueView(tabs) {
         button(
           'Remove…',
           'Remove this download (all its episodes) from the queue; asks what else to do',
-          () => removeFromQueue(q),
+          () => removeFromQueue([q]),
           'danger',
         ),
       ]),
     ]);
+  };
+  // A batch: the items ticked, kept while the queue is read again (orch.md decision 156)
+  const present = new Set(data.records.map((q) => q.id));
+  [...queueSelected].filter((id) => !present.has(id)).forEach((id) => queueSelected.delete(id));
+  const ticks = new Map();
+  const selected = () => data.records.filter((q) => queueSelected.has(q.id));
+  const allTick = tickBox(false, 'Tick every item, or none');
+  allTick.setAttribute('aria-label', 'Select every item');
+  allTick.addEventListener('change', () => {
+    data.records.forEach((q) => (allTick.checked ? queueSelected.add(q.id) : queueSelected.delete(q.id)));
+    showSelection();
+  });
+  const seriesPick = el('select', { tip: 'Tick every item of a series' }, [
+    el('option', { value: '', textContent: 'Select a series…' }),
+    ...[...new Map(data.records.filter((q) => q.series).map((q) => [q.seriesId, q.series.title])).entries()]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([id, title]) => el('option', { value: String(id), textContent: title })),
+  ]);
+  seriesPick.setAttribute('aria-label', 'Tick every item of a series');
+  seriesPick.addEventListener('change', () => {
+    data.records.filter((q) => String(q.seriesId) === seriesPick.value).forEach((q) => queueSelected.add(q.id));
+    seriesPick.value = '';
+    showSelection();
+  });
+  const count = el('span', { className: 'muted' });
+  const grabSelected = button('Grab selected', 'Grab the ticked held-back releases now, without waiting', async () => {
+    const held = selected().filter((q) => !q.downloadId);
+    try {
+      await api('POST', '/api/v3/queue/grab/bulk', { ids: held.map((q) => q.id) });
+      held.forEach((q) => queueSelected.delete(q.id));
+      toast(`Grabbed ${held.length}`);
+      route();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+  const removeSelected = button(
+    'Remove selected…',
+    'Remove the ticked items from the queue; asks what else to do',
+    () => removeFromQueue(selected()),
+    'danger',
+  );
+  const clearSelection = button('Clear', 'Untick every item', () => {
+    queueSelected.clear();
+    showSelection();
+  });
+  const showSelection = () => {
+    const chosen = selected();
+    ticks.forEach((box, id) => (box.checked = queueSelected.has(id)));
+    allTick.checked = chosen.length > 0 && chosen.length === data.records.length;
+    allTick.indeterminate = chosen.length > 0 && chosen.length < data.records.length;
+    count.textContent = chosen.length ? `${chosen.length} selected` : '';
+    grabSelected.disabled = !chosen.some((q) => !q.downloadId);
+    removeSelected.disabled = chosen.length === 0;
+    clearSelection.disabled = chosen.length === 0;
   };
   // Each column sorts in the browser, as the whole queue is here; the order is kept (orch.md decision 139)
   const order = activityOrder('queue', { sort: null, desc: false });
@@ -4140,7 +4211,10 @@ async function queueView(tabs) {
   // Each row is made once: a new order only moves them (orch.md decision 142)
   const made = new Map(data.records.map((q) => [q, rowOf(q)]));
   const draw = () => {
-    thead.replaceChildren(sortingHeadings(QUEUE_COLUMNS, order, 'queue', draw));
+    const headings = sortingHeadings(QUEUE_COLUMNS, order, 'queue', draw);
+    headings.firstChild.replaceChildren(allTick);
+    headings.firstChild.className = 'select';
+    thead.replaceChildren(headings);
     tbody.replaceChildren(...sortedRecords(data.records, QUEUE_SORT, order).map((q) => made.get(q)));
   };
   draw();
@@ -4153,7 +4227,9 @@ async function queueView(tabs) {
       command({ name: 'RssSync' }, 'RSS sync'),
     ),
     el('span', { className: 'muted', textContent: `${data.totalRecords} items` }),
+    el('span', { className: 'queue-batch' }, [seriesPick, count, grabSelected, removeSelected, clearSelection]),
   ]);
+  showSelection();
   page.replaceChildren(
     activityHead(tabs, toolbar),
     data.records.length
@@ -4161,7 +4237,9 @@ async function queueView(tabs) {
       : el('p', { className: 'empty', textContent: 'Nothing is downloading.' }),
   );
   onChange = (change) => {
-    if (['download', 'queue', 'release', 'episodefile', 'blocklist'].includes(change.entity)) {
+    if (
+      ['download', 'queue', 'release', 'episodefile', 'blocklist', 'torrent', 'pendingrelease'].includes(change.entity)
+    ) {
       redraw(() => queueView(tabs));
     }
   };
@@ -4180,26 +4258,41 @@ async function queueView(tabs) {
 }
 
 /**
- * Asks how to remove a queue item, and removes it.
+ * Asks how to remove queue items, and removes them: one, or a batch (orch.md decision 156). A download goes whole,
+ * with all its episodes; the torrent and its files go from the client too, unless unticked.
  *
- * @param {object} q the queue item
+ * @param {Array<object>} items the queue items
  */
-function removeFromQueue(q) {
-  const fromClient = tickBox(true, 'Also remove the torrent and its data from the download client');
-  const block = tickBox(false, 'Blocklist the release, so it is never grabbed again');
-  const skip = tickBox(false, 'With the blocklist, do not search for another release');
+function removeFromQueue(items) {
+  const fromClient = tickBox(true, 'Also remove the torrents and their files from the download client');
+  const block = tickBox(false, 'Blocklist the releases, so they are never grabbed again');
+  const skip = tickBox(false, 'With the blocklist, do not search for other releases');
+  const downloads = new Set(items.filter((q) => q.downloadId).map((q) => q.downloadId)).size;
+  const held = items.filter((q) => !q.downloadId).length;
   const go = async () => {
     try {
       const query = `removeFromClient=${fromClient.checked}&blocklist=${block.checked}&skipRedownload=${skip.checked}`;
-      await api('DELETE', `/api/v3/queue/${q.id}?${query}`);
+      if (items.length === 1) {
+        await api('DELETE', `/api/v3/queue/${items[0].id}?${query}`);
+      } else {
+        await api('DELETE', `/api/v3/queue/bulk?${query}`, { ids: items.map((q) => q.id) });
+      }
+      items.forEach((q) => queueSelected.delete(q.id));
       dialog.close();
-      toast('Removed');
+      toast(items.length === 1 ? 'Removed' : `Removed ${items.length} items`);
       route();
     } catch (e) {
       toast(e.message, true);
     }
   };
-  const dialog = modal(`Remove ${q.title}?`, [
+  const what = [
+    downloads ? `${downloads} download${downloads === 1 ? '' : 's'}` : '',
+    held ? `${held} held-back release${held === 1 ? '' : 's'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' and ');
+  const title = items.length === 1 ? `Remove ${items[0].title}?` : `Remove ${items.length} items (${what})?`;
+  const dialog = modal(title, [
     el('div', { className: 'form' }, [
       ...formRow('Remove from the client', fromClient),
       ...formRow('Blocklist the release', block),

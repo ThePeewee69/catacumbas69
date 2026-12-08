@@ -17,6 +17,7 @@ import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
 import com.catacumbas69.catasonarr.quality.QualityModel;
 import com.catacumbas69.catasonarr.service.BadRequestException;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
+import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import com.catacumbas69.catasonarr.service.ProfileService;
@@ -247,7 +248,7 @@ public class QueueService {
                 tracked.remove(item.downloadId(), removeFromClient, blocklist, skipRedownload, actor);
                 downloadsDone.add(item.downloadId());
             } else if (item.pendingId() > 0 && !pendingDone.contains(item.pendingId())) {
-                pending.remove(List.of(item.pendingId()));
+                pending.remove(List.of(item.pendingId()), PendingReleaseService.REMOVED_MANUAL, actor);
                 pendingDone.add(item.pendingId());
             }
         }
@@ -281,8 +282,9 @@ public class QueueService {
             remote.customFormats = formats.forRelease(remote);
             remote.customFormatScore = ProfileQualities.score(library.profile(remote.series), remote.customFormats);
             remote.releaseSource = "Unknown";
-            downloads.grab(remote, actor);
-            pending.remove(List.of(p.id()));
+            // Goes on in the flow the release was held in (decision 156)
+            Flow.run(p.trackingId(), () -> downloads.grab(remote, actor));
+            pending.remove(List.of(p.id()), PendingReleaseService.REMOVED_GRABBED, actor);
             done.add(p.id());
         }
     }

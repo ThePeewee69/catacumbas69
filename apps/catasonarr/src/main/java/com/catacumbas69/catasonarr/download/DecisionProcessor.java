@@ -80,7 +80,7 @@ public class DecisionProcessor {
                     grabbedEpisodes.addAll(ids);
                 } catch (DownloadService.NoClientException e) {
                     if (ids.stream().noneMatch(pendingEpisodes::contains)) {
-                        pendingReleases.add(r.series.id(), ids, r.release, "downloadClientUnavailable");
+                        pendingReleases.add(r.series.id(), ids, r.release, "downloadClientUnavailable", actor);
                         pending.add(r.release.title());
                         pendingEpisodes.addAll(ids);
                     }
@@ -90,7 +90,7 @@ public class DecisionProcessor {
             } else if (d.temporarilyRejected()) {
                 if (ids.stream().noneMatch(grabbedEpisodes::contains)
                         && ids.stream().noneMatch(pendingEpisodes::contains)) {
-                    pendingReleases.add(r.series.id(), ids, r.release, "delay");
+                    pendingReleases.add(r.series.id(), ids, r.release, "delay", actor);
                     pending.add(r.release.title());
                     pendingEpisodes.addAll(ids);
                 }
