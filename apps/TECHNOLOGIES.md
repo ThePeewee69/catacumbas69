@@ -68,6 +68,7 @@ brackets is the one seen running on the date given.
 | trust-manager | `*` | `microshift/argocd/trust-manager.yaml` | The CA bundle (`catacumbas69-ca`) in the namespaces that need it |
 | Dex | `*` (2.46) | `microshift/argocd/dex.yaml` | OpenID Connect login for Catapulsar, Grafana and Argo CD (decision 98) |
 | kube-prometheus-stack (Prometheus Operator, Prometheus, Alertmanager, Grafana, kube-state-metrics, node-exporter) | chart 93.2.2 | `microshift/argocd/monitoring.yaml` | Metrics and dashboards (decision 90); the apps' alerts, `microshift/apps/monitoring/catacumbas69-alerts.yaml`, held by Alertmanager (no receiver) and seen in Grafana (decision 154) |
+| MongoDB data source for Grafana (haohanyang-mongodb-datasource, community, unsigned, Apache-2.0) | 0.5.0 | `GF_PLUGINS_PREINSTALL_SYNC` in `microshift/apps/monitoring/kube-prometheus-stack-values.yaml` | The audit dashboard reads Cataudit's collection as the read-only user `grafana-audit` (decision 159) |
 | Grafana Loki | `*` (chart 21.4.1, Loki 3.7.10 on 2026-11-20) | `microshift/argocd/loki.yaml` (grafana-community) | Every log of meloes, 30 days (decision 104) |
 | Grafana Tempo | `*` | `microshift/argocd/tempo.yaml` (grafana-community) | The apps' traces, 14 days (decision 104) |
 | Grafana Alloy | `*` (v1.22 on 2026-11-17) | `microshift/argocd/alloy.yaml` | Ships pod logs and the journal to Loki, traces to Tempo |

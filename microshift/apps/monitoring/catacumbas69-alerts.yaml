@@ -95,11 +95,13 @@ spec:
           annotations:
             summary: "Pulsar cannot write in {{ $labels.namespace }}"
             description: "Writes to the storage (BookKeeper) fail: messages are not being stored."
+        # Only StatefulSets with members (orch.md decision 159): the operator always makes catacumbas69-arb for the
+        # arbiters, with 0 replicas when there are none, and 0 ready of 0 wanted is not a lost majority
         - alert: MongoDBNoMajority
           expr: |
             (kube_statefulset_status_replicas_ready{namespace="mongodb"} * 2)
               <= on (namespace, statefulset)
-            kube_statefulset_replicas{namespace="mongodb"}
+            (kube_statefulset_replicas{namespace="mongodb"} > 0)
           for: 2m
           labels:
             severity: critical

@@ -798,6 +798,12 @@ Closed on 2026-10-30:
 - **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
   keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
+- **2026-12-08, the audit in Grafana** (decision 159): the dashboard *catacumbas69 · Audit* reads Cataudit's
+  collection through a community MongoDB plugin, as a user that may only read it; `MongoDBNoMajority` no longer
+  fires for the arbiters' empty StatefulSet.
+- **2026-12-08, Wanted by series, and the pages' subscriptions that go with their pod** (decision 158): a series
+  box in Wanted; *By task* as the Dashboard's own sub-tab; Catapulsar's icon in Safari; the pages' subscription
+  non-durable, so a pod that goes leaves none behind.
 - **2026-12-08, Catasonarr in Grafana, and no torrent left behind** (decision 157): Catasonarr's own metrics, five
   alerts (client down, no indexer, import blocked, task failing, torrent stalled) and a dashboard; *Replace…* for a
   stalled download; deleting files, a season's or a series asks to remove their torrents from the clients.
@@ -2591,3 +2597,33 @@ Catasonarr (2026-11-21):
      with its folder (Hugo's choice: all three) asks to remove those torrents with their files, ticked and shown
      only when they are still in their client (`removeTorrents`, Catasonarr's own parameter, false by default so
      Sonarr's clients are unchanged); each is `torrent.removed` (`episodeFileDeleted`, `seriesDeleted`).
+158. **Wanted by series, By task, Catapulsar's icon in Safari, and the pages' subscriptions.** Hugo's list of
+     2026-12-08. (a) **Wanted by series** (Hugo: a box that suggests the names and may pick several): the series
+     box in Missing and Cutoff unmet keeps the series whose name or original name has what it holds (lower case,
+     without accents), suggests every name as it is typed, and narrows the lists, their counts and *Search all*;
+     `seriesIds` is Catasonarr's own parameter of `/api/v3/wanted/missing`, `/cutoff` and `/count`, and of the
+     commands `MissingEpisodeSearch` and `CutoffUnmetEpisodeSearch`, so Sonarr's clients are unchanged. (b) **By
+     task** (Hugo's choice): the Dashboard's table of the tasks, the same in every sub-tab, is its own last sub-tab.
+     (c) **Catapulsar's icon in Safari**: Safari does not use the SVG, so the page names the 32×32 PNG and an
+     `apple-touch-icon.png` (180×180, drawn from the SVG), as Catasonarr's. (d) **The pages' subscriptions**: each
+     start of Catasonarr made a durable subscription `catasonarr-pages-<pod>-<suffix>` that no one deleted; with
+     no consumer it kept an hour of changes (the topic's TTL), so 79 held 40 595 messages no one would read. It is
+     non-durable now (Hugo agreed): Pulsar forgets it when its consumer goes; the pages lose nothing, as they only
+     want what is new. The ones left behind go with Catapulsar's subscription housekeeping (to come).
+159. **The audit in Grafana, and MongoDBNoMajority fixed.** (a) Hugo wanted the audit put to use, with views per app
+     and the flow of each app's operations, read from MongoDB in Grafana. Grafana's own MongoDB plugin is
+     Enterprise only; of the three ways offered (a community plugin reading the collection; metrics from Cataudit;
+     the events as lines in Loki) Hugo chose the **community plugin** `haohanyang-mongodb-datasource` (Apache-2.0,
+     unsigned), the only one with the whole history and each flow step by step. Installed by
+     `GF_PLUGINS_PREINSTALL_SYNC` (0.5.0, from its GitHub release), allowed alone by
+     `allow_loading_unsigned_plugins`; the data source *Audit* (uid `catacumbas69-audit`) is provisioned from the
+     values, as MongoDB's user `grafana-audit` with the custom role `catacumbas69-audit-reader` (`find`,
+     `listIndexes`, `collStats` on `cataudit_events`; `dbStats`, `listCollections` on the database), reading from a
+     secondary when one answers. Its password is made on meloes by `grafana-audit-secret.sh` (never shown) before
+     the push, as `mongodb-cluster` syncs by itself. (b) The dashboard `dashboards/audit.json`: overview (events,
+     flows, actors, failures; events per app; most frequent actions; recent failures), flows (started per app; the
+     period's flows with duration, steps, apps and failures; a flow's steps in order, opened from its trackingId),
+     actors, and one row per app chosen. Grafana replaces `$name` in a query when a variable has that name, so its
+     variables (`apps`, `bucket`, `flow`) are named unlike any field of the collection. (c) **MongoDBNoMajority**
+     fired for `catacumbas69-arb`, the StatefulSet the operator keeps for arbiters, with 0 replicas here (0 ready
+     ≤ 0): only StatefulSets with members count now (Hugo agreed).

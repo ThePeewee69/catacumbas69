@@ -338,6 +338,18 @@ input[type='checkbox'] {
   border-radius: 999px;
 }
 
+/* Wanted's series box (orch.md decision 158): narrower than the Series page's filter, with its count beside it */
+.wanted-series-box {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.toolbar input.wanted-series {
+  width: min(180px, 100%);
+  min-width: 0;
+}
+
 /* The filter or search of Series, Add series and Import library stays under the top bar while the page scrolls */
 .toolbar.sticky {
   position: sticky;

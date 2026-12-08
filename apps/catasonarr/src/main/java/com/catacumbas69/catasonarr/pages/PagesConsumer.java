@@ -21,6 +21,7 @@ import org.apache.pulsar.client.api.Message;
 import org.apache.pulsar.client.api.PulsarClient;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.SubscriptionInitialPosition;
+import org.apache.pulsar.client.api.SubscriptionMode;
 import org.apache.pulsar.client.api.SubscriptionType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,12 +31,13 @@ import org.springframework.context.ApplicationListener;
 
 /**
  * Reads {@code catacumbas69/catasonarr/pages} for this replica's open pages (orch.md decision 118), with its own
- * durable subscription {@code catasonarr-pages-<pod>} ({@code Exclusive}, from the newest message), so every
- * replica tells its pages everything. The topic keeps a message for an hour at most (message TTL), so a
- * subscription left behind by an old pod holds no more than an hour of changes. A change older than a minute
- * (read after a restart) is acknowledged without telling anyone: the pages just loaded and have it. Every message is
- * acknowledged: a page that misses one reloads on the next. Paused, resumed and checked from Catapulsar's Consumers
- * panel like the other consumers; no DLQ, as there is nothing to retry.
+ * subscription {@code catasonarr-pages-<pod>-<suffix>} ({@code Exclusive}, from the newest message), so every
+ * replica tells its pages everything. The subscription is non-durable (orch.md decision 158): Pulsar forgets it as
+ * soon as its consumer goes, so a pod that stops or dies leaves nothing behind (each start used to leave a durable
+ * one, with an hour of changes no one would read). The topic keeps a message for an hour at most (message TTL). A
+ * change older than a minute is acknowledged without telling anyone: the pages just loaded and have it. Every
+ * message is acknowledged: a page that misses one reloads on the next. Paused, resumed and checked from Catapulsar's
+ * Consumers panel like the other consumers; no DLQ, as there is nothing to retry.
  */
 public class PagesConsumer implements ApplicationListener<ApplicationReadyEvent>, DisposableBean {
 
@@ -111,7 +113,7 @@ public class PagesConsumer implements ApplicationListener<ApplicationReadyEvent>
         return gate;
     }
 
-    /** Closes the consumer on shutdown; the subscription stays, and its messages expire with the topic's TTL. */
+    /** Closes the consumer on shutdown; Pulsar forgets its non-durable subscription with it. */
     @Override
     public void destroy() {
         stopping = true;
@@ -161,6 +163,7 @@ public class PagesConsumer implements ApplicationListener<ApplicationReadyEvent>
                 .subscriptionName(subscription)
                 .consumerName(control.consumerName())
                 .subscriptionType(SubscriptionType.Exclusive)
+                .subscriptionMode(SubscriptionMode.NonDurable)
                 .subscriptionInitialPosition(SubscriptionInitialPosition.Latest)
                 .messageListener(this::onMessage)
                 .subscribeAsync()

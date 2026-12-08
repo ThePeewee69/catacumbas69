@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -253,6 +254,23 @@ public class AutomaticSearch {
     public Result missingSearch(Integer seriesId, Integer seasonNumber, String actor) {
         List<Series> series = seriesId == null ? library.allSeries()
                 : List.of(library.series(seriesId).orElseThrow(() -> new NotFoundException("Series " + seriesId)));
+        return missingOf(series, seasonNumber, actor);
+    }
+
+    /**
+     * Searches the missing episodes of some series: Wanted's Search all with its filter by name (orch.md decision
+     * 158).
+     *
+     * @param seriesIds the series; those not in the library are left out
+     * @param actor who asked
+     * @return what it did
+     */
+    public Result missingSearchIn(Collection<Integer> seriesIds, String actor) {
+        Set<Integer> wanted = Set.copyOf(seriesIds);
+        return missingOf(library.allSeries().stream().filter(s -> wanted.contains(s.id())).toList(), null, actor);
+    }
+
+    private Result missingOf(List<Series> series, Integer seasonNumber, String actor) {
         Instant now = clock.instant();
         List<DownloadDecision> all = new ArrayList<>();
         for (Series s : series.stream().filter(Series::monitored).toList()) {
@@ -311,9 +329,26 @@ public class AutomaticSearch {
      * @return what it did
      */
     public Result cutoffUnmetSearch(Integer seriesId, String actor) {
+        return cutoffUnmetOf(library.allSeries().stream().filter(x -> seriesId == null || x.id() == seriesId)
+                .toList(), actor);
+    }
+
+    /**
+     * Searches for better releases of some series' monitored episodes whose file has not met the cutoff: Wanted's
+     * Search all with its filter by name (orch.md decision 158).
+     *
+     * @param seriesIds the series; those not in the library are left out
+     * @param actor who asked
+     * @return what it did
+     */
+    public Result cutoffUnmetSearchIn(Collection<Integer> seriesIds, String actor) {
+        Set<Integer> wanted = Set.copyOf(seriesIds);
+        return cutoffUnmetOf(library.allSeries().stream().filter(s -> wanted.contains(s.id())).toList(), actor);
+    }
+
+    private Result cutoffUnmetOf(List<Series> series, String actor) {
         List<DownloadDecision> all = new ArrayList<>();
-        for (Series s : library.allSeries().stream().filter(Series::monitored)
-                .filter(x -> seriesId == null || x.id() == seriesId).toList()) {
+        for (Series s : series.stream().filter(Series::monitored).toList()) {
             QualityProfile profile = library.profile(s);
             if (profile == null) {
                 continue;

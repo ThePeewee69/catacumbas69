@@ -147,6 +147,9 @@ grafana:
   # killed. GOMEMLIMIT tells Go's garbage collector where to stop, below the container limit.
   env:
     GOMEMLIMIT: 800MiB
+    # The MongoDB data source for the audit dashboard (orch.md decision 159): a community plugin (Apache-2.0), not
+    # signed, installed from its GitHub release before Grafana starts; Grafana's own MongoDB plugin is Enterprise only
+    GF_PLUGINS_PREINSTALL_SYNC: haohanyang-mongodb-datasource@0.5.0@https://github.com/haohanyang/mongodb-datasource/releases/download/v0.5.0/haohanyang-mongodb-datasource-0.5.0.zip
   # Login through Dex (orch.md decision 98): the client secret comes from the Secret monitoring/grafana-oidc, made by
   # microshift/apps/dex/dex-secret.sh
   envValueFrom:
@@ -154,6 +157,13 @@ grafana:
       secretKeyRef:
         name: grafana-oidc
         key: client-secret
+    # The password of MongoDB's user grafana-audit (decision 159), copied here by grafana-audit-secret.sh; optional,
+    # so Grafana starts without it (only the Audit data source fails until it is there)
+    GRAFANA_AUDIT_MONGO_PASSWORD:
+      secretKeyRef:
+        name: grafana-audit-mongodb
+        key: password
+        optional: true
   # Our CA, to trust https://auth.catacumbas69.com (ConfigMap written by trust-manager, decision 97)
   extraConfigmapMounts:
     - name: catacumbas69-ca
@@ -172,6 +182,9 @@ grafana:
       root_url: https://grafana.microshift.catacumbas69.com
     security:
       cookie_secure: true
+    # The audit's MongoDB plugin is not signed (decision 159): only it may load unsigned
+    plugins:
+      allow_loading_unsigned_plugins: haohanyang-mongodb-datasource
     # Dashboards stay visible without login; "Sign in" goes straight to Dex (auto_login). The local admin
     # (grafana-admin, grafana-secret.sh) remains for emergencies at /login?disableAutoLogin=true
     auth.anonymous:
@@ -246,3 +259,21 @@ grafana:
           datasourceUid: loki
         nodeGraph:
           enabled: true
+    # Cataudit's collection (orch.md decision 159), through the community plugin above, as the user grafana-audit:
+    # it may only read cataudit_events (role catacumbas69-audit-reader in mongodb-cluster.yaml). Reads from a
+    # secondary when one answers, so the dashboard never weighs on the primary the apps write to.
+    - name: Audit
+      uid: catacumbas69-audit
+      type: haohanyang-mongodb-datasource
+      access: proxy
+      editable: false
+      jsonData:
+        connectionStringScheme: mongodb
+        host: catacumbas69-svc.mongodb.svc.cluster.local:27017
+        database: catacumbas69
+        connectionOptions: replicaSet=catacumbas69&readPreference=secondaryPreferred
+        authType: username-password
+        username: grafana-audit
+        authDb: admin
+      secureJsonData:
+        password: $GRAFANA_AUDIT_MONGO_PASSWORD

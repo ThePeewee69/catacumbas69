@@ -53,13 +53,15 @@ public class WantedController {
      * the lists are not complete yet).
      *
      * @param monitored only monitored episodes of monitored series
+     * @param seriesIds Catasonarr's own: only these series (the page's filter by name), or all when absent
      * @return {@code missing}, {@code cutoffUnmet}, {@code calculating}, {@code done} and {@code total} (series)
      */
     @Operation(summary = "How many are missing and below the cutoff")
     @GetMapping("/api/v3/wanted/count")
-    public Map<String, Object> count(@RequestParam(defaultValue = "true") boolean monitored) {
+    public Map<String, Object> count(@RequestParam(defaultValue = "true") boolean monitored,
+                                     @RequestParam(required = false) List<Integer> seriesIds) {
         WantedRecalculator.Status status = recalculator.status();
-        WantedService.Counts counts = wanted.counts(monitored);
+        WantedService.Counts counts = wanted.counts(monitored, seriesIds);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("missing", counts.missing());
         m.put("cutoffUnmet", counts.cutoffUnmet());
@@ -80,6 +82,7 @@ public class WantedController {
      * @param monitored only monitored episodes of monitored series (Sonarr's default)
      * @param includeSeries add each episode's series
      * @param lightSeries Catasonarr's own: the series as its id and titles only, for its page
+     * @param seriesIds Catasonarr's own: only these series (the page's filter by name), or all when absent
      * @return the page
      */
     @Operation(summary = "The missing episodes")
@@ -92,10 +95,11 @@ public class WantedController {
             @RequestParam(defaultValue = "descending") String sortDirection,
             @RequestParam(defaultValue = "true") boolean monitored,
             @RequestParam(defaultValue = "false") boolean includeSeries,
-            @RequestParam(defaultValue = "false") boolean lightSeries) {
+            @RequestParam(defaultValue = "false") boolean lightSeries,
+            @RequestParam(required = false) List<Integer> seriesIds) {
         boolean ascending = "ascending".equalsIgnoreCase(sortDirection);
-        return page(wanted.missing(monitored, sortKey, ascending, page, pageSize), page, pageSize, sortKey,
-                sortDirection, includeSeries, lightSeries);
+        return page(wanted.missing(monitored, seriesIds, sortKey, ascending, page, pageSize), page, pageSize,
+                sortKey, sortDirection, includeSeries, lightSeries);
     }
 
     /**
@@ -109,6 +113,7 @@ public class WantedController {
      * @param monitored only monitored episodes of monitored series (Sonarr's default)
      * @param includeSeries add each episode's series
      * @param lightSeries Catasonarr's own: the series as its id and titles only, for its page
+     * @param seriesIds Catasonarr's own: only these series (the page's filter by name), or all when absent
      * @return the page
      */
     @Operation(summary = "The episodes below their profile's cutoff")
@@ -121,10 +126,11 @@ public class WantedController {
             @RequestParam(defaultValue = "descending") String sortDirection,
             @RequestParam(defaultValue = "true") boolean monitored,
             @RequestParam(defaultValue = "false") boolean includeSeries,
-            @RequestParam(defaultValue = "false") boolean lightSeries) {
+            @RequestParam(defaultValue = "false") boolean lightSeries,
+            @RequestParam(required = false) List<Integer> seriesIds) {
         boolean ascending = "ascending".equalsIgnoreCase(sortDirection);
-        return page(wanted.cutoffUnmet(monitored, sortKey, ascending, page, pageSize), page, pageSize, sortKey,
-                sortDirection, includeSeries, lightSeries);
+        return page(wanted.cutoffUnmet(monitored, seriesIds, sortKey, ascending, page, pageSize), page, pageSize,
+                sortKey, sortDirection, includeSeries, lightSeries);
     }
 
     @SuppressWarnings("checkstyle:parameternumber")

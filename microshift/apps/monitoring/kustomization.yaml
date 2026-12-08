@@ -20,6 +20,7 @@ configMapGenerator:
     files:
       - dashboards/catacumbas69.json
       - dashboards/catasonarr.json   # orch.md decision 157
+      - dashboards/audit.json        # orch.md decision 159: Cataudit's collection, through MongoDB
       - dashboards/meloes.json
     options:
       annotations:

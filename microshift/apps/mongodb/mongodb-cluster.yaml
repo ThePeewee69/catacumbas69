@@ -10,6 +10,21 @@ spec:
   security:
     authentication:
       modes: ["SCRAM"]
+    # Grafana's audit dashboard (orch.md decision 159): reads Cataudit's collection and nothing else. dbStats is
+    # its data source's check, listCollections the names in its query editor.
+    roles:
+      - role: catacumbas69-audit-reader
+        db: admin
+        privileges:
+          - resource:
+              db: catacumbas69
+              collection: cataudit_events
+            actions: ["find", "listIndexes", "collStats"]
+          - resource:
+              db: catacumbas69
+              collection: ""
+            actions: ["dbStats", "listCollections"]
+        roles: []
   users:
     - name: peewee69
       db: admin
@@ -38,6 +53,17 @@ spec:
           db: catacumbas69
       scramCredentialsSecretName: catacumbas69-apps-scram
       connectionStringSecretName: catacumbas69-apps-connection
+    # Grafana's audit data source (orch.md decision 159): only the role above. Its password Secret is created by
+    # microshift/apps/monitoring/grafana-audit-secret.sh password (never in git), which copies it to Grafana too.
+    - name: grafana-audit
+      db: admin
+      passwordSecretRef:
+        name: grafana-audit-password
+      roles:
+        - name: catacumbas69-audit-reader
+          db: admin
+      scramCredentialsSecretName: grafana-audit-scram
+      connectionStringSecretName: grafana-audit-connection
   additionalMongodConfig:
     storage.wiredTiger.engineConfig.journalCompressor: zlib
   statefulSet:

@@ -7,6 +7,7 @@ import com.catacumbas69.catasonarr.quality.Qualities;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,6 +36,9 @@ import org.springframework.stereotype.Service;
  * {@link WantedRecalculator}. So a page is one indexed query, sorted, skipped and limited by MongoDB; only the sorts
  * by series, by episode or by quality read the matching episodes' ids, numbers and dates (no whole episode) and sort
  * them here. Only the page's episodes, series and files are read whole.
+ *
+ * <p>Both lists, their counts and their searches can be narrowed to some series (orch.md decision 158): the Wanted
+ * page's filter by name.
  */
 @Service
 public class WantedService {
@@ -135,7 +139,24 @@ public class WantedService {
      * @return the page
      */
     public Page missing(boolean monitoredOnly, String sortKey, boolean ascending, int page, int pageSize) {
-        Criteria which = missingCriteria(monitoredOnly);
+        return missing(monitoredOnly, null, sortKey, ascending, page, pageSize);
+    }
+
+    /**
+     * A page of the episodes already aired without a file, of some series only.
+     *
+     * @param monitoredOnly only those monitored, of monitored series
+     * @param seriesIds only these series, or {@code null} for all
+     * @param sortKey Sonarr's sort key
+     * @param ascending oldest, A to Z or lowest first
+     * @param page from 1
+     * @param pageSize per page
+     * @return the page
+     */
+    @SuppressWarnings("checkstyle:parameternumber")
+    public Page missing(boolean monitoredOnly, Collection<Integer> seriesIds, String sortKey, boolean ascending,
+                        int page, int pageSize) {
+        Criteria which = missingCriteria(monitoredOnly, seriesIds);
         SortBy by = SortBy.of(sortKey) == SortBy.QUALITY ? SortBy.AIRED : SortBy.of(sortKey);
         return page(which, by, ascending, page, pageSize, Map.of());
     }
@@ -151,11 +172,28 @@ public class WantedService {
      * @return the page
      */
     public Page cutoffUnmet(boolean monitoredOnly, String sortKey, boolean ascending, int page, int pageSize) {
+        return cutoffUnmet(monitoredOnly, null, sortKey, ascending, page, pageSize);
+    }
+
+    /**
+     * A page of the episodes whose file has not met its profile's cutoff, of some series only.
+     *
+     * @param monitoredOnly only those monitored, of monitored series
+     * @param seriesIds only these series, or {@code null} for all
+     * @param sortKey Sonarr's sort key, or {@code quality}
+     * @param ascending oldest, A to Z or lowest first
+     * @param page from 1
+     * @param pageSize per page
+     * @return the page
+     */
+    @SuppressWarnings("checkstyle:parameternumber")
+    public Page cutoffUnmet(boolean monitoredOnly, Collection<Integer> seriesIds, String sortKey, boolean ascending,
+                            int page, int pageSize) {
         SortBy by = SortBy.of(sortKey);
-        Map<Integer, Integer> rankOfFile = by == SortBy.QUALITY ? fileRanks(unmetFiles(monitoredOnly, true))
-                : Map.of();
+        Map<Integer, Integer> rankOfFile = by == SortBy.QUALITY
+                ? fileRanks(unmetFiles(monitoredOnly, seriesIds, true)) : Map.of();
         List<Integer> fileIds = by == SortBy.QUALITY ? List.copyOf(rankOfFile.keySet())
-                : ids(unmetFiles(monitoredOnly, false));
+                : ids(unmetFiles(monitoredOnly, seriesIds, false));
         if (fileIds.isEmpty()) {
             return new Page(List.of(), 0);
         }
@@ -169,8 +207,19 @@ public class WantedService {
      * @return the counts
      */
     public Counts counts(boolean monitoredOnly) {
-        long missing = mongo.count(Query.query(missingCriteria(monitoredOnly)), EPISODES);
-        List<Integer> fileIds = ids(unmetFiles(monitoredOnly, false));
+        return counts(monitoredOnly, null);
+    }
+
+    /**
+     * How many are missing and below the cutoff, of some series only.
+     *
+     * @param monitoredOnly only those monitored, of monitored series
+     * @param seriesIds only these series, or {@code null} for all
+     * @return the counts
+     */
+    public Counts counts(boolean monitoredOnly, Collection<Integer> seriesIds) {
+        long missing = mongo.count(Query.query(missingCriteria(monitoredOnly, seriesIds)), EPISODES);
+        List<Integer> fileIds = ids(unmetFiles(monitoredOnly, seriesIds, false));
         long unmet = fileIds.isEmpty() ? 0
                 : mongo.count(Query.query(cutoffCriteria(monitoredOnly, fileIds)), EPISODES);
         return new Counts(missing, unmet);
@@ -178,13 +227,33 @@ public class WantedService {
 
     // ── The queries ───────────────────────────────────────────────────────────
 
-    /** Aired, without a file; monitored and of a monitored series when asked. */
-    Criteria missingCriteria(boolean monitoredOnly) {
+    /** Aired, without a file; monitored and of a monitored series when asked; of these series when given. */
+    Criteria missingCriteria(boolean monitoredOnly, Collection<Integer> seriesIds) {
         Criteria c = Criteria.where("episodeFileId").is(0).and("airDateUtc").lt(clock.instant());
         if (monitoredOnly) {
-            c = c.and("monitored").is(true).and("seriesId").in(monitoredSeries());
+            c = c.and("monitored").is(true);
+        }
+        Collection<Integer> series = seriesScope(monitoredOnly, seriesIds);
+        if (series != null) {
+            c = c.and("seriesId").in(series);
         }
         return c;
+    }
+
+    /**
+     * The series a list is narrowed to: the monitored ones when asked, those given when given, both when both;
+     * {@code null} when every series counts.
+     */
+    private Collection<Integer> seriesScope(boolean monitoredOnly, Collection<Integer> seriesIds) {
+        if (!monitoredOnly) {
+            return seriesIds;
+        }
+        List<Integer> monitored = monitoredSeries();
+        if (seriesIds == null) {
+            return monitored;
+        }
+        Set<Integer> given = Set.copyOf(seriesIds);
+        return monitored.stream().filter(given::contains).toList();
     }
 
     /** The episodes of these files; monitored when asked (their series are, by the files' query). */
@@ -196,11 +265,12 @@ public class WantedService {
         return c;
     }
 
-    /** The files below the cutoff, of monitored series when asked: ids, and qualities and scores to sort by. */
-    private List<Document> unmetFiles(boolean monitoredOnly, boolean withQuality) {
+    /** The files below the cutoff, of monitored series when asked, of these when given: ids, qualities and scores. */
+    private List<Document> unmetFiles(boolean monitoredOnly, Collection<Integer> seriesIds, boolean withQuality) {
         Criteria c = Criteria.where("cutoffNotMet").is(true);
-        if (monitoredOnly) {
-            c = c.and("seriesId").in(monitoredSeries());
+        Collection<Integer> series = seriesScope(monitoredOnly, seriesIds);
+        if (series != null) {
+            c = c.and("seriesId").in(series);
         }
         Query q = Query.query(c);
         q.fields().include("_id");

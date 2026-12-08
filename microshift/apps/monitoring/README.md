@@ -37,7 +37,8 @@ manager, the scheduler, etcd and kube-proxy (disabled in the values, with their 
 
 Prometheus evaluates the chart's rules and ours, `catacumbas69-alerts.yaml` (Catavigia's checks before it was
 removed): `PulsarDeadLetters`, `PulsarBacklog` (above 10 000), `CataponteBridgeFailed`, `CatacumbasConsumerPaused`
-(warning) and `CatacumbasServiceDown`, `PulsarBrokerDown`, `PulsarStorageFailing`, `MongoDBNoMajority` (critical),
+(warning) and `CatacumbasServiceDown`, `PulsarBrokerDown`, `PulsarStorageFailing`, `MongoDBNoMajority` (critical;
+only StatefulSets with members, as the operator's `catacumbas69-arb` has 0 when there are no arbiters, decision 159),
 each after 2 minutes in a row; and Catasonarr's (orch.md decision 157), from its own metrics:
 `CatasonarrDownloadClientDown` (critical, 10 min), `CatasonarrIndexersFailing` (no indexer usable, 30 min),
 `CatasonarrImportBlocked` (1 h), `CatasonarrTaskFailing` (3 failed runs in a row) and `CatasonarrTorrentStalled`
@@ -54,6 +55,7 @@ changed in the file, then commit and Sync `monitoring`; to check one before: `pr
 |---|---|---|
 | catacumbas69 | **catacumbas69 · apps**: replicas up, alerts firing, bridges, messages, audit, consumers paused, Pulsar backlog, HTTP, heap, memory against the limit, restarts | `dashboards/catacumbas69.json` (ours) |
 | catacumbas69 | **catacumbas69 · Catasonarr** (orch.md decision 157): download clients and indexers answering, downloads with problems one by one, the queue by state, grabs, imports and failures per day, torrents and held-back releases per hour, the tasks (failures in a row, duration, failed runs) and the API v3 (requests and response time) | `dashboards/catasonarr.json` (ours) |
+| catacumbas69 | **catacumbas69 · Audit** (orch.md decision 159): every action the apps told Cataudit, read from MongoDB (data source *Audit*, below). Filters: apps (several), *Agrupar por* (minute, hour, day, week) and a flow's trackingId. **Visão geral**: events, flows, actors and failures; events per app over time; the most frequent actions; recent failures. **Fluxos**: flows started per app; the flows of the period (start, end, duration, steps, apps, what started it, last step, failures); a flow's steps in order, seconds after its start (click a trackingId). **Quem age**: events per actor. **App: …**: one row per app chosen, with its actions over time, its entities and its latest events | `dashboards/audit.json` (ours) |
 | catacumbas69 | **meloes · máquina**: CPU, load, memory, swap, disks, pressure, temperature, network, what is reserved on the node, top containers | `dashboards/meloes.json` (ours) |
 | Pulsar | Broker, Topic and Messaging Metrics | `dashboards/pulsar-*.json`, from [streamnative/apache-pulsar-grafana-dashboard](https://github.com/streamnative/apache-pulsar-grafana-dashboard) (`dashboards.kubernetes/`, commit `9a61a26`, Apache 2.0); changed: the `DataSource` variable no longer hides datasources named `Prometheus` (its `regex`), which hid the only one here |
 | JVM | JVM (Micrometer), Spring Boot 3.x Statistics | `dashboards/jvm-micrometer.json` and `dashboards/spring-boot-3.json`, from grafana.com: 4701 revision 10 and 19004 as published on 2026-11-11; changed: every `${DS_PROMETHEUS}` (and one fixed uid) points at the datasource `prometheus` |
@@ -91,6 +93,41 @@ The `oc` commands run on meloes, in the clone of the repository (`git pull` firs
    ```
    Every pod `Running`: the operator, `prometheus-prometheus-kube-prometheus-prometheus-0`, Grafana,
    kube-state-metrics and the node-exporter. Then, in Prometheus, **Status → Targets**: every target `UP`.
+
+## The audit in Grafana (orch.md decision 159)
+
+Grafana reads Cataudit's collection `catacumbas69.cataudit_events` itself, through the community plugin
+[haohanyang-mongodb-datasource](https://github.com/haohanyang/mongodb-datasource) (Apache-2.0; Grafana's own
+MongoDB plugin is Enterprise only). The plugin is **not signed**: `grafana.ini` lets only it load unsigned, and
+`GF_PLUGINS_PREINSTALL_SYNC` installs version 0.5.0 from its GitHub release before Grafana starts. The data source
+**Audit** (uid `catacumbas69-audit`, not editable in the UI) connects as MongoDB's user `grafana-audit`, whose role
+`catacumbas69-audit-reader` (in `microshift/apps/mongodb/mongodb-cluster.yaml`) may only read `cataudit_events`
+(and run `dbStats` and `listCollections` on the database, for the data source's check and its query editor). It
+reads from a secondary when one answers (`readPreference=secondaryPreferred`).
+
+The user's password is generated on meloes and never shown: `grafana-audit-secret.sh` creates
+`mongodb/grafana-audit-password` (the operator reads it to create the user) and copies it to
+`monitoring/grafana-audit-mongodb`, which Grafana gets as `GRAFANA_AUDIT_MONGO_PASSWORD` (optional: without it
+Grafana starts, and only *Audit* fails).
+
+**Install, once, in this order.** `mongodb-cluster` syncs by itself on a push, and the operator stops at a user
+whose password Secret is missing, so the Secret comes **before the push** that adds the user:
+
+1. From the Mac, in the clone, before pushing: `ssh meloes bash -s < microshift/apps/monitoring/grafana-audit-secret.sh`
+   (the script runs on meloes without being there yet) — the password, in both namespaces.
+2. Push. ArgoCD syncs `mongodb-cluster` by itself; the operator adds the role and the user. It is done when
+   `oc -n mongodb get mdbc catacumbas69` says `Running` and `oc -n mongodb get secret grafana-audit-connection`
+   exists.
+3. ArgoCD: **Sync `monitoring`**, without FORCE. Grafana restarts, downloads the plugin and adds the data source
+   and the dashboard. `oc -n monitoring logs deploy/prometheus-grafana -c grafana | grep -i mongodb` shows the
+   plugin installed.
+4. Grafana → **Connections → Data sources → Audit → Test**: *Successfully connects to MongoDB*.
+5. Grafana → **Dashboards → catacumbas69 → catacumbas69 · Audit**.
+
+A new version of the plugin: change the version (twice) in `GF_PLUGINS_PREINSTALL_SYNC`, commit, Sync
+`monitoring`. A new password: delete `mongodb/grafana-audit-password`, run step 1 again (on meloes,
+`bash microshift/apps/monitoring/grafana-audit-secret.sh`), then `oc -n monitoring rollout restart
+deploy/prometheus-grafana`; the operator changes the user's password by itself.
 
 ## Login through Dex
 
@@ -136,6 +173,9 @@ You can also change it in Grafana (**Profile → Change password**), but then th
 | Symptom | Look at |
 |---|---|
 | A pod stays in `CreateContainerConfigError` or is never created | `oc -n monitoring get events --sort-by=.lastTimestamp`: an SCC refusal names the field it refuses |
+| *Audit* says `missing MongoDB username or password` | `monitoring/grafana-audit-mongodb` is missing: `grafana-audit-secret.sh copy`, then restart Grafana |
+| *Audit* says `authentication failed` | The user is not there yet (`oc -n mongodb get mdbc catacumbas69`), or the two Secrets differ: `grafana-audit-secret.sh copy` |
+| The audit dashboard's panels say the plugin is not found | `oc -n monitoring logs deploy/prometheus-grafana -c grafana \| grep -i plugin`: the download from GitHub, or the unsigned plugin refused (`allow_loading_unsigned_plugins`) |
 | Grafana `CreateContainerConfigError` | The Secret `grafana-admin` is missing: setup step 3; or `grafana-oidc` (`dex-secret.sh create`) |
 | Grafana `ContainerCreating` | The ConfigMap `catacumbas69-ca` is missing in `monitoring`: trust-manager, [`microshift/apps/tls/README.md`](../tls/README.md) |
 | Sign in fails with a certificate error | `tls_client_ca` in the values and the ConfigMap above |

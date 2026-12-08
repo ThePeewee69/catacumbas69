@@ -82,6 +82,36 @@ class WantedServiceTest {
     }
 
     @Test
+    void missing_ofSomeSeries_keepsOnlyThoseThatAreAlsoMonitored() {
+        when(mongo.count(any(Query.class), eq(WantedService.EPISODES))).thenReturn(0L);
+
+        // Decision 158: the page's filter by name; 3 is not monitored (not in the series' query)
+        wanted.missing(true, List.of(2, 3), "episodes.airDateUtc", false, 1, 50);
+
+        ArgumentCaptor<Query> asked = ArgumentCaptor.forClass(Query.class);
+        verify(mongo).count(asked.capture(), eq(WantedService.EPISODES));
+        assertThat(asked.getValue().getQueryObject().get("seriesId", Document.class).get("$in"))
+                .isEqualTo(List.of(2));
+    }
+
+    @Test
+    void counts_ofSomeSeries_unmonitoredToo_narrowBothLists() {
+        when(mongo.find(any(Query.class), eq(Document.class), eq(WantedService.FILES))).thenReturn(List.of());
+
+        wanted.counts(false, List.of(1));
+
+        ArgumentCaptor<Query> missing = ArgumentCaptor.forClass(Query.class);
+        verify(mongo).count(missing.capture(), eq(WantedService.EPISODES));
+        assertThat(missing.getValue().getQueryObject().get("seriesId", Document.class).get("$in"))
+                .isEqualTo(List.of(1));
+        assertThat(missing.getValue().getQueryObject()).doesNotContainKey("monitored");
+        ArgumentCaptor<Query> files = ArgumentCaptor.forClass(Query.class);
+        verify(mongo).find(files.capture(), eq(Document.class), eq(WantedService.FILES));
+        assertThat(files.getValue().getQueryObject().get("seriesId", Document.class).get("$in"))
+                .isEqualTo(List.of(1));
+    }
+
+    @Test
     void cutoffUnmet_isTheEpisodesOfTheFilesBelowIt_withTheirStoredScore() {
         when(mongo.find(any(Query.class), eq(Document.class), eq(WantedService.FILES)))
                 .thenReturn(List.of(new Document("_id", 5)));

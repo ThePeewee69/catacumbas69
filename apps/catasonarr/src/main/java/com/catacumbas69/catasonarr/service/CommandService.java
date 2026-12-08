@@ -310,10 +310,15 @@ public class CommandService implements AutoCloseable {
                 }
                 return search.episodeSearch(episodeIds, actor).message();
             case "missingepisodesearch":
+                // seriesIds is Catasonarr's own: Wanted's Search all with its filter by name (orch.md decision 158)
+                if (ids.size() > 1) {
+                    return search.missingSearchIn(ids, actor).message();
+                }
                 // seasonNumber is Catasonarr's own: the Search missing of one season (orch.md decision 141)
                 return search.missingSearch(seriesId, number(body.get("seasonNumber")), actor).message();
             case "cutoffunmetepisodesearch":
-                return search.cutoffUnmetSearch(seriesId, actor).message();
+                return (ids.size() > 1 ? search.cutoffUnmetSearchIn(ids, actor)
+                        : search.cutoffUnmetSearch(seriesId, actor)).message();
             case "renamefiles":
                 // Sonarr's: the files chosen, keeping the name and the folder
                 List<Integer> fileIds = numbers(body.get("files"));

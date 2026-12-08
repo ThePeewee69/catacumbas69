@@ -29,7 +29,7 @@ public final class PagesTopics {
     }
 
     /**
-     * Returns the subscription of one replica.
+     * Returns the subscription of one replica: non-durable, so it goes with the replica (orch.md decision 158).
      *
      * @param app this app's name
      * @param instance the replica (pod) name

@@ -3785,13 +3785,14 @@ const DASHBOARD_SUBTABS = [
   ['all', 'Every run', 'Every run, by kind'],
   ['failures', 'Failures', 'Only the runs that failed, by kind'],
   ['lessfrequent', 'Without frequent', 'Without the scheduled tasks run every 10 minutes or more often'],
+  ['bytask', 'By task', 'Each task’s runs, failures and times, last 7 days'],
 ];
 
 /**
  * Dashboard: four figures and the sub-tabs, which stay under the top bar while the page scrolls; one pair of charts at
  * a time (every run, only the failures, without the frequent scheduled tasks), by hour of the last 24 hours and by
- * day of the 7 days, by kind; under them, each task's runs, failures and times. It opens on the sub-tab last used in
- * this browser.
+ * day of the 7 days, by kind; or, in By task, each task's runs, failures and times. It opens on the sub-tab last used
+ * in this browser.
  *
  * @param {HTMLElement} tabs the tabs
  */
@@ -3839,10 +3840,10 @@ function dashboardFigures(s) {
 }
 
 /**
- * The dashboard under its sub-tabs: the sub-tab's pair of charts and the table of the tasks.
+ * The dashboard under its sub-tabs: the sub-tab's pair of charts, or the table of the tasks (By task).
  *
  * @param {object} s the figures, from /api/v1/tasks/stats
- * @param {string} sub all, failures or lessfrequent
+ * @param {string} sub all, failures, lessfrequent or bytask
  * @returns {HTMLElement} the body
  */
 function dashboardBody(s, sub) {
@@ -3876,8 +3877,10 @@ function dashboardBody(s, sub) {
     lessfrequent: () =>
       pair('Without the frequent tasks', lessFrequent, s.byHourLessFrequent, s.byDayLessFrequent, 'runs'),
   };
+  if (sub !== 'bytask') {
+    return el('div', {}, [(charts[sub] || charts.all)()]);
+  }
   return el('div', {}, [
-    (charts[sub] || charts.all)(),
     el('section', {}, [
       el('h2', { textContent: 'By task, last 7 days' }),
       el('table', { className: 'activity tasks' }, [
@@ -3984,6 +3987,40 @@ let wantedUnmonitored = false;
 /** The episodes chosen in the list shown, by id. */
 const wantedChosen = new Set();
 
+/** What the wanted lists' series box holds: only the series whose name has it (orch.md decision 158). */
+let wantedSeriesText = '';
+
+/** The series' ids and names, for the box's suggestions and its filter; read once per visit to Wanted. */
+let wantedSeriesNames = null;
+
+/**
+ * A name as the series box compares it: lower case, without accents.
+ *
+ * @param {string} text a name, or what is typed
+ * @returns {string} the name to compare
+ */
+function plainName(text) {
+  return (text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * The series the box's text picks: every one whose name, or original name, has it.
+ *
+ * @returns {Array<{id: number, title: string}>|null} the series, or null when the box is empty
+ */
+function wantedSeriesPicked() {
+  const words = plainName(wantedSeriesText.trim());
+  if (!words || !wantedSeriesNames) {
+    return null;
+  }
+  return wantedSeriesNames.filter(
+    (s) => plainName(s.title).includes(words) || plainName(s.originalTitle).includes(words),
+  );
+}
+
 /** Each wanted list's columns: key, heading, highest first. The first, without a key, holds the boxes. */
 const WANTED_COLUMNS = {
   missing: [
@@ -4016,6 +4053,7 @@ const WANTED_CALCULATING_POLL = 4000;
 async function wantedPage(tab) {
   wantedPageNumber = 1;
   wantedChosen.clear();
+  wantedSeriesNames = null;
   await wantedView(tab);
 }
 
@@ -4029,7 +4067,16 @@ async function wantedPage(tab) {
 async function wantedView(tab) {
   const pageSize = 50;
   const order = activityOrder(`wanted-${tab}`, { sort: 'episodes.airDateUtc', desc: true });
-  const monitored = `monitored=${!wantedUnmonitored}`;
+  if (!wantedSeriesNames) {
+    const list = keptSeries() || (await api('GET', '/api/v3/series')).map(slimSeries);
+    wantedSeriesNames = list
+      .map((x) => ({ id: x.id, title: x.title, originalTitle: x.originalTitle }))
+      .sort((a, b) => a.title.localeCompare(b.title));
+  }
+  const picked = wantedSeriesPicked();
+  // No series has the name typed: -1 is no series, so the lists are empty
+  const only = picked ? `&seriesIds=${picked.length ? picked.map((x) => x.id).join(',') : -1}` : '';
+  const monitored = `monitored=${!wantedUnmonitored}${only}`;
   const sortQuery = `&sortKey=${order.sort}&sortDirection=${order.desc ? 'descending' : 'ascending'}`;
   const [found, counts] = await Promise.all([
     api(
@@ -4136,6 +4183,7 @@ async function wantedView(tab) {
       wantedView(tab);
     },
   });
+  const seriesBox = wantedSeriesBox(tab, picked);
   const pageBox = el('input', {
     type: 'checkbox',
     'aria-label': 'Choose every episode of this page',
@@ -4157,15 +4205,22 @@ async function wantedView(tab) {
         ? 'Search the indexers for every monitored missing episode; asks first'
         : 'Search for better releases of every monitored episode below its cutoff; asks first',
       () => {
-        const question = `Search all ${total} ${tab === 'missing' ? 'missing episodes' : 'episodes below their cutoff'}? Each one is a search on every indexer that works: many requests, which some indexers limit.`;
+        const of = picked ? ` of ${picked.length === 1 ? picked[0].title : `${picked.length} series`}` : '';
+        const question = `Search all ${total} ${tab === 'missing' ? 'missing episodes' : 'episodes below their cutoff'}${of}? Each one is a search on every indexer that works: many requests, which some indexers limit.`;
         if (window.confirm(question)) {
+          const which = !picked
+            ? {}
+            : picked.length === 1
+              ? { seriesId: picked[0].id }
+              : { seriesIds: picked.map((x) => x.id) };
           command(
-            { name: searchName },
-            tab === 'missing' ? 'Search for every missing episode' : 'Search for every upgrade',
+            { name: searchName, ...which },
+            (tab === 'missing' ? 'Search for every missing episode' : 'Search for every upgrade') + of,
           );
         }
       },
     ),
+    seriesBox,
     el('label', {}, [shown, ' Unmonitored too']),
     button('‹ Previous', 'The previous page', () => go(wantedPageNumber - 1)),
     el('span', { className: 'muted', textContent: `Page ${wantedPageNumber} of ${pages} (${total})` }),
@@ -4210,6 +4265,57 @@ async function wantedView(tab) {
       redraw(() => wantedView(tab)); // read again, with what changed
     }
   };
+}
+
+/**
+ * The wanted lists' series box (orch.md decision 158): it suggests the series' names as they are typed, and the lists,
+ * their counts and Search all keep only the series whose name has what it holds (several, when several do).
+ *
+ * @param {string} tab missing or cutoff
+ * @param {Array<{id: number, title: string}>|null} picked the series it picks now, or null when empty
+ * @returns {HTMLElement} the box, its suggestions and how many series it picks
+ */
+function wantedSeriesBox(tab, picked) {
+  const input = el('input', {
+    type: 'search',
+    id: 'wanted-series',
+    className: 'wanted-series',
+    placeholder: 'Series',
+    value: wantedSeriesText,
+    'aria-label': 'Only the series whose name has this',
+    tip: 'Only the series whose name has this: the lists, their counts and Search all',
+  });
+  const names = el(
+    'datalist',
+    { id: 'wanted-series-suggestions' },
+    wantedSeriesNames.map((x) => el('option', { value: x.title })),
+  );
+  input.setAttribute('list', names.id);
+  let timer;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const caret = input.selectionStart;
+      wantedSeriesText = input.value;
+      wantedPageNumber = 1;
+      wantedChosen.clear();
+      await wantedView(tab);
+      // The page was drawn again: back to the box, where the typing was
+      const again = document.getElementById('wanted-series');
+      if (again) {
+        again.focus();
+        again.setSelectionRange(caret, caret);
+      }
+    }, 300);
+  });
+  const found = picked
+    ? el('span', {
+        className: 'muted small',
+        textContent: picked.length === 1 ? '1 series' : `${picked.length} series`,
+        tip: picked.map((x) => x.title).join(', ') || 'No series has this name',
+      })
+    : null;
+  return el('span', { className: 'wanted-series-box' }, [input, names, ...(found ? [found] : [])]);
 }
 
 /**

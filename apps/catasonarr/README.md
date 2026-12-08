@@ -24,7 +24,9 @@ for a series or a season), 142 (a faster activity; Jackett and RSS in their own 
 *Info*), 144 (the history sorted in the browser; its quality column fixed), 145 (Wanted), 146 (a
 series' names), 147 (rename, only when asked), 149 (the Wanted from what is stored), 150 (the settings in
 sub-tabs; the quality profile editor), 151 (custom formats, scores and the default profile), 152 (the series
-profile, recyclarr.yml and catasonarr.yml) and 153 (what runs in the background: the badge and System → Tasks).
+profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: the badge and System → Tasks), 156
+(the queue in batches; the torrents' events), 157 (metrics, alerts, dashboard; *Replace…*; torrent leftovers) and
+158 (Wanted by series; *By task*; the pages' subscription non-durable).
 
 ## Status
 
@@ -105,8 +107,8 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now; `/bulk` takes `{"ids": [...]}` (decision 156) |
 | `GET /api/v3/episodefile/sources?episodeFileIds=`; `DELETE /api/v3/episodefile/{id}`, `/bulk` with `removeTorrents`; `GET /api/v3/series/{id}/torrents`; `DELETE /api/v3/series/{id}` with `removeTorrents` | Catasonarr's own (decision 157): the torrent each file came from and whether it is still in its client; a series' torrents in the clients; delete them with the files or the series |
 | `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147). The rename is a command: `Rename`, `RenameFiles`, `RenameSeries` |
-| `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged by MongoDB; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries`) | The episodes missing, and those below their cutoff with their file (decisions 145 and 149) |
-| Catasonarr's own `GET /api/v3/wanted/count?monitored=` | How many are missing and below the cutoff, and whether the start's backfill is still running (series done and in all), for the badges (decision 149) |
+| `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged by MongoDB; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries` and `seriesIds`) | The episodes missing, and those below their cutoff with their file (decisions 145 and 149) |
+| Catasonarr's own `GET /api/v3/wanted/count?monitored=&seriesIds=` | How many are missing and below the cutoff, and whether the start's backfill is still running (series done and in all), for the badges (decision 149) |
 | `GET/POST /api/v3/customformat`, `GET/PUT/DELETE /customformat/{id}`, `GET /customformat/schema` | The custom formats and their conditions, with Sonarr's choices for each select (decision 151); Catasonarr's own `trashId`, the TRaSH Guides' id (decision 152) |
 | Catasonarr's own `POST /api/v1/customformat/trash/match` | Gives each custom format without a `trashId` the one of the TRaSH Guides' format of the same name (decision 152) |
 | `GET /api/v3/qualitydefinition`, `PUT /qualitydefinition/update` | The quality sizes, MB per minute: minimum, preferred, maximum (decision 152) |
@@ -126,7 +128,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `DELETE /api/v3/command/{id}` | Cancels a command still queued, never one that started (decision 153) |
 | Catasonarr's own `GET /api/v1/tasks/now`, `/scheduled`, `/history?kind&status&task&page&pageSize`, `/names`, `/stats` | System → Tasks (decision 153): what runs and waits; the scheduled tasks with their last and next run (Recyclarr's from its API); the runs that ended, of 7 days; the tasks seen; the figures of the dashboard |
 | Catasonarr's own `POST /api/v1/tasks/scheduled/{key}/run`, `PUT /api/v1/tasks/scheduled/{key}` (`{"enabled": false}`) | Run a scheduled task now (Recyclarr's: asks Recyclarr for a sync); switch one off or on (decision 153) |
-| `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch` (with Catasonarr's own `seasonNumber` for one season; only what is missing is grabbed, decision 141), `CutoffUnmetEpisodeSearch`, `RssSync`, `RefreshMonitoredDownloads` |
+| `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch` (with Catasonarr's own `seasonNumber` for one season; only what is missing is grabbed, decision 141), `CutoffUnmetEpisodeSearch` (both with Catasonarr's own `seriesIds`, decision 158), `RssSync`, `RefreshMonitoredDownloads` |
 | `GET /api/v1/apikey` | Catasonarr's own, for Settings → General's *Show* and *Copy* (decision 123): the API key, through the Dex session only (the key itself never reaches `/api/v1`); never cached, each read an event |
 | `GET/PUT /api/v3/catasonarr/settings`, `POST /api/v3/catasonarr/plex/test` | Catasonarr's own: every setting (Plex included, its token never) and the Plex test |
 | `GET /MediaCover/{id}/poster.jpg`, `fanart.jpg` | A series' poster and fanart kept by Catasonarr (decision 128), for the page (Dex session); kept a year by the browser |
@@ -161,8 +163,9 @@ interactive search's table sorts by any column and shows only the approved relea
 **Live pages** (decision 118): Series, the calendar, a series' detail, Import library and Settings update themselves when
 something changes, here, through a client (Seerr) or by Catasonarr itself, and a notice says what changed (those of
 the same 2 s together). Catasonarr's events reach the pages through the system bridge `pages-catasonarr`, the topic
-`catacumbas69/catasonarr/pages` (message TTL 1 h), the subscription `catasonarr-pages-<pod>` of each replica (in
-Catapulsar's Consumers panel, `pages`) and the WebSocket `/api/v1/updates`.
+`catacumbas69/catasonarr/pages` (message TTL 1 h), the subscription `catasonarr-pages-<pod>-<suffix>` of each replica
+(non-durable since decision 158: it goes with its pod; in Catapulsar's Consumers panel, `pages`) and the WebSocket
+`/api/v1/updates`.
 
 **Tooltips** (decision 121): every button, button-like link, tick box and menu says what it does, half a second
 after the mouse rests on it or when the keyboard reaches it. A new control gets one with `tip` in `el()` (or
@@ -209,7 +212,7 @@ Tasks**: **Now** (what runs, what waits, the next scheduled runs), **Scheduled**
 it did, next run; *Run now*; on/off; Recyclarr's sync read from Recyclarr), **History** (every run that ended, 7 days,
 by kind, outcome and task) and **Dashboard** (its four figures and sub-tabs fixed while the page scrolls; runs by hour
 and by day, by kind, in sub-tabs: every run, only the failures, and without the scheduled tasks run every 10 minutes or
-more often; under them, each task's runs, failures and times). Every run is an event `task.*`. The scheduled tasks run
+more often; and **By task**, each task's runs, failures and times, decision 158). Every run is an event `task.*`. The scheduled tasks run
 one at a time, each again its time after its run ended, as `@Scheduled` ran them.
 
 **Names** (decision 146): each series keeps four names (original, pt-PT, English, TVmaze's) and goes by one of them
@@ -226,7 +229,8 @@ page offers the list. A preview first: old names struck through above the new, e
 file below its profile's cutoff: quality or custom formats' score), each tab with its count. Monitored only, or
 *Unmonitored too*; every column sorts, on the server, 50 a page; choose episodes (or the whole page) for *Search
 selected*, *Search* and *Interactive…* on each, and *Search all* (asks first: every episode is a search on every
-indexer). Each episode keeps its file's id and each file whether it is below the cutoff and its score, kept by
+indexer). The **Series** box (decision 158) suggests the names as they are typed and keeps only the series whose name
+has what it holds, several when several do: the lists, their counts and *Search all*. Each episode keeps its file's id and each file whether it is below the cutoff and its score, kept by
 every write of a file and graded again in the background when a profile, a custom format a profile scores or a
 series' profile changes (one `wanted.recalculated` event, with the counts of each series). The first start fills
 them in for every series (`wanted.backfillStarted` … `wanted.backfillFinished`); meanwhile the page says it is

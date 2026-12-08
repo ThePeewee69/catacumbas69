@@ -1,0 +1,1376 @@
+{
+  "uid": "catacumbas69-audit",
+  "title": "catacumbas69 · Audit",
+  "description": "O audit de cada acção das apps (Cataudit, colecção cataudit_events), lido do MongoDB pelo plugin haohanyang-mongodb-datasource (orch.md decisão 159)",
+  "tags": [
+    "catacumbas69",
+    "audit"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "Catasonarr",
+      "type": "dashboards",
+      "tags": [
+        "catacumbas69"
+      ],
+      "asDropdown": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "apps",
+        "label": "App",
+        "type": "query",
+        "datasource": {
+          "type": "haohanyang-mongodb-datasource",
+          "uid": "catacumbas69-audit"
+        },
+        "query": {
+          "refId": "apps",
+          "collection": "cataudit_events",
+          "queryText": "[{\"$group\": {\"_id\": \"$app\"}}, {\"$sort\": {\"_id\": 1}}, {\"$project\": {\"_id\": 0, \"value\": \"$_id\"}}]"
+        },
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "name": "bucket",
+        "label": "Agrupar por",
+        "type": "custom",
+        "query": "minute,hour,day,week",
+        "current": {
+          "text": "hour",
+          "value": "hour"
+        },
+        "options": [
+          {
+            "text": "minute",
+            "value": "minute",
+            "selected": false
+          },
+          {
+            "text": "hour",
+            "value": "hour",
+            "selected": true
+          },
+          {
+            "text": "day",
+            "value": "day",
+            "selected": false
+          },
+          {
+            "text": "week",
+            "value": "week",
+            "selected": false
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "flow",
+        "label": "Fluxo (trackingId)",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Visão geral",
+      "id": 1,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Eventos",
+      "description": "Cada acção registada pelo Cataudit no período, das apps escolhidas",
+      "id": 2,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      }\n    }\n  },\n  {\n    \"$count\": \"value\"\n  }\n]"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Fluxos",
+      "description": "Fluxos distintos (trackingId) com pelo menos um evento no período",
+      "id": 3,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      },\n      \"trackingId\": {\n        \"$type\": \"string\"\n      }\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": \"$trackingId\"\n    }\n  },\n  {\n    \"$count\": \"value\"\n  }\n]"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Quem agiu",
+      "description": "Actores distintos: pessoas, endereços e as próprias apps",
+      "id": 4,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      }\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": \"$actor\"\n    }\n  },\n  {\n    \"$count\": \"value\"\n  }\n]"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Falhas",
+      "description": "Eventos cuja acção fala de falha, erro, rejeição, bloqueio ou paragem",
+      "id": 5,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      },\n      \"action\": {\n        \"$regex\": \"(fail|error|reject|block|stall|dead)\",\n        \"$options\": \"i\"\n      }\n    }\n  },\n  {\n    \"$count\": \"value\"\n  }\n]"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 20
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Eventos por app",
+      "description": "Quantos eventos cada app registou, por ${bucket}",
+      "id": 6,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      }\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": {\n        \"ts\": {\n          \"$dateTrunc\": {\n            \"date\": \"$time\",\n            \"unit\": \"${bucket}\"\n          }\n        },\n        \"name\": \"$app\"\n      },\n      \"value\": {\n        \"$sum\": 1\n      }\n    }\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"ts\": \"$_id.ts\",\n      \"name\": \"$_id.name\",\n      \"value\": 1\n    }\n  },\n  {\n    \"$sort\": {\n      \"ts\": 1\n    }\n  }\n]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "name"
+            ],
+            "keepFields": false,
+            "naming": {
+              "asLabels": false
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ],
+          "sortBy": "Total",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Total por app",
+      "description": "Eventos de cada app no período",
+      "id": 7,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      }\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": \"$app\",\n      \"value\": {\n        \"$sum\": 1\n      }\n    }\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"name\": \"$_id\",\n      \"value\": 1\n    }\n  },\n  {\n    \"$sort\": {\n      \"value\": -1\n    }\n  }\n]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "name",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "value",
+                "handlerKey": "field.value"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "continuous-BlPu"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Acções mais frequentes",
+      "description": "As 20 combinações entidade.acção mais frequentes",
+      "id": 8,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      }\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": {\n        \"$concat\": [\n          \"$app\",\n          \" · \",\n          \"$entity\",\n          \".\",\n          \"$action\"\n        ]\n      },\n      \"value\": {\n        \"$sum\": 1\n      }\n    }\n  },\n  {\n    \"$sort\": {\n      \"value\": -1\n    }\n  },\n  {\n    \"$limit\": 20\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"name\": \"$_id\",\n      \"value\": 1\n    }\n  }\n]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "name",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "value",
+                "handlerKey": "field.value"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "continuous-BlPu"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Falhas recentes",
+      "description": "As últimas 100 acções de falha, erro, rejeição, bloqueio ou paragem",
+      "id": 9,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      },\n      \"action\": {\n        \"$regex\": \"(fail|error|reject|block|stall|dead)\",\n        \"$options\": \"i\"\n      }\n    }\n  },\n  {\n    \"$sort\": {\n      \"time\": -1\n    }\n  },\n  {\n    \"$limit\": 100\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"time\": 1,\n      \"app\": 1,\n      \"entity\": 1,\n      \"action\": 1,\n      \"subject\": 1,\n      \"trackingId\": 1\n    }\n  }\n]"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "trackingId"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Ver o fluxo",
+                    "url": "/d/catacumbas69-audit/catacumbas69-audit?${__url_time_range}&var-flow=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Fluxos",
+      "id": 10,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Fluxos iniciados",
+      "description": "Fluxos pela app do primeiro evento, por ${bucket}",
+      "id": 11,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      },\n      \"trackingId\": {\n        \"$type\": \"string\"\n      }\n    }\n  },\n  {\n    \"$sort\": {\n      \"time\": 1\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": \"$trackingId\",\n      \"start\": {\n        \"$first\": \"$time\"\n      },\n      \"app\": {\n        \"$first\": \"$app\"\n      }\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": {\n        \"ts\": {\n          \"$dateTrunc\": {\n            \"date\": \"$start\",\n            \"unit\": \"${bucket}\"\n          }\n        },\n        \"name\": \"$app\"\n      },\n      \"value\": {\n        \"$sum\": 1\n      }\n    }\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"ts\": \"$_id.ts\",\n      \"name\": \"$_id.name\",\n      \"value\": 1\n    }\n  },\n  {\n    \"$sort\": {\n      \"ts\": 1\n    }\n  }\n]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "name"
+            ],
+            "keepFields": false,
+            "naming": {
+              "asLabels": false
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ],
+          "sortBy": "Total",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Fluxos no período",
+      "description": "Os 200 fluxos mais recentes: quando começou e acabou, quanto durou, quantos passos, por que apps passou, o que o começou e o último passo. Clica no trackingId para ver os passos.",
+      "id": 12,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 31
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      },\n      \"trackingId\": {\n        \"$type\": \"string\"\n      }\n    }\n  },\n  {\n    \"$sort\": {\n      \"time\": 1\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": \"$trackingId\",\n      \"start\": {\n        \"$first\": \"$time\"\n      },\n      \"end\": {\n        \"$last\": \"$time\"\n      },\n      \"steps\": {\n        \"$sum\": 1\n      },\n      \"appList\": {\n        \"$addToSet\": \"$app\"\n      },\n      \"first\": {\n        \"$first\": {\n          \"$concat\": [\n            \"$entity\",\n            \".\",\n            \"$action\"\n          ]\n        }\n      },\n      \"subject\": {\n        \"$first\": \"$subject\"\n      },\n      \"last\": {\n        \"$last\": {\n          \"$concat\": [\n            \"$entity\",\n            \".\",\n            \"$action\"\n          ]\n        }\n      },\n      \"failures\": {\n        \"$sum\": {\n          \"$cond\": [\n            {\n              \"$regexMatch\": {\n                \"input\": \"$action\",\n                \"regex\": \"(fail|error|reject|block|stall|dead)\",\n                \"options\": \"i\"\n              }\n            },\n            1,\n            0\n          ]\n        }\n      }\n    }\n  },\n  {\n    \"$sort\": {\n      \"end\": -1\n    }\n  },\n  {\n    \"$limit\": 200\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"trackingId\": \"$_id\",\n      \"start\": 1,\n      \"end\": 1,\n      \"seconds\": {\n        \"$dateDiff\": {\n          \"startDate\": \"$start\",\n          \"endDate\": \"$end\",\n          \"unit\": \"second\"\n        }\n      },\n      \"steps\": 1,\n      \"failures\": 1,\n      \"apps\": {\n        \"$reduce\": {\n          \"input\": \"$appList\",\n          \"initialValue\": \"\",\n          \"in\": {\n            \"$concat\": [\n              \"$$value\",\n              {\n                \"$cond\": [\n                  {\n                    \"$eq\": [\n                      \"$$value\",\n                      \"\"\n                    ]\n                  },\n                  \"\",\n                  \", \"\n                ]\n              },\n              \"$$this\"\n            ]\n          }\n        }\n      },\n      \"first\": 1,\n      \"subject\": 1,\n      \"last\": 1\n    }\n  }\n]"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "trackingId"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Ver os passos deste fluxo",
+                    "url": "/d/catacumbas69-audit/catacumbas69-audit?${__url_time_range}&var-flow=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "seconds"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "displayName",
+                "value": "duração"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failures"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "trackingId"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "start"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "end"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Passos do fluxo ${flow}",
+      "description": "Cada evento do fluxo escolhido, pela ordem: a app, o que fez, sobre quê, quem e quantos segundos depois do início. Escolhe um fluxo na tabela acima ou escreve o trackingId no topo.",
+      "id": 13,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"trackingId\": \"${flow}\"\n    }\n  },\n  {\n    \"$sort\": {\n      \"time\": 1\n    }\n  },\n  {\n    \"$setWindowFields\": {\n      \"sortBy\": {\n        \"time\": 1\n      },\n      \"output\": {\n        \"start\": {\n          \"$first\": \"$time\",\n          \"window\": {\n            \"documents\": [\n              \"unbounded\",\n              \"unbounded\"\n            ]\n          }\n        }\n      }\n    }\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"time\": 1,\n      \"after\": {\n        \"$dateDiff\": {\n          \"startDate\": \"$start\",\n          \"endDate\": \"$time\",\n          \"unit\": \"second\"\n        }\n      },\n      \"app\": 1,\n      \"entity\": 1,\n      \"action\": 1,\n      \"subject\": 1,\n      \"actor\": 1,\n      \"type\": 1\n    }\n  }\n]"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "after"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "displayName",
+                "value": "depois do início"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Quem age",
+      "id": 14,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 55
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Eventos por actor",
+      "description": "Quem fez as acções, por ${bucket}: pessoas e as próprias apps",
+      "id": 15,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 56
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      }\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": {\n        \"ts\": {\n          \"$dateTrunc\": {\n            \"date\": \"$time\",\n            \"unit\": \"${bucket}\"\n          }\n        },\n        \"name\": \"$actor\"\n      },\n      \"value\": {\n        \"$sum\": 1\n      }\n    }\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"ts\": \"$_id.ts\",\n      \"name\": \"$_id.name\",\n      \"value\": 1\n    }\n  },\n  {\n    \"$sort\": {\n      \"ts\": 1\n    }\n  }\n]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "name"
+            ],
+            "keepFields": false,
+            "naming": {
+              "asLabels": false
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ],
+          "sortBy": "Total",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Total por actor",
+      "description": "Os 15 actores com mais eventos no período",
+      "id": 16,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 56
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": {\n        \"$in\": ${apps:json}\n      }\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": \"$actor\",\n      \"value\": {\n        \"$sum\": 1\n      }\n    }\n  },\n  {\n    \"$sort\": {\n      \"value\": -1\n    }\n  },\n  {\n    \"$limit\": 15\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"name\": \"$_id\",\n      \"value\": 1\n    }\n  }\n]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "name",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "value",
+                "handlerKey": "field.value"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "continuous-BlPu"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "App: ${apps}",
+      "id": 17,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 64
+      },
+      "panels": [],
+      "repeat": "apps"
+    },
+    {
+      "type": "timeseries",
+      "title": "${apps}: acções",
+      "description": "As acções desta app por entidade.acção, por ${bucket}",
+      "id": 18,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 65
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": \"${apps}\"\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": {\n        \"ts\": {\n          \"$dateTrunc\": {\n            \"date\": \"$time\",\n            \"unit\": \"${bucket}\"\n          }\n        },\n        \"name\": {\n          \"$concat\": [\n            \"$entity\",\n            \".\",\n            \"$action\"\n          ]\n        }\n      },\n      \"value\": {\n        \"$sum\": 1\n      }\n    }\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"ts\": \"$_id.ts\",\n      \"name\": \"$_id.name\",\n      \"value\": 1\n    }\n  },\n  {\n    \"$sort\": {\n      \"ts\": 1\n    }\n  }\n]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "name"
+            ],
+            "keepFields": false,
+            "naming": {
+              "asLabels": false
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ],
+          "sortBy": "Total",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "${apps}: entidades",
+      "description": "Eventos desta app por entidade",
+      "id": 19,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 65
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": \"${apps}\"\n    }\n  },\n  {\n    \"$group\": {\n      \"_id\": \"$entity\",\n      \"value\": {\n        \"$sum\": 1\n      }\n    }\n  },\n  {\n    \"$sort\": {\n      \"value\": -1\n    }\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"name\": \"$_id\",\n      \"value\": 1\n    }\n  }\n]"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "name",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "value",
+                "handlerKey": "field.value"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "continuous-BlPu"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "${apps}: últimos eventos",
+      "description": "Os 100 eventos mais recentes desta app",
+      "id": 20,
+      "datasource": {
+        "type": "haohanyang-mongodb-datasource",
+        "uid": "catacumbas69-audit"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 73
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "haohanyang-mongodb-datasource",
+            "uid": "catacumbas69-audit"
+          },
+          "collection": "cataudit_events",
+          "queryLanguage": "json",
+          "queryText": "[\n  {\n    \"$match\": {\n      \"time\": {\n        \"$gte\": {\n          \"$date\": {\n            \"$numberLong\": \"$__from\"\n          }\n        },\n        \"$lt\": {\n          \"$date\": {\n            \"$numberLong\": \"$__to\"\n          }\n        }\n      },\n      \"app\": \"${apps}\"\n    }\n  },\n  {\n    \"$sort\": {\n      \"time\": -1\n    }\n  },\n  {\n    \"$limit\": 100\n  },\n  {\n    \"$project\": {\n      \"_id\": 0,\n      \"time\": 1,\n      \"entity\": 1,\n      \"action\": 1,\n      \"subject\": 1,\n      \"actor\": 1,\n      \"trackingId\": 1\n    }\n  }\n]"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true,
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "trackingId"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Ver o fluxo",
+                    "url": "/d/catacumbas69-audit/catacumbas69-audit?${__url_time_range}&var-flow=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    }
+  ]
+}
