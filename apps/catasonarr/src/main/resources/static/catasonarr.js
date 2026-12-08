@@ -330,6 +330,19 @@ async function seriesPage() {
         tip: 'As Refresh all, and every picture kept by Catasonarr is deleted and downloaded again. Runs in the background',
         onclick: () => forceRefreshAll(),
       }),
+      // Orch.md decision 160: the folders only, without TVmaze, for files put there by someone else
+      button('Upgrades…', 'Choose which series upgrade their files by themselves (orch.md decision 161)', async () => {
+        try {
+          upgradesDialog(await api('GET', '/api/v1/series/upgrades'));
+        } catch (e) {
+          toast(e.message, true);
+        }
+      }),
+      button(
+        'Rescan all',
+        'Read every series’ folder again, without TVmaze: new, changed and missing files. A file found that Catasonarr did not import goes to the history (File found on disk), the audit and an alert. Runs in the background',
+        () => command({ name: 'RescanSeries' }, 'Rescan of every series'),
+      ),
       button('Rename…', 'See which series the naming would rename (names, folders, files) and choose', () =>
         renameLibraryDialog(),
       ),
@@ -1268,6 +1281,13 @@ async function detailPage(id) {
     tip: 'Look out for the monitored episodes of this series; off, none is looked out for',
     onchange: (e) => saveSeries(s, { monitored: e.target.checked }),
   });
+  // Orch.md decision 161: off, only a search someone asks for replaces its files
+  const autoUpgrades = el('input', {
+    type: 'checkbox',
+    checked: Boolean(s.autoUpgrades),
+    tip: 'Grab better releases of its files below the cutoff by themselves (RSS sync). Off, only a search you ask for upgrades them',
+    onchange: (e) => saveSeries(s, { autoUpgrades: e.target.checked }),
+  });
   const deleteFiles = el('input', {
     type: 'checkbox',
     tip: "With Delete, also delete the series' folder on the NAS (cannot be undone)",
@@ -1310,6 +1330,7 @@ async function detailPage(id) {
       el('div', {}, ['Goes by: ', nameChoice(s)]),
       el('div', { className: 'toolbar' }, [
         el('label', {}, [monitored, ' Monitored']),
+        el('label', {}, [autoUpgrades, ' Upgrade automatically']),
         button('Edit…', 'Its quality profile, new seasons, series type and season folders', () => editSeriesDialog(s)),
         el('button', {
           type: 'button',
@@ -1317,8 +1338,13 @@ async function detailPage(id) {
           tip: 'Read this series again from TVmaze (and TMDB): new episodes, dates and pictures',
           onclick: () => refresh(s.id),
         }),
-        button('Search monitored', 'Search the indexers for every monitored episode missing or below the cutoff', () =>
-          command({ name: 'SeriesSearch', seriesId: s.id }, `Search for ${s.title}`),
+        button(
+          'Search monitored…',
+          'Search the indexers for the monitored episodes: only what is missing, or the upgrades too (asks)',
+          () =>
+            searchDialog(`Search ${s.title}`, (upgrades) =>
+              command({ name: 'SeriesSearch', seriesId: s.id, upgrades }, `Search for ${s.title}`),
+            ),
         ),
         button(
           'Search missing',
@@ -1538,11 +1564,16 @@ function seasonBlock(s, season, episodes, fileById, profile) {
         className: 'muted',
         textContent: `${stats.episodeFileCount || 0}/${stats.episodeCount || 0} · ${stats.totalEpisodeCount || 0} episodes${stats.sizeOnDisk ? ` · ${bytes(stats.sizeOnDisk)}` : ''}`,
       }),
-      button('Search season', 'Search the indexers for this season’s monitored episodes', () =>
-        command(
-          { name: 'SeasonSearch', seriesId: s.id, seasonNumber: season.seasonNumber },
-          `Search for season ${season.seasonNumber}`,
-        ),
+      button(
+        'Search season…',
+        'Search the indexers for this season’s monitored episodes: only what is missing, or the upgrades too (asks)',
+        () =>
+          searchDialog(`Search season ${season.seasonNumber} of ${s.title}`, (upgrades) =>
+            command(
+              { name: 'SeasonSearch', seriesId: s.id, seasonNumber: season.seasonNumber, upgrades },
+              `Search for season ${season.seasonNumber}`,
+            ),
+          ),
       ),
       // Only what is missing, never an upgrade (orch.md decision 141); a season not monitored is not searched
       season.monitored
@@ -1720,7 +1751,7 @@ async function episodeInfo(s, e, f) {
               ...history.records.map((h) =>
                 el('tr', {}, [
                   el('td', { textContent: dateTime(h.date) }),
-                  el('td', { textContent: h.eventType }),
+                  el('td', { textContent: historyEventName(h.eventType) }),
                   el('td', { className: 'release-title', textContent: h.sourceTitle }),
                   el('td', { className: 'muted small', textContent: historyDetail(h) }),
                 ]),
@@ -1785,6 +1816,99 @@ function episodeFileCell(s, e, f, profile) {
 }
 
 /**
+ * Asks what a series' or season's search grabs (orch.md decision 161): only what is missing (the default), or the
+ * upgrades too, the files below the cutoff replaced.
+ *
+ * @param {string} title the dialog's title
+ * @param {function(boolean): void} go runs the search, upgrades or not
+ */
+function searchDialog(title, go) {
+  const name = `search-kind-${Date.now()}`;
+  const missing = el('input', { type: 'radio', name, checked: true });
+  const upgrades = el('input', { type: 'radio', name });
+  const dialog = modal(title, [
+    el('ul', { className: 'file-picks' }, [
+      el('li', { className: 'file-pick' }, [
+        el('label', { className: 'choice' }, [missing, ' Only what is missing: nothing on disk is replaced']),
+      ]),
+      el('li', { className: 'file-pick' }, [
+        el('label', { className: 'choice' }, [
+          upgrades,
+          ' What is missing and the upgrades: files below the cutoff are replaced',
+        ]),
+      ]),
+    ]),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without searching', () => dialog.close()),
+      button(
+        'Search',
+        'Search the indexers now',
+        () => {
+          dialog.close();
+          go(upgrades.checked);
+        },
+        'primary',
+      ),
+    ]),
+  ]);
+}
+
+/**
+ * Turns the automatic upgrades of many series on or off (orch.md decision 161): every series, those shown by the
+ * filter first, each ticked as it is now; Save changes only those whose tick changed, through the series editor.
+ *
+ * @param {Array<object>} list the series, with autoUpgrades
+ * @param {function(): void} [done] after saving
+ */
+function upgradesDialog(list, done) {
+  const filter = el('input', { type: 'search', placeholder: 'Filter', 'aria-label': 'Filter the series' });
+  const boxes = new Map(list.map((x) => [x.id, tickBox(x.autoUpgrades, `Upgrade ${x.title} automatically`)]));
+  const rows = list.map((x) =>
+    el('li', { className: 'file-pick', 'data-title': plainName(x.title) }, [
+      el('label', {}, [boxes.get(x.id), ` ${x.title}`]),
+    ]),
+  );
+  filter.addEventListener('input', () => {
+    const words = plainName(filter.value.trim());
+    rows.forEach((r) => (r.hidden = Boolean(words) && !r.dataset.title.includes(words)));
+  });
+  const save = async (e) => {
+    const on = list.filter((x) => !x.autoUpgrades && boxes.get(x.id).checked).map((x) => x.id);
+    const off = list.filter((x) => x.autoUpgrades && !boxes.get(x.id).checked).map((x) => x.id);
+    e.currentTarget.disabled = true;
+    try {
+      if (on.length) {
+        await api('PUT', '/api/v3/series/editor', { seriesIds: on, autoUpgrades: true });
+      }
+      if (off.length) {
+        await api('PUT', '/api/v3/series/editor', { seriesIds: off, autoUpgrades: false });
+      }
+      dialog.close();
+      toast(`Upgrade automatically: ${on.length} turned on, ${off.length} turned off`);
+      if (done) {
+        done();
+      }
+    } catch (err) {
+      toast(err.message, true);
+      e.currentTarget.disabled = false;
+    }
+  };
+  const dialog = modal('Upgrade automatically', [
+    el('p', {
+      className: 'muted small',
+      textContent:
+        'Ticked, a series grabs better releases of its files below the cutoff by itself (RSS sync). Unticked, only a search you ask for upgrades them.',
+    }),
+    filter,
+    el('ul', { className: 'file-picks upgrades-list' }, rows),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without saving', () => dialog.close()),
+      button('Save', 'Save the series whose tick changed', save, 'primary'),
+    ]),
+  ]);
+}
+
+/**
  * Changes a series as Sonarr's Edit does (orch.md decision 152): its quality profile, whether new seasons are
  * monitored, its type and season folders. A new profile grades its files again (Wanted → Cutoff unmet); nothing is
  * searched for. The folder and tags are not changed here.
@@ -1822,6 +1946,10 @@ async function editSeriesDialog(s) {
     checked: s.seasonFolder,
     tip: 'Keep each season in its own folder (Season 01, Season 02, …); files already there are not moved',
   });
+  const autoUpgrades = tickBox(
+    s.autoUpgrades,
+    'Grab better releases of its files below the cutoff by themselves (RSS sync); off, only a search you ask for upgrades them',
+  );
   const save = async (e) => {
     const change = {
       seriesIds: [s.id],
@@ -1829,6 +1957,7 @@ async function editSeriesDialog(s) {
       monitorNewItems: newItems.value,
       seriesType: type.value,
       seasonFolder: seasonFolder.checked,
+      autoUpgrades: autoUpgrades.checked,
     };
     e.currentTarget.disabled = true;
     try {
@@ -1851,6 +1980,7 @@ async function editSeriesDialog(s) {
       ...formRow('New seasons', newItems),
       ...formRow('Series type', type),
       ...formRow('Season folders', seasonFolder),
+      ...formRow('Upgrade automatically', autoUpgrades),
     ]),
     el('p', {
       className: 'muted small',
@@ -2970,6 +3100,7 @@ let historyEvent = '';
 const HISTORY_EVENTS = [
   ['', 'All events'],
   ['1', 'Grabbed'],
+  ['2', 'Found on disk'],
   ['3', 'Imported'],
   ['4', 'Download failed'],
   ['5', 'File deleted'],
@@ -3987,6 +4118,9 @@ let wantedUnmonitored = false;
 /** The episodes chosen in the list shown, by id. */
 const wantedChosen = new Set();
 
+/** The series of each episode chosen, by the episode's id: Keep upgrading turns them on (orch.md decision 161). */
+const wantedChosenSeries = new Map();
+
 /** What the wanted lists' series box holds: only the series whose name has it (orch.md decision 158). */
 let wantedSeriesText = '';
 
@@ -4053,8 +4187,141 @@ const WANTED_CALCULATING_POLL = 4000;
 async function wantedPage(tab) {
   wantedPageNumber = 1;
   wantedChosen.clear();
+  wantedChosenSeries.clear();
   wantedSeriesNames = null;
-  await wantedView(tab);
+  await (tab === 'upgrading' ? wantedUpgradingView() : wantedView(tab));
+}
+
+/**
+ * Wanted's tabs: the two lists with their counts, and the series that upgrade by themselves (orch.md decision 161).
+ *
+ * @param {object} counts from /api/v3/wanted/count
+ * @param {number} upgrading how many series upgrade by themselves
+ * @param {string} tab missing, cutoff or upgrading
+ * @returns {HTMLElement} the tabs
+ */
+function wantedTabs(counts, upgrading, tab) {
+  return tabBar(
+    [
+      ['missing', `Missing (${counts.missing})`, '#/wanted', 'Episodes already aired, without a file'],
+      [
+        'cutoff',
+        `Cutoff unmet (${counts.cutoffUnmet})`,
+        '#/wanted/cutoff',
+        'Episodes whose file is below its profile’s cutoff',
+      ],
+      [
+        'upgrading',
+        `Upgrading (${upgrading})`,
+        '#/wanted/upgrading',
+        'The series that upgrade their files below the cutoff by themselves (RSS sync)',
+      ],
+    ],
+    tab,
+  );
+}
+
+/**
+ * Wanted → Upgrading (orch.md decision 161): the series that grab better releases of their files below the cutoff
+ * by themselves, each with Turn off; Change… turns any series on or off. Every other series is upgraded only by a
+ * search someone asks for.
+ */
+async function wantedUpgradingView() {
+  const [counts, all] = await Promise.all([
+    api('GET', `/api/v3/wanted/count?monitored=${!wantedUnmonitored}`),
+    api('GET', '/api/v1/series/upgrades'),
+  ]);
+  const on = all.filter((x) => x.autoUpgrades);
+  const again = () => redraw(() => wantedUpgradingView());
+  const turnOff = async (x) => {
+    try {
+      await api('PUT', '/api/v3/series/editor', { seriesIds: [x.id], autoUpgrades: false });
+      toast(`${x.title} now upgrades only on request`);
+      again();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const toolbar = el('div', { className: 'toolbar' }, [
+    button('Change…', 'Choose which series upgrade by themselves', () => upgradesDialog(all, again)),
+    el('span', {
+      className: 'muted small',
+      textContent: 'The others are upgraded only by a search you ask for (Cutoff unmet, or the series’ page).',
+    }),
+  ]);
+  page.replaceChildren(
+    activityHead(wantedTabs(counts, on.length, 'upgrading'), toolbar),
+    on.length
+      ? el('table', { className: 'activity sticky-head wanted' }, [
+          el('thead', {}, [el('tr', {}, [el('th', { textContent: 'Series' }), el('th')])]),
+          el(
+            'tbody',
+            {},
+            on.map((x) =>
+              el('tr', {}, [
+                el('td', {}, [el('a', { href: `#/series/${x.id}`, textContent: x.title, tip: 'Open the series' })]),
+                el('td', { className: 'actions' }, [
+                  button('Turn off', 'Upgrade its files only when you ask', () => turnOff(x)),
+                ]),
+              ]),
+            ),
+          ),
+        ])
+      : el('p', {
+          className: 'empty',
+          textContent: 'No series upgrades by itself: only the searches you ask for replace files.',
+        }),
+  );
+  onChange = (change) => {
+    if (change.entity === 'series') {
+      again();
+    }
+  };
+}
+
+/**
+ * Asks before a search of the cutoff unmet (orch.md decision 161), with Keep upgrading these series, unticked: ticked,
+ * the series searched upgrade by themselves from then on.
+ *
+ * @param {string} question what is asked
+ * @param {function(boolean): void} go searches; true when Keep upgrading is ticked
+ */
+function cutoffSearchDialog(question, go) {
+  const keep = tickBox(false, 'From now on, these series grab better releases of their files by themselves');
+  const dialog = modal('Search for upgrades', [
+    el('p', { textContent: question }),
+    el('label', {}, [keep, ' Keep upgrading these series']),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without searching', () => dialog.close()),
+      button(
+        'Search',
+        'Search the indexers now',
+        () => {
+          dialog.close();
+          go(keep.checked);
+        },
+        'primary',
+      ),
+    ]),
+  ]);
+}
+
+/**
+ * Turns on the automatic upgrades of some series (Keep upgrading these series, orch.md decision 161).
+ *
+ * @param {Array<number>} ids the series
+ */
+async function keepUpgrading(ids) {
+  const seriesIds = [...new Set(ids)].filter((id) => id);
+  if (!seriesIds.length) {
+    return;
+  }
+  try {
+    await api('PUT', '/api/v3/series/editor', { seriesIds, autoUpgrades: true });
+    toast(`${seriesIds.length} series now upgrade by themselves`);
+  } catch (e) {
+    toast(e.message, true);
+  }
 }
 
 /**
@@ -4078,33 +4345,36 @@ async function wantedView(tab) {
   const only = picked ? `&seriesIds=${picked.length ? picked.map((x) => x.id).join(',') : -1}` : '';
   const monitored = `monitored=${!wantedUnmonitored}${only}`;
   const sortQuery = `&sortKey=${order.sort}&sortDirection=${order.desc ? 'descending' : 'ascending'}`;
-  const [found, counts] = await Promise.all([
+  const [found, counts, upgradesList] = await Promise.all([
     api(
       'GET',
       `/api/v3/wanted/${tab}?includeSeries=true&lightSeries=true&${monitored}` +
         `&page=${wantedPageNumber}&pageSize=${pageSize}${sortQuery}`,
     ),
     api('GET', `/api/v3/wanted/count?${monitored}`),
+    api('GET', '/api/v1/series/upgrades'),
   ]);
   const records = found.records;
   const total = found.totalRecords;
-  const tabs = tabBar(
-    [
-      ['missing', `Missing (${counts.missing})`, '#/wanted', 'Episodes already aired, without a file'],
-      [
-        'cutoff',
-        `Cutoff unmet (${counts.cutoffUnmet})`,
-        '#/wanted/cutoff',
-        'Episodes whose file is below its profile’s cutoff',
-      ],
-    ],
-    tab,
-  );
+  const upgrading = new Set(upgradesList.filter((x) => x.autoUpgrades).map((x) => x.id));
+  const tabs = wantedTabs(counts, upgrading.size, tab);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const searchName = tab === 'missing' ? 'MissingEpisodeSearch' : 'CutoffUnmetEpisodeSearch';
-  const chosenButton = button('Search selected', 'Search the indexers for the episodes chosen', () =>
-    command({ name: 'EpisodeSearch', episodeIds: [...wantedChosen] }, `Search for ${wantedChosen.size} episodes`),
-  );
+  const searchChosen = () =>
+    command({ name: 'EpisodeSearch', episodeIds: [...wantedChosen] }, `Search for ${wantedChosen.size} episodes`);
+  const chosenButton = button('Search selected', 'Search the indexers for the episodes chosen', () => {
+    if (tab !== 'cutoff') {
+      searchChosen();
+      return;
+    }
+    const series = [...wantedChosenSeries.values()];
+    cutoffSearchDialog(`Search for better releases of the ${wantedChosen.size} episodes chosen?`, async (keep) => {
+      await searchChosen();
+      if (keep) {
+        await keepUpgrading(series);
+      }
+    });
+  });
   const refreshChosen = () => {
     chosenButton.disabled = wantedChosen.size === 0;
     chosenButton.textContent = wantedChosen.size ? `Search selected (${wantedChosen.size})` : 'Search selected';
@@ -4118,8 +4388,10 @@ async function wantedView(tab) {
       onchange: (ev) => {
         if (ev.target.checked) {
           wantedChosen.add(w.id);
+          wantedChosenSeries.set(w.id, w.seriesId);
         } else {
           wantedChosen.delete(w.id);
+          wantedChosenSeries.delete(w.id);
         }
         refreshChosen();
       },
@@ -4131,6 +4403,13 @@ async function wantedView(tab) {
         w.series
           ? el('a', { href: `#/series/${w.seriesId}`, textContent: w.series.title, tip: 'Open the series' })
           : '',
+        tab === 'cutoff' && upgrading.has(w.seriesId)
+          ? el('span', {
+              className: 'badge upgrading',
+              textContent: 'auto',
+              tip: 'This series upgrades by itself (Wanted → Upgrading)',
+            })
+          : null,
       ]),
       el('td', { textContent: episodeCode(w) }),
       el('td', { textContent: w.title || 'TBA' }),
@@ -4147,9 +4426,22 @@ async function wantedView(tab) {
           ])
         : null,
       el('td', { className: 'actions' }, [
-        button('Search', 'Search the indexers for this episode and grab the best release', () =>
-          command({ name: 'EpisodeSearch', episodeIds: [w.id] }, `Search for ${episodeCode(w)}`),
-        ),
+        button('Search', 'Search the indexers for this episode and grab the best release', () => {
+          const one = () => command({ name: 'EpisodeSearch', episodeIds: [w.id] }, `Search for ${episodeCode(w)}`);
+          if (tab !== 'cutoff' || upgrading.has(w.seriesId)) {
+            one();
+            return;
+          }
+          cutoffSearchDialog(
+            `Search for a better release of ${w.series ? w.series.title : ''} ${episodeCode(w)}?`,
+            async (keep) => {
+              await one();
+              if (keep) {
+                await keepUpgrading([w.seriesId]);
+              }
+            },
+          );
+        }),
         button('Interactive…', 'See every release the indexers have for this episode, and pick one', () =>
           interactiveSearch(`episodeId=${w.id}`, `${w.series ? w.series.title : ''} ${episodeCode(w)}`),
         ),
@@ -4180,6 +4472,7 @@ async function wantedView(tab) {
       wantedUnmonitored = ev.target.checked;
       wantedPageNumber = 1;
       wantedChosen.clear();
+      wantedChosenSeries.clear();
       wantedView(tab);
     },
   });
@@ -4189,7 +4482,15 @@ async function wantedView(tab) {
     'aria-label': 'Choose every episode of this page',
     tip: 'Choose every episode of this page',
     onchange: (ev) => {
-      records.forEach((w) => (ev.target.checked ? wantedChosen.add(w.id) : wantedChosen.delete(w.id)));
+      records.forEach((w) => {
+        if (ev.target.checked) {
+          wantedChosen.add(w.id);
+          wantedChosenSeries.set(w.id, w.seriesId);
+        } else {
+          wantedChosen.delete(w.id);
+          wantedChosenSeries.delete(w.id);
+        }
+      });
       tbody.querySelectorAll('input[type=checkbox]').forEach((b) => {
         b.checked = ev.target.checked;
       });
@@ -4207,16 +4508,18 @@ async function wantedView(tab) {
       () => {
         const of = picked ? ` of ${picked.length === 1 ? picked[0].title : `${picked.length} series`}` : '';
         const question = `Search all ${total} ${tab === 'missing' ? 'missing episodes' : 'episodes below their cutoff'}${of}? Each one is a search on every indexer that works: many requests, which some indexers limit.`;
-        if (window.confirm(question)) {
-          const which = !picked
-            ? {}
-            : picked.length === 1
-              ? { seriesId: picked[0].id }
-              : { seriesIds: picked.map((x) => x.id) };
-          command(
-            { name: searchName, ...which },
-            (tab === 'missing' ? 'Search for every missing episode' : 'Search for every upgrade') + of,
+        const which = !picked
+          ? {}
+          : picked.length === 1
+            ? { seriesId: picked[0].id }
+            : { seriesIds: picked.map((x) => x.id) };
+        if (tab === 'cutoff') {
+          // Keep upgrading turns on every series searched: those of the box, or all with a file below the cutoff
+          cutoffSearchDialog(question, (keep) =>
+            command({ name: searchName, ...which, keepUpgrading: keep }, `Search for every upgrade${of}`),
           );
+        } else if (window.confirm(question)) {
+          command({ name: searchName, ...which }, `Search for every missing episode${of}`);
         }
       },
     ),
@@ -4299,6 +4602,7 @@ function wantedSeriesBox(tab, picked) {
       wantedSeriesText = input.value;
       wantedPageNumber = 1;
       wantedChosen.clear();
+      wantedChosenSeries.clear();
       await wantedView(tab);
       // The page was drawn again: back to the box, where the typing was
       const again = document.getElementById('wanted-series');
@@ -4592,6 +4896,19 @@ function removeFromQueue(items) {
   ]);
 }
 
+/** The history's events by their name, where Sonarr's name says less than it should (orch.md decision 160). */
+const HISTORY_EVENT_NAMES = { seriesFolderImported: 'File found on disk' };
+
+/**
+ * A history record's event, as the history shows it.
+ *
+ * @param {string} eventType Sonarr's name, e.g. grabbed
+ * @returns {string} its name
+ */
+function historyEventName(eventType) {
+  return HISTORY_EVENT_NAMES[eventType] || eventType;
+}
+
 /**
  * What a history record says beyond its title.
  *
@@ -4602,6 +4919,9 @@ function historyDetail(h) {
   const d = h.data || {};
   if (h.eventType === 'downloadFolderImported') {
     return d.importedPath || '';
+  }
+  if (h.eventType === 'seriesFolderImported') {
+    return d.path || '';
   }
   if (h.eventType === 'episodeFileDeleted') {
     return d.reason || '';
@@ -4657,7 +4977,7 @@ async function historyView(tabs) {
   const rows = records.map((h) =>
     el('tr', {}, [
       el('td', { textContent: dateTime(h.date) }),
-      el('td', { textContent: h.eventType }),
+      el('td', { textContent: historyEventName(h.eventType) }),
       el('td', {}, [
         h.series
           ? el('a', { href: `#/series/${h.seriesId}`, textContent: h.series.title, tip: 'Open the series' })
@@ -8818,7 +9138,7 @@ async function route() {
     } else if (name === 'system') {
       await systemPage(sub[2] || 'now');
     } else if (name === 'wanted') {
-      await wantedPage(sub[2] === 'cutoff' ? 'cutoff' : 'missing');
+      await wantedPage(['cutoff', 'upgrading'].includes(sub[2]) ? sub[2] : 'missing');
     } else if (name === 'calendar') {
       await calendarPage();
     } else {

@@ -152,7 +152,10 @@ public class CommandService implements AutoCloseable {
         }
         String name = options.searchForMissingEpisodes() && options.searchForCutoffUnmetEpisodes() ? "SeriesSearch"
                 : options.searchForMissingEpisodes() ? "MissingEpisodeSearch" : "CutoffUnmetEpisodeSearch";
-        Map<String, Object> body = Map.of("name", name, "seriesId", added.id());
+        // Both asked: the cutoff unmet too, so the series search may upgrade (decision 161)
+        Map<String, Object> body = "SeriesSearch".equals(name)
+                ? Map.of("name", name, "seriesId", added.id(), "upgrades", true)
+                : Map.of("name", name, "seriesId", added.id());
         String flow = Flow.newId();
         Command search = Flow.with(flow, () -> record(name, body, actor));
         String key = name.toLowerCase(Locale.ROOT);
@@ -297,11 +300,12 @@ public class CommandService implements AutoCloseable {
             case "refreshmonitoreddownloads":
                 return downloads.refresh() ? "Downloads refreshed" : "A refresh was already running";
             case "seriessearch":
-                r = search.seriesSearch(required(seriesId, "seriesId"), true, actor);
+                // upgrades is Catasonarr's own (decision 161): without it, only what is missing is grabbed
+                r = search.seriesSearch(required(seriesId, "seriesId"), true, upgrades(body), actor);
                 return r.message();
             case "seasonsearch":
                 r = search.seasonSearch(required(seriesId, "seriesId"), required(number(body.get("seasonNumber")),
-                        "seasonNumber"), actor);
+                        "seasonNumber"), upgrades(body), actor);
                 return r.message();
             case "episodesearch":
                 List<Integer> episodeIds = numbers(body.get("episodeIds"));
@@ -317,6 +321,10 @@ public class CommandService implements AutoCloseable {
                 // seasonNumber is Catasonarr's own: the Search missing of one season (orch.md decision 141)
                 return search.missingSearch(seriesId, number(body.get("seasonNumber")), actor).message();
             case "cutoffunmetepisodesearch":
+                // keepUpgrading is Catasonarr's own (decision 161): the series searched upgrade by themselves after
+                if (Boolean.TRUE.equals(body.get("keepUpgrading"))) {
+                    keepUpgrading(ids, actor);
+                }
                 return (ids.size() > 1 ? search.cutoffUnmetSearchIn(ids, actor)
                         : search.cutoffUnmetSearch(seriesId, actor)).message();
             case "renamefiles":
@@ -390,6 +398,29 @@ public class CommandService implements AutoCloseable {
 
     private void set(int id, Update update) {
         mongo.updateFirst(Query.query(Criteria.where("id").is(id)), update, Command.class);
+    }
+
+    /** Whether a series or season search may upgrade (decision 161): only when asked. */
+    private static boolean upgrades(Map<String, Object> body) {
+        return Boolean.TRUE.equals(body.get("upgrades"));
+    }
+
+    /**
+     * Turns on the automatic upgrades of the series a cutoff unmet search is for (decision 161): those given, or
+     * every monitored series with a file below its cutoff. Each is a {@code series.updated}.
+     */
+    private void keepUpgrading(List<Integer> ids, String actor) {
+        List<Integer> chosen = ids;
+        if (chosen.isEmpty()) {
+            Set<Integer> monitored = series.all().stream().filter(Series::monitored).map(Series::id)
+                    .collect(Collectors.toSet());
+            chosen = mongo.findDistinct(Query.query(Criteria.where("cutoffNotMet").is(true)), "seriesId",
+                    "catasonarr_episodefiles", Integer.class).stream().filter(monitored::contains).toList();
+        }
+        List<Integer> off = chosen.stream().filter(id -> !series.get(id).upgradesAutomatically()).toList();
+        if (!off.isEmpty()) {
+            series.edit(new SeriesService.EditorChange(off, null, null, null, null, null, true), actor);
+        }
     }
 
     private static List<Integer> seriesIds(Map<String, Object> body) {

@@ -208,8 +208,22 @@ public class AutomaticSearch {
      * @return what it did
      */
     public Result seasonSearch(int seriesId, int seasonNumber, String actor) {
-        List<DownloadDecision> all = search.seasonSearch(seriesId, seasonNumber, true, true, false);
-        return process(all, all.size(), actor);
+        return seasonSearch(seriesId, seasonNumber, true, actor);
+    }
+
+    /**
+     * Searches for a season, upgrades or not (orch.md decision 161).
+     *
+     * @param seriesId the series
+     * @param seasonNumber the season
+     * @param upgrades also releases that replace files already there; else only what is missing
+     * @param actor who asked
+     * @return what it did
+     */
+    public Result seasonSearch(int seriesId, int seasonNumber, boolean upgrades, String actor) {
+        List<DownloadDecision> found = search.seasonSearch(seriesId, seasonNumber, true, true, false);
+        List<DownloadDecision> all = upgrades ? found : onlyMissing(found, missingIds(seriesId, seasonNumber));
+        return process(all, found.size(), actor);
     }
 
     /**
@@ -221,11 +235,35 @@ public class AutomaticSearch {
      * @return what it did
      */
     public Result seriesSearch(int seriesId, boolean userInvoked, String actor) {
+        return seriesSearch(seriesId, userInvoked, true, actor);
+    }
+
+    /**
+     * Searches every monitored season of a series, upgrades or not (orch.md decision 161: the page asks, only what
+     * is missing by default).
+     *
+     * @param seriesId the series
+     * @param userInvoked asked by someone
+     * @param upgrades also releases that replace files already there; else only what is missing
+     * @param actor who asked
+     * @return what it did
+     */
+    public Result seriesSearch(int seriesId, boolean userInvoked, boolean upgrades, String actor) {
         Series series = library.series(seriesId).orElseThrow(() -> new NotFoundException("Series " + seriesId));
-        List<DownloadDecision> all = new ArrayList<>();
+        List<DownloadDecision> found = new ArrayList<>();
         series.seasons().stream().filter(s -> s.monitored()).sorted(Comparator.comparingInt(s -> s.seasonNumber()))
-                .forEach(s -> all.addAll(search.seasonSearch(seriesId, s.seasonNumber(), true, userInvoked, false)));
-        return process(all, all.size(), actor);
+                .forEach(s -> found.addAll(search.seasonSearch(seriesId, s.seasonNumber(), true, userInvoked,
+                        false)));
+        List<DownloadDecision> all = upgrades ? found : onlyMissing(found, missingIds(seriesId, null));
+        return process(all, found.size(), actor);
+    }
+
+    /** A series' episodes without a file, of one season or all. */
+    private Set<Integer> missingIds(int seriesId, Integer seasonNumber) {
+        Map<Integer, EpisodeFile> withFiles = files.byEpisode(List.of(seriesId));
+        return library.episodes(seriesId).stream()
+                .filter(e -> seasonNumber == null || e.seasonNumber() == seasonNumber)
+                .map(Episode::id).filter(id -> !withFiles.containsKey(id)).collect(Collectors.toSet());
     }
 
     /**
@@ -357,7 +395,8 @@ public class AutomaticSearch {
             for (Episode e : library.episodes(s.id()).stream().filter(Episode::monitored).toList()) {
                 EpisodeFile f = withFiles.get(e.id());
                 if (f != null && Upgradable.cutoffNotMet(profile, f.quality(), formats.forFile(f, s), null)) {
-                    all.addAll(search.episodeSearch(e.id(), false, false));
+                    // Asked for (Wanted, or when added): it may upgrade, whatever the series says (decision 161)
+                    all.addAll(search.episodeSearch(e.id(), true, false));
                 }
             }
         }

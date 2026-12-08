@@ -570,9 +570,46 @@ public class EpisodeImporter {
                 l.sceneName, l.releaseGroup, l.quality, l.languages, l.mediaInfo, null, 0,
                 l.info.releaseType().value(), false, 0);
         files.save(file);
-        events.action("episodefile", "added", file.relativePath(), actor, details(series, file, null));
+        // Not imported by Catasonarr: put there by someone else (orch.md decision 160), so the history says so
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("reason", "FoundOnDisk");
+        data.put("fileId", String.valueOf(file.id()));
+        data.put("path", l.path.toString());
+        data.put("releaseGroup", l.releaseGroup);
+        data.put("customFormatScore", String.valueOf(l.customFormatScore));
+        data.put("size", String.valueOf(l.size));
+        history.record(HistoryService.SERIES_FOLDER_IMPORTED, series.id(), l.episodeIds(),
+                l.sceneName != null ? l.sceneName : ParserText.nameWithoutExtension(l.path.getFileName().toString()),
+                l.quality, l.languages, null, data);
+        Map<String, Object> details = details(series, file, null);
+        details.put("source", "rescan");
+        details.put("path", l.path.toString());
+        details.put("relativePath", file.relativePath());
+        details.put("episodes", Flow.subject(series.title(), l.episodes));
+        details.put("sceneName", l.sceneName);
+        details.put("releaseGroup", l.releaseGroup);
+        details.put("languages", l.languages.stream().map(Language::name).toList());
+        details.put("customFormats", l.customFormats.stream().map(CustomFormat::name).toList());
+        details.put("customFormatScore", l.customFormatScore);
+        details.put("mediaInfo", mediaInfo(l.mediaInfo));
+        events.action("episodefile", "added", file.relativePath(), actor, details);
         LOG.info("Found {} for {} {}", file.relativePath(), series.title(), l.episodeIds());
         return l.path.toString();
+    }
+
+    /** What ffprobe read of a file found on disk, for its event: the video, the audio and how long. */
+    private static Map<String, Object> mediaInfo(MediaInfo m) {
+        if (m == null) {
+            return null;
+        }
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("video", m.videoFormat());
+        d.put("resolution", m.width() + "x" + m.height());
+        d.put("hdr", m.videoHdrFormat());
+        d.put("audio", m.audioFormat());
+        d.put("audioChannels", m.audioChannels());
+        d.put("runTimeSeconds", m.runTimeSeconds());
+        return d;
     }
 
     private String move(Series series, Local l, Path from, Download download, Settings s, String actor)

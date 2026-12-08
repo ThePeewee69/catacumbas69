@@ -88,10 +88,12 @@ public class SeriesService {
      * @param useSceneNumbering scene numbering
      * @param tags tag ids
      * @param seasons the seasons and whether each is monitored; {@code null} keeps them
+     * @param titleChoice the name it goes by, or {@code null} to keep it
+     * @param autoUpgrades Catasonarr's own: upgrade its files by themselves (decision 161), or {@code null} to keep it
      */
     public record Change(int qualityProfileId, String path, boolean seasonFolder, boolean monitored,
                          String monitorNewItems, String seriesType, boolean useSceneNumbering, Set<Integer> tags,
-                         List<Season> seasons, String titleChoice) {
+                         List<Season> seasons, String titleChoice, Boolean autoUpgrades) {
     }
 
     private final MongoTemplate mongo;
@@ -250,9 +252,11 @@ public class SeriesService {
      * @param seasonFolder season folders or not, or {@code null}
      * @param seriesType {@code standard}, {@code daily} or {@code anime}, or {@code null}
      * @param monitorNewItems {@code all} or {@code none}, or {@code null}
+     * @param autoUpgrades Catasonarr's own: upgrade their files by themselves (decision 161), or {@code null}
      */
     public record EditorChange(List<Integer> seriesIds, Integer qualityProfileId, Boolean monitored,
-                               Boolean seasonFolder, String seriesType, String monitorNewItems) {
+                               Boolean seasonFolder, String seriesType, String monitorNewItems,
+                               Boolean autoUpgrades) {
     }
 
     /**
@@ -280,7 +284,7 @@ public class SeriesService {
                     either(change.monitored(), before.monitored()),
                     orDefault(change.monitorNewItems(), before.monitorNewItems()),
                     orDefault(change.seriesType(), before.seriesType()), before.useSceneNumbering(), before.tags(),
-                    null, null);
+                    null, null, change.autoUpgrades());
             Series after = update(id, one, actor, false);
             if (after.qualityProfileId() != before.qualityProfileId()) {
                 regrade.add(id);
@@ -327,7 +331,7 @@ public class SeriesService {
                 orDefault(change.monitorNewItems(), before.monitorNewItems()),
                 change.useSceneNumbering(), orDefault(change.seriesType(), before.seriesType()),
                 change.tags() == null ? before.tags() : change.tags(), before.added(), before.lastInfoSync(),
-                before.addOptions(), before.titles(), choice);
+                before.addOptions(), before.titles(), choice, either(change.autoUpgrades(), before.autoUpgrades()));
         mongo.save(after);
         applySeasonFlags(id, before.seasons(), seasons, actor);
         events.change("series", "updated", subject(after), actor, describe(before), describe(after));
@@ -423,6 +427,7 @@ public class SeriesService {
         d.put("seasonFolder", s.seasonFolder());
         d.put("seriesType", s.seriesType());
         d.put("tags", s.tags());
+        d.put("autoUpgrades", s.upgradesAutomatically());
         d.put("monitoredSeasons", s.seasons().stream().filter(Season::monitored).map(Season::seasonNumber).toList());
         return d;
     }
@@ -601,7 +606,7 @@ public class SeriesService {
                 info.lastAired(), info.genres(), old == null ? null : old.certification(), info.ratings(),
                 info.originalLanguage(), info.images(), info.alternateTitles(), seasons, path, profile, seasonFolder,
                 monitored, monitorNewItems, useSceneNumbering, seriesType, tags, added, lastInfoSync, addOptions,
-                titles, choice);
+                titles, choice, old == null ? null : old.autoUpgrades());
     }
 
     private static Series withSeasons(Series s, List<Season> seasons) {
@@ -610,7 +615,7 @@ public class SeriesService {
                 s.runtime(), s.year(), s.firstAired(), s.lastAired(), s.genres(), s.certification(), s.ratings(),
                 s.originalLanguage(), s.images(), s.alternateTitles(), seasons, s.path(), s.qualityProfileId(),
                 s.seasonFolder(), s.monitored(), s.monitorNewItems(), s.useSceneNumbering(), s.seriesType(), s.tags(),
-                s.added(), s.lastInfoSync(), s.addOptions(), s.titles(), s.titleChoice());
+                s.added(), s.lastInfoSync(), s.addOptions(), s.titles(), s.titleChoice(), s.autoUpgrades());
     }
 
     private static String subject(Series s) {

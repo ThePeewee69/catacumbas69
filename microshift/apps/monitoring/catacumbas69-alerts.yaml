@@ -2,7 +2,8 @@
 # every 30 s, Alertmanager holds those firing, Grafana shows them (Alerting → Alert rules) and Catapulsar's 🔔 badge
 # counts them. Each fires after 2 minutes in a row, about Catavigia's 2 rounds of 30 s and the scrape; the limits are
 # Catavigia's defaults. Catasonarr's (decision 157) wait longer: 10 min for a download client, 30 min for the indexers,
-# 1 h for a blocked import, 6 h for a stalled torrent. Labels: severity (critical or warning), source catacumbas69.
+# 1 h for a blocked import, 6 h for a stalled torrent; files found on disk fire at once (decision 160). Labels:
+# severity (critical or warning), source catacumbas69.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -164,3 +165,16 @@ spec:
             description: >-
               For 6 hours its torrent has found no one to download from. See Catasonarr → Activity → Queue →
               Replace…: it removes the torrent, blocklists the release and searches for another.
+        # Files put in a series' folder by someone else (orch.md decision 160): found by a rescan, they count for
+        # an hour, so the alert fires at once and goes by itself an hour later
+        - alert: CatasonarrFilesFoundOnDisk
+          expr: max by (series) (catasonarr_files_found_recent) > 0
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "Files found in {{ $labels.series }}'s folder"
+            description: >-
+              A rescan found {{ $value }} file(s) in the last hour that Catasonarr did not import: put there by
+              someone else. See Catasonarr → Activity → History (File found on disk) and the audit
+              (episodefile.added, source rescan).

@@ -163,7 +163,8 @@ public class SeriesController {
         Series updated = series.update(id, new SeriesService.Change(body.qualityProfileId(), body.path(),
                 body.seasonFolder(), body.monitored(), body.monitorNewItems(), body.seriesType(),
                 body.useSceneNumbering(), body.tags(), body.seasons() == null ? null
-                : SonarrResources.seasons(body.seasons()), body.titleChoice()), RequestActor.of(principal, request));
+                : SonarrResources.seasons(body.seasons()), body.titleChoice(), body.autoUpgrades()),
+                RequestActor.of(principal, request));
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(resource(updated));
     }
 
@@ -186,8 +187,9 @@ public class SeriesController {
 
     /**
      * Sonarr's series editor (orch.md decision 151): many series at once. Takes {@code seriesIds} and any of
-     * {@code qualityProfileId}, {@code monitored}, {@code seasonFolder}, {@code seriesType} and
-     * {@code monitorNewItems}; moving to another root folder, tags and deleting are not done yet, and are refused.
+     * {@code qualityProfileId}, {@code monitored}, {@code seasonFolder}, {@code seriesType},
+     * {@code monitorNewItems} and Catasonarr's own {@code autoUpgrades} (decision 161); moving to another root
+     * folder, tags and deleting are not done yet, and are refused.
      *
      * @param body Sonarr's {@code SeriesEditorResource}
      * @param principal who
@@ -211,7 +213,8 @@ public class SeriesController {
                 body.get("monitored") instanceof Boolean b ? b : null,
                 body.get("seasonFolder") instanceof Boolean b ? b : null,
                 body.get("seriesType") instanceof String t ? t : null,
-                body.get("monitorNewItems") instanceof String m ? m : null);
+                body.get("monitorNewItems") instanceof String m ? m : null,
+                body.get("autoUpgrades") instanceof Boolean u ? u : null);
         List<SeriesResource> done = series.edit(change, RequestActor.of(principal, request)).stream()
                 .map(this::resource).toList();
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(done);

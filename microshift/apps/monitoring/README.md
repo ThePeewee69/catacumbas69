@@ -41,8 +41,9 @@ removed): `PulsarDeadLetters`, `PulsarBacklog` (above 10 000), `CataponteBridgeF
 only StatefulSets with members, as the operator's `catacumbas69-arb` has 0 when there are no arbiters, decision 159),
 each after 2 minutes in a row; and Catasonarr's (orch.md decision 157), from its own metrics:
 `CatasonarrDownloadClientDown` (critical, 10 min), `CatasonarrIndexersFailing` (no indexer usable, 30 min),
-`CatasonarrImportBlocked` (1 h), `CatasonarrTaskFailing` (3 failed runs in a row) and `CatasonarrTorrentStalled`
-(6 h; the queue's *Replace…* blocklists it and searches for another), warnings. **Alertmanager** (`prometheus-kube-prometheus-alertmanager:9093`, inside the
+`CatasonarrImportBlocked` (1 h), `CatasonarrTaskFailing` (3 failed runs in a row), `CatasonarrTorrentStalled`
+(6 h; the queue's *Replace…* blocklists it and searches for another) and `CatasonarrFilesFoundOnDisk` (files a
+rescan found that Catasonarr did not import; at once, for an hour, decision 160), warnings. **Alertmanager** (`prometheus-kube-prometheus-alertmanager:9093`, inside the
 cluster only, 1 Gi for its silences) holds those firing and sends them nowhere (the chart's receiver `null`).
 They are seen in **Grafana → Alerting → Alert rules** (the Prometheus datasource) and **Alert groups** (the
 Alertmanager datasource the chart adds), and counted by Catapulsar's 🔔, which opens Grafana's list. A rule is

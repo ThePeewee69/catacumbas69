@@ -4,17 +4,22 @@ import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.History;
 import com.catacumbas69.catasonarr.model.Language;
+import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.bson.Document;
@@ -274,6 +279,29 @@ public class HistoryService {
         return Optional.ofNullable(mongo.findOne(Query.query(Criteria.where("eventType").is(DOWNLOAD_FOLDER_IMPORTED)
                 .and("data.fileId").is(String.valueOf(episodeFileId))).with(Sort.by(Sort.Direction.DESC, "date")),
                 History.class));
+    }
+
+    /**
+     * The files found on disk since a time, by series (orch.md decision 160): those a rescan found in a series' folder
+     * that Catasonarr did not import, for the metric behind the alert {@code CatasonarrFilesFoundOnDisk}.
+     *
+     * @param since from when
+     * @return how many files, by the series' title
+     */
+    public Map<String, Integer> foundOnDiskSince(Instant since) {
+        Query q = Query.query(Criteria.where("eventType").is(SERIES_FOLDER_IMPORTED).and("date").gte(since));
+        q.fields().include("seriesId", "data");
+        Map<Integer, Set<Object>> files = new HashMap<>();
+        for (Document d : mongo.find(q, Document.class, COLLECTION)) {
+            Object data = d.get("data");
+            Object fileId = data instanceof Document m ? m.get("fileId") : null;
+            files.computeIfAbsent(number(d.get("seriesId")), k -> new HashSet<>())
+                    .add(fileId != null ? fileId : d.get("_id"));
+        }
+        Map<String, Integer> bySeries = new TreeMap<>();
+        files.forEach((seriesId, ids) -> bySeries.merge(library.series(seriesId).map(Series::title)
+                .orElse("series " + seriesId), ids.size(), Integer::sum));
+        return bySeries;
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.download;
 
 import com.catacumbas69.catasonarr.model.KnownTorrent;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -42,6 +43,26 @@ public class TorrentLedger {
      */
     public List<KnownTorrent> ofClient(int clientId) {
         return mongo.find(Query.query(Criteria.where("clientId").is(clientId)), KnownTorrent.class);
+    }
+
+    /**
+     * The torrent a file came from, by its name and size: how a file found on disk is tied to the flow of the torrent
+     * that brought it (orch.md decision 160), if Catasonarr saw that torrent.
+     *
+     * @param fileName the file's name, without its folder
+     * @param size its size in bytes
+     * @return the newest torrent with such a file
+     */
+    public Optional<KnownTorrent> withFile(String fileName, long size) {
+        Query q = Query.query(Criteria.where("files").elemMatch(Criteria.where("size").is(size)));
+        return mongo.find(q, KnownTorrent.class).stream()
+                .filter(t -> t.files().stream().anyMatch(f -> f.size() == size && named(f.path(), fileName)))
+                .max(Comparator.comparing(KnownTorrent::added, Comparator.nullsFirst(Comparator.naturalOrder())));
+    }
+
+    private static boolean named(String path, String fileName) {
+        return path != null
+                && (path.equals(fileName) || path.endsWith("/" + fileName) || path.endsWith("\\" + fileName));
     }
 
     /**

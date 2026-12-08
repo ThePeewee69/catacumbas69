@@ -3102,3 +3102,21 @@ table.tasks .failed-count {
   margin-top: 0.25rem;
   overflow-wrap: anywhere;
 }
+
+/* The series that upgrade by themselves (orch.md decision 161): their mark in Cutoff unmet, and the list to choose */
+.badge.upgrading {
+  margin-left: 0.5rem;
+  color: var(--accent);
+}
+
+.upgrades-list {
+  min-width: min(420px, 80vw);
+  max-height: 50vh;
+}
+
+/* A choice with its radio beside its text (orch.md decision 161) */
+.choice {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}

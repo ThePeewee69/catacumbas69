@@ -3134,3 +3134,75 @@ td .payload {
   margin: 0 0 12px;
   font-size: 12px;
 }
+
+/* Housekeeping of the subscriptions left behind (orch.md decision 162) */
+.hk {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hk-settings,
+.hk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.hk-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.hk-patterns-field {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.hk-days {
+  flex: 0 0 6em;
+  width: 6em;
+  max-width: 6em;
+}
+
+.hk-patterns {
+  width: 100%;
+  resize: vertical;
+}
+
+.hk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.hk-actions > .muted {
+  margin-right: auto;
+}
+
+.hk-all {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.hk-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.hk-cell {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.hk-num {
+  text-align: right;
+}

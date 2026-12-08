@@ -25,8 +25,9 @@ for a series or a season), 142 (a faster activity; Jackett and RSS in their own 
 series' names), 147 (rename, only when asked), 149 (the Wanted from what is stored), 150 (the settings in
 sub-tabs; the quality profile editor), 151 (custom formats, scores and the default profile), 152 (the series
 profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: the badge and System → Tasks), 156
-(the queue in batches; the torrents' events), 157 (metrics, alerts, dashboard; *Replace…*; torrent leftovers) and
-158 (Wanted by series; *By task*; the pages' subscription non-durable).
+(the queue in batches; the torrents' events), 157 (metrics, alerts, dashboard; *Replace…*; torrent leftovers),
+158 (Wanted by series; *By task*; the pages' subscription non-durable), 160 (*Rescan all*; files found on disk) and
+161 (automatic upgrades only for the series that say so).
 
 ## Status
 
@@ -57,10 +58,20 @@ flow of the search that found it; it keeps that flow, which its grab goes on, an
 **Metrics, alerts and a dashboard** (decision 157): `/actuator/prometheus` has, besides the JVM and HTTP ones,
 `catasonarr_downloadclient_available{client}`, `catasonarr_indexer_usable{indexer}`, `catasonarr_queue_items{state}`
 (and `held`), `catasonarr_download_problem{download_id,release,problem}` (`importBlocked`, `stalled`),
-`catasonarr_task_failures_consecutive{task}`, `catasonarr_task_duration_seconds{task,status}` and
-`catasonarr_events_total{entity,action}`. Prometheus alerts on them
-(`microshift/apps/monitoring/catacumbas69-alerts.yaml`): a download client that does not answer for 10 min, no
-indexer usable for 30 min, an import blocked for 1 h, a task failing 3 times in a row, a torrent stalled for 6 h.
+`catasonarr_task_failures_consecutive{task}`, `catasonarr_task_duration_seconds{task,status}`,
+`catasonarr_events_total{entity,action}` and `catasonarr_files_found_recent{series}` (decision 160). Prometheus
+alerts on them (`microshift/apps/monitoring/catacumbas69-alerts.yaml`): a download client that does not answer for
+10 min, no indexer usable for 30 min, an import blocked for 1 h, a task failing 3 times in a row, a torrent stalled
+for 6 h, files found on disk (at once, for an hour).
+
+**Files put there by someone else** (decision 160): **Rescan all** on the Series page reads every series' folder
+again, without TVmaze (a rescan also follows every refresh). A video file found there that Catasonarr did not
+import is added where it is, recorded in the history as **File found on disk** (Sonarr's `seriesFolderImported`,
+`data.reason` `FoundOnDisk`, with its path), told as `episodefile.added` with `source: rescan` and all that is known
+of it (path, episodes, quality, size, release group, scene name, languages, custom formats and score, what ffprobe
+read), and counted for an hour in `catasonarr_files_found_recent`, which raises the warning
+`CatasonarrFilesFoundOnDisk`. Its flow is the one of the torrent it came from when Catasonarr saw that torrent (same
+file name and size in `catasonarr_torrents`); the others of a rescan share a new flow, with `series.rescanned`.
 Grafana's **catacumbas69 · Catasonarr** dashboard shows them over time.
 
 **Deleting files leaves no torrent behind** (decision 157): an import moves the video out of its torrent, so a
@@ -119,7 +130,8 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `/recyclarr/api/v3/**` | Sonarr's API for Recyclarr, with the same key: `system/status` says `appName` `Sonarr`, which Recyclarr requires (decision 152) |
 | Catasonarr's own `GET /api/v1/series/scores?seriesId=&profileId=&qualityId=` | Each series' files: lowest and average custom format score, files by score and by quality, below the cutoff (decision 151) |
 | Catasonarr's own `GET/PUT /api/v1/qualityprofile/default` | The profile new series get when none is chosen (decision 151) |
-| `PUT /api/v3/series/editor` | Sonarr's series editor: `seriesIds` with `qualityProfileId`, `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems` (decision 151) |
+| `PUT /api/v3/series/editor` | Sonarr's series editor: `seriesIds` with `qualityProfileId`, `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems` (decision 151) and Catasonarr's own `autoUpgrades` (decision 161) |
+| Catasonarr's own `GET /api/v1/series/upgrades` | Every series with `autoUpgrades`: Wanted → Upgrading and the Series page's *Upgrades…* (decision 161) |
 | `GET/POST /api/v3/qualityprofile`, `GET/PUT/DELETE /qualityprofile/{id}`, `GET /qualityprofile/schema` | The quality profiles (cutoff, qualities and groups, custom formats' scores); delete refused while a series uses one; a change grades the files of its series again (decisions 149 and 150) |
 | `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`; Catasonarr's own `lightSeries=true`: the series as id and titles only, decision 142), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
@@ -128,7 +140,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `DELETE /api/v3/command/{id}` | Cancels a command still queued, never one that started (decision 153) |
 | Catasonarr's own `GET /api/v1/tasks/now`, `/scheduled`, `/history?kind&status&task&page&pageSize`, `/names`, `/stats` | System → Tasks (decision 153): what runs and waits; the scheduled tasks with their last and next run (Recyclarr's from its API); the runs that ended, of 7 days; the tasks seen; the figures of the dashboard |
 | Catasonarr's own `POST /api/v1/tasks/scheduled/{key}/run`, `PUT /api/v1/tasks/scheduled/{key}` (`{"enabled": false}`) | Run a scheduled task now (Recyclarr's: asks Recyclarr for a sync); switch one off or on (decision 153) |
-| `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch` (with Catasonarr's own `seasonNumber` for one season; only what is missing is grabbed, decision 141), `CutoffUnmetEpisodeSearch` (both with Catasonarr's own `seriesIds`, decision 158), `RssSync`, `RefreshMonitoredDownloads` |
+| `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch` (with Catasonarr's own `seasonNumber` for one season; only what is missing is grabbed, decision 141), `CutoffUnmetEpisodeSearch` (both with Catasonarr's own `seriesIds`, decision 158; the latter with `keepUpgrading`, decision 161), `SeriesSearch` and `SeasonSearch` with Catasonarr's own `upgrades` (without it only what is missing is grabbed, decision 161), `RssSync`, `RefreshMonitoredDownloads` |
 | `GET /api/v1/apikey` | Catasonarr's own, for Settings → General's *Show* and *Copy* (decision 123): the API key, through the Dex session only (the key itself never reaches `/api/v1`); never cached, each read an event |
 | `GET/PUT /api/v3/catasonarr/settings`, `POST /api/v3/catasonarr/plex/test` | Catasonarr's own: every setting (Plex included, its token never) and the Plex test |
 | `GET /MediaCover/{id}/poster.jpg`, `fanart.jpg` | A series' poster and fanart kept by Catasonarr (decision 128), for the page (Dex session); kept a year by the browser |
@@ -224,6 +236,19 @@ title and on the card. Searches use every name; Add series also finds series by 
 files) and on the Series page (every series to rename, one name for all if wanted); after the naming changes the
 page offers the list. A preview first: old names struck through above the new, each chosen or not. Extras
 (subtitles, .nfo) follow their video; the release's name stays on the file.
+
+**Upgrades only where asked** (decision 161): a series upgrades its files below the cutoff by itself (the RSS sync,
+a search no one asked for) only when **Upgrade automatically** is on: off by default, for every series already
+there and for those added (Seerr too). Off, a release that would replace a file is rejected with *The series
+upgrades only on request*; a search someone asks for still upgrades: Wanted → Cutoff unmet (*Search*, *Search
+selected*, *Search all*, each asking first, with **Keep upgrading these series**, unticked, which turns them on), an
+episode's *Search* or *Interactive…*. A series' **Search monitored…** and a season's **Search season…** ask: only
+what is missing (the default) or the upgrades too; `SeriesSearch` and `SeasonSearch` without `upgrades` (Seerr's)
+grab only what is missing. The quality profile still says how far upgrades go (*Upgrades allowed* and its cutoff):
+without it, not even a search asked for upgrades. Turned on and off on the series' page (beside Monitored), in its
+**Edit…**, in the Series page's **Upgrades…** (every series, with a filter) and in **Wanted → Upgrading** (the series
+that are on, each with *Turn off*); in Cutoff unmet they show *auto*. Each change is a `series.updated` with
+`autoUpgrades` before and after. The releases held back before this go on as they were.
 
 **Wanted** (decisions 145 and 149): **Missing** (episodes already aired, without a file) and **Cutoff unmet** (a
 file below its profile's cutoff: quality or custom formats' score), each tab with its count. Monitored only, or

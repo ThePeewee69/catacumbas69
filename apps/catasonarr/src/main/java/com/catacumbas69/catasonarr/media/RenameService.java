@@ -263,7 +263,7 @@ public class RenameService {
         try {
             return series.update(before.id(), new SeriesService.Change(before.qualityProfileId(), path,
                     before.seasonFolder(), before.monitored(), before.monitorNewItems(), before.seriesType(),
-                    before.useSceneNumbering(), before.tags(), null, choice), CatasonarrEvents.SELF);
+                    before.useSceneNumbering(), before.tags(), null, choice, null), CatasonarrEvents.SELF);
         } catch (RuntimeException e) {
             if (!path.equals(before.path()) && Files.isDirectory(Path.of(path))) {
                 Files.move(Path.of(path), Path.of(before.path()));

@@ -49,6 +49,9 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param titles its names: TVmaze's, original, Portuguese and English (decision 146), {@code null} until read
  * @param titleChoice the name it goes by ({@code original}, {@code portuguese}, {@code english} or {@code tvmaze});
  *     {@code null} for TVmaze's, as before the choice existed
+ * @param autoUpgrades whether releases better than its files are grabbed by themselves (RSS sync, the searches no
+ *     one asked for), orch.md decision 161; {@code null} (as before it existed) is no: then only a search someone
+ *     asks for upgrades a file
  */
 @Document("catasonarr_series")
 public record Series(
@@ -89,5 +92,15 @@ public record Series(
         Instant lastInfoSync,
         AddOptions addOptions,
         SeriesTitles titles,
-        String titleChoice) {
+        String titleChoice,
+        Boolean autoUpgrades) {
+
+    /**
+     * Whether its files are upgraded by themselves (orch.md decision 161).
+     *
+     * @return {@code true} only when turned on
+     */
+    public boolean upgradesAutomatically() {
+        return Boolean.TRUE.equals(autoUpgrades);
+    }
 }

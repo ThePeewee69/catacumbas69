@@ -61,6 +61,8 @@ import java.util.Set;
  * @param originalTitle Catasonarr's own: the original name, shown next to the title (decision 146)
  * @param titles Catasonarr's own: every name it knows
  * @param titleChoice Catasonarr's own: the name it goes by; in a change, the one to go by
+ * @param autoUpgrades Catasonarr's own: whether its files are upgraded by themselves (decision 161); in a change,
+ *     {@code null} keeps it
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SeriesResource(
@@ -111,5 +113,6 @@ public record SeriesResource(
         int languageProfileId,
         String originalTitle,
         SeriesTitles titles,
-        String titleChoice) {
+        String titleChoice,
+        Boolean autoUpgrades) {
 }

@@ -1,6 +1,8 @@
 package com.catacumbas69.catasonarr.media;
 
+import com.catacumbas69.catasonarr.download.TorrentLedger;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
+import com.catacumbas69.catasonarr.model.KnownTorrent;
 import com.catacumbas69.catasonarr.model.MediaInfo;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.Settings;
@@ -8,6 +10,7 @@ import com.catacumbas69.catasonarr.parser.ParserText;
 import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.EpisodeService;
+import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import java.io.IOException;
@@ -31,6 +34,10 @@ import org.springframework.stereotype.Component;
  * the ones that changed (size, or MediaInfo from an older reader), adds the video files found there (matched by
  * their names, kept where they are) and, when Settings say so, deletes empty folders or creates the series' folder.
  * Nothing is done when the root folder is missing or empty, so an unmounted disk never empties the library.
+ *
+ * <p>A file found here was put there by someone else (orch.md decision 160): each is told with all that is known of
+ * it, and recorded in the history (Sonarr's {@code seriesFolderImported}). It goes in the flow of the torrent it came
+ * from, when Catasonarr saw that torrent (same name and size); the others of a rescan share a flow of their own.
  */
 @Component
 public class DiskScan {
@@ -70,6 +77,7 @@ public class DiskScan {
     private final SettingsService settings;
     private final RecycleBin recycleBin;
     private final CatasonarrEvents events;
+    private final TorrentLedger ledger;
 
     /**
      * Creates the scanner.
@@ -82,11 +90,12 @@ public class DiskScan {
      * @param settings media management settings
      * @param recycleBin the recycle bin (never scanned)
      * @param events events
+     * @param ledger the torrents Catasonarr saw, to find the flow of a file found on disk
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public DiskScan(EpisodeFileService files, EpisodeService episodes, EpisodeImporter importer,
                     MediaInfoReader reader, HistoryService history, SettingsService settings, RecycleBin recycleBin,
-                    CatasonarrEvents events) {
+                    CatasonarrEvents events, TorrentLedger ledger) {
         this.files = files;
         this.episodes = episodes;
         this.importer = importer;
@@ -95,6 +104,7 @@ public class DiskScan {
         this.settings = settings;
         this.recycleBin = recycleBin;
         this.events = events;
+        this.ledger = ledger;
     }
 
     /**
@@ -146,12 +156,18 @@ public class DiskScan {
         }
         Map<String, String> rejected = new LinkedHashMap<>();
         int added = 0;
+        String flow = null;
         if (!found.isEmpty()) {
-            for (EpisodeImporter.Outcome o : importer.importInPlace(series, found, actor)) {
-                if (o.imported()) {
-                    added++;
-                } else {
-                    rejected.put(folder.relativize(o.path()).toString(), o.rejection());
+            flow = Flow.current() != null ? Flow.current() : Flow.newId();
+            for (Map.Entry<String, List<Path>> byFlow : byFlow(found, flow).entrySet()) {
+                List<EpisodeImporter.Outcome> outcomes = Flow.with(byFlow.getKey(),
+                        () -> importer.importInPlace(series, byFlow.getValue(), actor));
+                for (EpisodeImporter.Outcome o : outcomes) {
+                    if (o.imported()) {
+                        added++;
+                    } else {
+                        rejected.put(folder.relativize(o.path()).toString(), o.rejection());
+                    }
                 }
             }
         }
@@ -166,10 +182,33 @@ public class DiskScan {
             details.put("removed", removed);
             details.put("updated", updated);
             details.put("rejected", rejected.size());
-            events.action("series", "rescanned", series.title(), actor, details);
+            details.put("notAdded", rejected);
+            if (flow != null) {
+                Flow.run(flow, () -> events.action("series", "rescanned", series.title(), actor, details));
+            } else {
+                events.action("series", "rescanned", series.title(), actor, details);
+            }
         }
         LOG.info("Rescanned {}: {}", series.title(), result.message());
         return result;
+    }
+
+    /**
+     * The files found, by the flow each goes in: its torrent's, when Catasonarr saw it, else the rescan's own.
+     */
+    private Map<String, List<Path>> byFlow(List<Path> found, String rescanFlow) {
+        Map<String, List<Path>> byFlow = new LinkedHashMap<>();
+        for (Path p : found) {
+            String flow = rescanFlow;
+            try {
+                flow = ledger.withFile(p.getFileName().toString(), Files.size(p)).map(KnownTorrent::trackingId)
+                        .filter(id -> !id.isBlank()).orElse(rescanFlow);
+            } catch (IOException | RuntimeException e) {
+                LOG.debug("No torrent looked up for {}: {}", p, e.getMessage());
+            }
+            byFlow.computeIfAbsent(flow, k -> new ArrayList<>()).add(p);
+        }
+        return byFlow;
     }
 
     /** Sonarr's {@code MediaFileTableCleanupService}: the file left the disk. */

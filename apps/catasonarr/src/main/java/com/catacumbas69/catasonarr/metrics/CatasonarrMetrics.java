@@ -8,11 +8,13 @@ import com.catacumbas69.catasonarr.indexers.IndexerStatusService;
 import com.catacumbas69.catasonarr.model.DownloadClient;
 import com.catacumbas69.catasonarr.model.Indexer;
 import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MultiGauge;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +40,10 @@ import org.springframework.stereotype.Component;
  *   <li>{@code catasonarr_task_failures_consecutive{task}}: how many of a task's last runs failed in a row;</li>
  *   <li>{@code catasonarr_task_duration_seconds{task, status}}: how long its runs took;</li>
  *   <li>{@code catasonarr_events_total{entity, action}}: each event told, e.g. {@code release.grabbed},
- *       {@code download.imported}, {@code download.failed}.</li>
+ *       {@code download.imported}, {@code download.failed};</li>
+ *   <li>{@code catasonarr_files_found_recent{series}} (orch.md decision 160): the files a rescan found in the
+ *       series' folder in the last hour, put there by someone else; read from the history, so a restart keeps
+ *       them.</li>
  * </ul>
  * The gauges are read again every 30 s, as often as Prometheus reads them.
  */
@@ -46,6 +51,8 @@ import org.springframework.stereotype.Component;
 public class CatasonarrMetrics {
 
     private static final Logger LOG = LoggerFactory.getLogger(CatasonarrMetrics.class);
+    /** How long a file found on disk counts: the alert fires for an hour, then goes by itself. */
+    static final Duration FOUND_WINDOW = Duration.ofHours(1);
 
     private final MeterRegistry registry;
     private final DownloadClientService clients;
@@ -53,11 +60,14 @@ public class CatasonarrMetrics {
     private final IndexerService indexers;
     private final IndexerStatusService status;
     private final PendingReleaseService pending;
+    private final HistoryService history;
+    private final Clock clock;
     private final MultiGauge clientAvailable;
     private final MultiGauge indexerUsable;
     private final MultiGauge queueItems;
     private final MultiGauge problems;
     private final MultiGauge taskFailures;
+    private final MultiGauge filesFound;
     private final Map<String, Integer> failuresInARow = new ConcurrentHashMap<>();
 
     /**
@@ -69,15 +79,21 @@ public class CatasonarrMetrics {
      * @param indexers the indexers
      * @param status whether each indexer is used
      * @param pending the releases held back
+     * @param history the history, for the files found on disk
+     * @param clock the time
      */
+    @SuppressWarnings("checkstyle:parameternumber")
     public CatasonarrMetrics(MeterRegistry registry, DownloadClientService clients, TrackedDownloadService tracked,
-                             IndexerService indexers, IndexerStatusService status, PendingReleaseService pending) {
+                             IndexerService indexers, IndexerStatusService status, PendingReleaseService pending,
+                             HistoryService history, Clock clock) {
         this.registry = registry;
         this.clients = clients;
         this.tracked = tracked;
         this.indexers = indexers;
         this.status = status;
         this.pending = pending;
+        this.history = history;
+        this.clock = clock;
         clientAvailable = MultiGauge.builder("catasonarr.downloadclient.available")
                 .description("1 when the download client answered at the last read").register(registry);
         indexerUsable = MultiGauge.builder("catasonarr.indexer.usable")
@@ -89,6 +105,9 @@ public class CatasonarrMetrics {
                 .register(registry);
         taskFailures = MultiGauge.builder("catasonarr.task.failures.consecutive")
                 .description("How many of the task's last runs failed in a row").register(registry);
+        filesFound = MultiGauge.builder("catasonarr.files.found.recent")
+                .description("Files a rescan found in the series' folder in the last hour, not imported by Catasonarr")
+                .register(registry);
     }
 
     /** Reads the state again; a failure only leaves the last values. */
@@ -129,6 +148,13 @@ public class CatasonarrMetrics {
             }
             queueItems.register(rows, true);
             problems.register(problemRows, true);
+
+            rows = new ArrayList<>();
+            for (Map.Entry<String, Integer> e : history.foundOnDiskSince(clock.instant().minus(FOUND_WINDOW))
+                    .entrySet()) {
+                rows.add(MultiGauge.Row.of(Tags.of("series", e.getKey()), e.getValue()));
+            }
+            filesFound.register(rows, true);
         } catch (RuntimeException e) {
             LOG.debug("Metrics not read again: {}", e.getMessage());
         }

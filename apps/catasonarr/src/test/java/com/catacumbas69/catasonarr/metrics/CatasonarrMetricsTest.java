@@ -14,8 +14,12 @@ import com.catacumbas69.catasonarr.indexers.IndexerStatusService;
 import com.catacumbas69.catasonarr.model.DownloadClient;
 import com.catacumbas69.catasonarr.model.Indexer;
 import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,11 +34,13 @@ class CatasonarrMetricsTest {
     private final IndexerService indexers = mock(IndexerService.class);
     private final IndexerStatusService status = mock(IndexerStatusService.class);
     private final PendingReleaseService pending = mock(PendingReleaseService.class);
+    private final HistoryService history = mock(HistoryService.class);
+    private final Clock clock = Clock.fixed(Instant.parse("2026-12-08T12:00:00Z"), ZoneOffset.UTC);
     private CatasonarrMetrics metrics;
 
     @BeforeEach
     void setUp() {
-        metrics = new CatasonarrMetrics(registry, clients, tracked, indexers, status, pending);
+        metrics = new CatasonarrMetrics(registry, clients, tracked, indexers, status, pending, history, clock);
     }
 
     @Test
@@ -71,6 +77,17 @@ class CatasonarrMetricsTest {
                 .gauge().value()).isEqualTo(1);
         assertThat(registry.get("catasonarr.download.problem").tag("problem", "importBlocked")
                 .tag("download_id", "BBB").gauge().value()).isEqualTo(1);
+    }
+
+    @Test
+    void theFilesFoundOnDisk_inTheLastHour_areCountedBySeries() {
+        when(history.foundOnDiskSince(Instant.parse("2026-12-08T11:00:00Z"))).thenReturn(Map.of("Andor", 2));
+
+        metrics.update();
+
+        // Decision 160: behind the alert CatasonarrFilesFoundOnDisk
+        assertThat(registry.get("catasonarr.files.found.recent").tag("series", "Andor").gauge().value())
+                .isEqualTo(2);
     }
 
     @Test

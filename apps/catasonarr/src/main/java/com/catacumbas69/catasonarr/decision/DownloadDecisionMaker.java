@@ -54,6 +54,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class DownloadDecisionMaker {
 
+    /** The releases held back when an RSS sync decides, which {@link #upgradeOnRequest} lets go on. */
+    private static final ThreadLocal<Set<String>> HELD = new ThreadLocal<>();
     private static final Logger LOG = LoggerFactory.getLogger(DownloadDecisionMaker.class);
     private static final long MB = 1024L * 1024L;
     private static final List<NetRegex> DISC = List.of(
@@ -121,7 +123,7 @@ public class DownloadDecisionMaker {
         this.specs = List.of(this::acceptableSize, this::maximumSize, this::episodeSizeCap, this::minimumAge,
                 this::torrentSeeding, this::notSample, this::rawDisk, this::fullSeason, this::multiSeason,
                 this::splitEpisode, this::seasonPackOnly, this::qualityAllowed, this::customFormatAllowed,
-                this::upgradeAllowed, this::upgradeDisk, this::sameEpisodesGrab, this::repack,
+                this::upgradeAllowed, this::upgradeDisk, this::upgradeOnRequest, this::sameEpisodesGrab, this::repack,
                 this::animeVersionUpgrade, this::releaseRestrictions, this::protocol, this::indexerTag,
                 this::blocklisted, this::queueSpec, this::alreadyImported, this::historySpec, this::proper,
                 this::monitoredEpisode, this::delay, this::seriesSpec, this::seasonMatch, this::episodeRequested,
@@ -169,6 +171,19 @@ public class DownloadDecisionMaker {
     }
 
     private List<DownloadDecision> decisions(List<ReleaseInfo> releases, SearchCriteria criteria) {
+        if (criteria == null) {
+            // The releases held back before decision 161 go on as they were (Hugo's choice)
+            HELD.set(pending.all().stream().map(p -> p.release().guid()).collect(Collectors.toSet()));
+            try {
+                return decide(releases, criteria);
+            } finally {
+                HELD.remove();
+            }
+        }
+        return decide(releases, criteria);
+    }
+
+    private List<DownloadDecision> decide(List<ReleaseInfo> releases, SearchCriteria criteria) {
         Settings s = settings.get();
         List<DownloadDecision> out = new ArrayList<>();
         for (ReleaseInfo release : releases) {
@@ -420,6 +435,23 @@ public class DownloadDecisionMaker {
             }
         }
         return null;
+    }
+
+    /**
+     * Orch.md decision 161: a release that would replace a file is grabbed by itself (the RSS sync, a search no one
+     * asked for) only for a series that upgrades automatically; a search someone asks for may always upgrade.
+     */
+    private Rejection upgradeOnRequest(RemoteEpisode r, SearchCriteria c, Settings s) {
+        if (c != null && c.userInvokedSearch() || r.series == null || r.series.upgradesAutomatically()) {
+            return null;
+        }
+        Set<String> held = HELD.get();
+        if (held != null && r.release != null && held.contains(r.release.guid()) || fileOf(r).isEmpty()) {
+            return null;
+        }
+        return Rejection.of("upgradesOnRequest", "The series upgrades only on request: this release would replace a"
+                + " file. Search for it (Wanted → Cutoff unmet, or the series' page), or turn on Upgrade"
+                + " automatically");
     }
 
     private Rejection upgradeDisk(RemoteEpisode r, SearchCriteria c, Settings s) {

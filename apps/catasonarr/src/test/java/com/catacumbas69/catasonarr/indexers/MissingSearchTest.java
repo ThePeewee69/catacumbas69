@@ -36,7 +36,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/** Decision 141: Search missing grabs only what is missing, of a series or of one season. */
+/**
+ * Decision 141: Search missing grabs only what is missing, of a series or of one season; decision 161: so does a
+ * series or season search, unless asked to upgrade.
+ */
 class MissingSearchTest {
 
     private static final Instant AIRED = Instant.parse("2026-01-01T00:00:00Z");
@@ -96,6 +99,30 @@ class MissingSearchTest {
 
         assertThat(processed()).containsExactly(pack);
         verify(search, never()).episodeSearch(anyInt(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    void aSeasonSearch_withoutUpgrades_takesOnlyWhatIsMissing() {
+        DownloadDecision pack = approved(e1, e2, e3);
+        DownloadDecision first = approved(e1);
+        DownloadDecision upgrade = approved(e3);
+        when(search.seasonSearch(7, 5, true, true, false)).thenReturn(List.of(pack, first, upgrade));
+
+        // Decision 161: the series page's Search asks; only what is missing by default
+        automatic.seasonSearch(7, 5, false, "peewee69");
+
+        assertThat(processed()).containsExactly(first);
+    }
+
+    @Test
+    void aSeasonSearch_withUpgrades_takesEverything() {
+        DownloadDecision pack = approved(e1, e2, e3);
+        DownloadDecision upgrade = approved(e3);
+        when(search.seasonSearch(7, 5, true, true, false)).thenReturn(List.of(pack, upgrade));
+
+        automatic.seasonSearch(7, 5, true, "peewee69");
+
+        assertThat(processed()).containsExactly(pack, upgrade);
     }
 
     @SuppressWarnings("unchecked")

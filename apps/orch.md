@@ -798,6 +798,13 @@ Closed on 2026-10-30:
 - **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
   keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
+- **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
+  subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
+  audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
+- **2026-12-08, upgrades only where asked** (decision 161): a series upgrades its files by itself only when *Upgrade
+  automatically* is on (off by default); a search someone asks for may always; the series' searches ask.
+- **2026-12-08, files put there by someone else** (decision 160): *Rescan all*; a file a rescan finds is in the
+  history (*File found on disk*), the audit (with its torrent's flow when known) and an alert for an hour.
 - **2026-12-08, the audit in Grafana** (decision 159): the dashboard *catacumbas69 · Audit* reads Cataudit's
   collection through a community MongoDB plugin, as a user that may only read it; `MongoDBNoMajority` no longer
   fires for the arbiters' empty StatefulSet.
@@ -2627,3 +2634,50 @@ Catasonarr (2026-11-21):
      variables (`apps`, `bucket`, `flow`) are named unlike any field of the collection. (c) **MongoDBNoMajority**
      fired for `catacumbas69-arb`, the StatefulSet the operator keeps for arbiters, with 0 replicas here (0 ready
      ≤ 0): only StatefulSets with members count now (Hugo agreed).
+160. **Rescan all, and the files put there by someone else.** Hugo asked for a scan from disk of every series, for
+     episodes a third party adds, with audit events holding all that is known and the flow when there is one;
+     with his answers: (a) **Rescan all** on the Series page, beside Refresh all (`RescanSeries` without a series:
+     the folders only, without TVmaze; no confirmation, as Refresh all). (b) **History** (Hugo: yes): each file
+     found is Sonarr's `seriesFolderImported`, shown as *File found on disk* (`data.reason` `FoundOnDisk`, its
+     path, file id, release group, score, size), with its own filter. (c) **Events**: `episodefile.added` with
+     `source: rescan`, the path, episodes, quality, size, release group, scene name, languages, custom formats and
+     score and ffprobe's reading; `series.rescanned` also lists what was not added and why. (d) **Flow** (Hugo
+     agreed): a file goes in the flow of the torrent it came from when Catasonarr saw it (`catasonarr_torrents`,
+     same file name and size, the newest); the others of a rescan share one flow, the rescan's, with
+     `series.rescanned`. (e) **Alert** (Hugo: both the events and an alert; the proposal accepted):
+     `catasonarr_files_found_recent{series}` counts each series' files found in the last hour, read from the
+     history so a restart keeps it; `CatasonarrFilesFoundOnDisk` (warning) fires at once and goes by itself an hour
+     later.
+161. **Upgrades only where asked.** With the profile's *Upgrades allowed* on, the RSS sync grabbed a better release for
+     any monitored episode below the cutoff (16 089 of them) without anyone asking; Hugo turned it off in the
+     profile and asked for it per series. (a) `Series.autoUpgrades` (`Boolean`, `null` is off, so every series
+     stored before is off; new series, Seerr's too, start off); `SeriesResource.autoUpgrades`, the series editor's
+     `autoUpgrades` and `GET /api/v1/series/upgrades` are Catasonarr's own. (b) The decision maker's new spec
+     `upgradeOnRequest`: when nobody asked for the search (RSS sync, `userInvokedSearch` false) and the series is
+     off, a release that would replace a file is rejected (`upgradesOnRequest`); the releases held back before are
+     let through (Hugo: let them go on). The profile keeps saying how far upgrades go: Hugo is to turn *Upgrades
+     allowed* on again once this is deployed, as without it the cutoff is the first quality allowed and not even a
+     search asked for upgrades. (c) Asked-for searches upgrade: Cutoff unmet's (now `userInvokedSearch`), an
+     episode's, the interactive one. In Cutoff unmet each search asks first with **Keep upgrading these series**,
+     unticked (Hugo's choice), which turns the series on (`keepUpgrading` of `CutoffUnmetEpisodeSearch`: the series
+     given, else every monitored one with a file below the cutoff; the editor for the episodes chosen). (d) A
+     series' or season's search asks (Hugo): only what is missing, the default, or the upgrades too (`upgrades` of
+     `SeriesSearch`/`SeasonSearch`; without it only what is missing, Seerr's included; a series added with both
+     searches asked gets `upgrades`). (e) Where it is turned on and off (Hugo agreed): the series' page, its Edit…,
+     the Series page's *Upgrades…* and Wanted's new **Upgrading** tab; *auto* marks them in Cutoff unmet. Each change
+     is a `series.updated` (`autoUpgrades` in `describe`).
+162. **The subscriptions left behind, and two of meloes' alerts.** (a) With the pages' subscription non-durable
+     (decision 158) no new one is left behind; for the 79 already there and any other, Catapulsar's Consumers panel
+     has a **Housekeeping** tab (Hugo: by hand and automatic): a durable subscription with no consumer and no read,
+     flow or acknowledgement for 7 days (Hugo's choice; changed there) is *left behind*; Pulsar's own, the
+     non-durable, Pulsar's system namespaces and the DLQs' `dlq` never are. By hand: tick and *Delete selected…*.
+     Automatic: every hour, and with *Run now*, those whose name matches a pattern Hugo chose (his idea: a list of
+     patterns, `*` any text; `catasonarr-pages-*` at first, as `*-pages-*` would also take Cataponte's bridge
+     subscription `cataponte-pages-catasonarr`). Each is checked again before it is deleted, and every deletion,
+     by hand or not, is a `subscription.deleted` (`reason: housekeeping`, `automatic`, days, last activity, backlog),
+     every change of the settings a `setting.changed` (Hugo: always audited). Settings and last run in
+     `catapulsar_housekeeping`. (b) `NodeFilesystemAlmostOutOfSpace` was real: meloes' `/boot` (536 MB) at 98 %, two
+     kernels and the rescue image; Hugo removed the old kernel (`dnf remove --oldinstallonly kernel`) and set
+     `installonly_limit=2`, and kept the rescue image. (c) `KubeDeploymentReplicasMismatch` and
+     `KubeDeploymentRolloutStuck` were ArgoCD's own Dex, refused by MicroShift's SCC since it was installed and never
+     used (ArgoCD logs in through our Dex): scaled to 0 replicas by Hugo, noted in `microshift/apps/dex/README.md`.
