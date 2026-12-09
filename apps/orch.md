@@ -798,6 +798,8 @@ Closed on 2026-10-30:
 - **2026-12-04, the Wanted from what is stored, and the settings in sub-tabs** (decisions 149 and 150): each episode
   keeps its file's id and each file its grade, so Missing and Cutoff unmet are indexed queries paged by MongoDB;
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
+- **2026-12-09, only the future episodes** (decision 163): the Add's monitor options applied to series already there
+  (*Monitor…*, *Monitoring…* for many), kept on the series; the Series page filters by them.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -2681,3 +2683,19 @@ Catasonarr (2026-11-21):
      `installonly_limit=2`, and kept the rescue image. (c) `KubeDeploymentReplicasMismatch` and
      `KubeDeploymentRolloutStuck` were ArgoCD's own Dex, refused by MicroShift's SCC since it was installed and never
      used (ArgoCD logs in through our Dex): scaled to 0 replicas by Hugo, noted in `microshift/apps/dex/README.md`.
+163. **Only the future episodes.** A monitored series grabbed every aired episode it had no file of (Las Azules'
+     second season); Hugo wanted, for some series, only what is still to come. With his answers: (a) the Add's
+     monitor options (Sonarr's) can be applied to series already in the library, from **Monitor…** on a series'
+     page and from **Monitoring…** on the Series page for many at once (every series, filtered by name and by how it
+     is monitored, ticked; Hugo's choice of a dialog). (b) *Future episodes* unmonitors every aired episode, even
+     with a file (Hugo: as Sonarr), monitors what has not aired, and the seasons to come (`monitorNewItems` all;
+     Hugo: yes). *Missing* and *Existing* now look at the files, as Sonarr's help says (without a file / with one,
+     and those not aired); at the Add, with no file yet, *Existing* now monitors what has not aired (it monitored
+     nothing). (c) Downloads already queued are left alone (Hugo removes them himself). (d) The option is kept on
+     the series (`Series.monitoring`, `SeriesResource.monitoring`, both Catasonarr's own; until one is applied, the
+     one it was added with, else *Not set*: Hugo's choice) and shown on its page; each application is a
+     `series.updated` with `episodesMonitored` and `episodesUnmonitored`. `POST /api/v1/series/monitoring`
+     (`{seriesIds, monitor}`) applies it; `GET /api/v1/series/upgrades` also gives `monitored` and `monitoring`.
+     (e) The Series page filters by monitoring, Monitored, Upgrade automatically and quality profile, with *Show
+     all* (Hugo's list); the list kept in the browser is `catasonarr.series.v2`, with those fields. (f) The Add
+     still asks, *All episodes* by default (Hugo).

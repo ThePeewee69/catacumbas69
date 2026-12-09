@@ -12,8 +12,8 @@ import java.util.stream.Collectors;
 
 /**
  * Which episodes and seasons are monitored when a series is added, translated from Sonarr 4.0.20's
- * {@code EpisodeMonitoredService} (GPL-3.0, orch.md decisions 109 and 112). Until the import of files exists, no
- * episode has a file.
+ * {@code EpisodeMonitoredService} (GPL-3.0, orch.md decisions 109 and 112), and when one of its options is applied
+ * to a series already there (decision 163), where episodes may have files.
  */
 public final class MonitorRules {
 
@@ -61,8 +61,9 @@ public final class MonitorRules {
             case "all" -> toggle(episodes, e -> e.seasonNumber() > 0);
             case "future" -> toggle(episodes, e -> e.seasonNumber() > 0
                     && (e.airDateUtc() == null || !e.airDateUtc().isBefore(now)));
-            case "missing" -> toggle(episodes, e -> e.seasonNumber() > 0);
-            case "existing" -> toggle(episodes, e -> false);
+            // With a file or not (orch.md decision 163, applied to series already there): as Sonarr's help says
+            case "missing" -> toggle(episodes, e -> e.seasonNumber() > 0 && (!hasFile(e) || notAired(e, now)));
+            case "existing" -> toggle(episodes, e -> e.seasonNumber() > 0 && (hasFile(e) || notAired(e, now)));
             case "pilot" -> toggle(episodes, e -> e.seasonNumber() > 0 && e.seasonNumber() == firstSeason
                     && e.episodeNumber() == 1);
             case "firstSeason" -> toggle(episodes, e -> e.seasonNumber() > 0 && e.seasonNumber() == firstSeason);
@@ -113,6 +114,14 @@ public final class MonitorRules {
             newSeasons.add(new Season(n, monitored));
         }
         return new Result(result, newSeasons);
+    }
+
+    private static boolean hasFile(Episode e) {
+        return e.episodeFileId() != null && e.episodeFileId() > 0;
+    }
+
+    private static boolean notAired(Episode e, Instant now) {
+        return e.airDateUtc() == null || !e.airDateUtc().isBefore(now);
     }
 
     private static List<Episode> toggle(List<Episode> episodes, Predicate<Episode> monitored) {

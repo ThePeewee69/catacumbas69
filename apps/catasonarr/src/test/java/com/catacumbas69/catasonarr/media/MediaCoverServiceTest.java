@@ -57,7 +57,7 @@ class MediaCoverServiceTest {
                 : List.of(new MediaCover("poster", "http://127.0.0.1:" + tmdb.getAddress().getPort() + poster));
         return new Series(7, 0, 0, 0, 0, null, "Severance", null, null, null, null, null, null, null, 0, 0, null,
                 null, List.of(), null, null, null, images, List.of(), List.of(), null, 0, true, true, "all", false,
-                "standard", null, null, null, null, null, null, null);
+                "standard", null, null, null, null, null, null, null, null);
     }
 
     @Test

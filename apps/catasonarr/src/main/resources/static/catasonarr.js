@@ -32,6 +32,36 @@ const MONITOR_OPTIONS = [
   ['none', 'None'],
 ];
 
+/**
+ * A monitor option's name (orch.md decision 163).
+ *
+ * @param {string|null} mode Sonarr's option, e.g. future
+ * @returns {string} its name, or Not set
+ */
+function monitorLabel(mode) {
+  if (!mode) {
+    return 'Not set';
+  }
+  const found = MONITOR_OPTIONS.find(([v]) => v === mode);
+  return found ? found[1] : mode === 'latestSeason' ? 'Latest season' : mode;
+}
+
+/** What each monitor option does to a series already in the library (orch.md decision 163). */
+const MONITOR_HELP = {
+  all: 'Every episode, aired or not, missing or with a file',
+  future: 'Only what has not aired yet, and the seasons to come; the aired ones are unmonitored, even with a file',
+  missing: 'The episodes without a file, and those not aired yet',
+  existing: 'The episodes with a file, and those not aired yet',
+  recent: 'The last 90 days and what has not aired yet',
+  pilot: 'Only the first episode',
+  firstSeason: 'Only the first season',
+  lastSeason: 'Only the last season',
+  none: 'No episode',
+};
+
+/** The series list's filters (orch.md decision 163): empty is any. */
+const seriesFilters = { monitoring: '', monitored: '', upgrades: '', profile: '' };
+
 const page = document.getElementById('page');
 
 /**
@@ -267,10 +297,63 @@ async function seriesPage() {
     value: seriesFilter,
     'aria-label': 'Filter the series',
   });
+  // Orch.md decision 163: by how they are monitored, whether, their upgrades and their profile
+  const profiles = await api('GET', '/api/v3/qualityprofile').catch(() => []);
+  const choice = (key, label, tip, options) => {
+    const select = el(
+      'select',
+      { 'aria-label': label, tip },
+      [['', label], ...options].map(([v, t]) => el('option', { value: v, textContent: t })),
+    );
+    select.value = seriesFilters[key];
+    select.addEventListener('change', () => {
+      seriesFilters[key] = select.value;
+      draw();
+    });
+    return select;
+  };
+  const filters = [
+    choice('monitoring', 'Any monitoring', 'Only the series monitored this way', [
+      ...MONITOR_OPTIONS,
+      ['notSet', 'Not set'],
+    ]),
+    choice('monitored', 'Monitored or not', 'Only the series monitored, or not', [
+      ['yes', 'Monitored'],
+      ['no', 'Not monitored'],
+    ]),
+    choice('upgrades', 'Upgrades or not', 'Only the series that upgrade by themselves, or not', [
+      ['yes', 'Upgrade automatically'],
+      ['no', 'Upgrade on request'],
+    ]),
+    choice(
+      'profile',
+      'Any profile',
+      'Only the series with this quality profile',
+      profiles.map((p) => [String(p.id), p.name]),
+    ),
+  ];
+  const showAll = button('Show all', 'Clear the filters and show every series', () => {
+    filter.value = '';
+    seriesFilter = '';
+    Object.keys(seriesFilters).forEach((k) => (seriesFilters[k] = ''));
+    filters.forEach((f) => (f.value = ''));
+    draw();
+  });
+  const keeps = (s) => {
+    const f = seriesFilters;
+    return (
+      (!f.monitoring || (f.monitoring === 'notSet' ? !s.monitoring : s.monitoring === f.monitoring)) &&
+      (!f.monitored || (f.monitored === 'yes') === Boolean(s.monitored)) &&
+      (!f.upgrades || (f.upgrades === 'yes') === Boolean(s.autoUpgrades)) &&
+      (!f.profile || String(s.qualityProfileId) === f.profile)
+    );
+  };
   const draw = () => {
     const words = filter.value.trim().toLowerCase();
-    count.textContent = `${series.length} series`;
-    grid.replaceChildren(...series.filter((s) => !words || s.title.toLowerCase().includes(words)).map(seriesCard));
+    const shown = series.filter((s) => (!words || s.title.toLowerCase().includes(words)) && keeps(s));
+    count.textContent =
+      shown.length === series.length ? `${series.length} series` : `${shown.length} of ${series.length} series`;
+    grid.replaceChildren(...shown.map(seriesCard));
   };
   const replace = (list) => {
     if (mine !== generation) {
@@ -317,6 +400,8 @@ async function seriesPage() {
   page.replaceChildren(
     el('div', { className: 'toolbar sticky' }, [
       filter,
+      ...filters,
+      showAll,
       count,
       el('button', {
         type: 'button',
@@ -330,7 +415,6 @@ async function seriesPage() {
         tip: 'As Refresh all, and every picture kept by Catasonarr is deleted and downloaded again. Runs in the background',
         onclick: () => forceRefreshAll(),
       }),
-      // Orch.md decision 160: the folders only, without TVmaze, for files put there by someone else
       button('Upgrades…', 'Choose which series upgrade their files by themselves (orch.md decision 161)', async () => {
         try {
           upgradesDialog(await api('GET', '/api/v1/series/upgrades'));
@@ -338,6 +422,14 @@ async function seriesPage() {
           toast(e.message, true);
         }
       }),
+      button('Monitoring…', 'Choose how many series are monitored at once: e.g. only future episodes', async () => {
+        try {
+          monitoringDialog(await api('GET', '/api/v1/series/upgrades'), () => reload());
+        } catch (e) {
+          toast(e.message, true);
+        }
+      }),
+      // Orch.md decision 160: the folders only, without TVmaze, for files put there by someone else
       button(
         'Rescan all',
         'Read every series’ folder again, without TVmaze: new, changed and missing files. A file found that Catasonarr did not import goes to the history (File found on disk), the audit and an alert. Runs in the background',
@@ -372,13 +464,13 @@ async function seriesPage() {
 }
 
 /** Where the browser keeps the last list of series (orch.md decision 128). */
-const SERIES_KEPT = 'catasonarr.series.v1';
+const SERIES_KEPT = 'catasonarr.series.v2';
 
 /**
  * The fields of a series the page's cards need, so the list kept in the browser stays small.
  *
  * @param {object} s a series, as /api/v3/series answers
- * @returns {object} its id, title, year, network, status, poster and episode counts
+ * @returns {object} its id, title, year, network, status, poster, episode counts and what the filters read
  */
 function slimSeries(s) {
   const stats = s.statistics || {};
@@ -391,6 +483,11 @@ function slimSeries(s) {
     status: s.status,
     remotePoster: s.remotePoster,
     statistics: { episodeFileCount: stats.episodeFileCount || 0, episodeCount: stats.episodeCount || 0 },
+    // For the list's filters (orch.md decision 163)
+    monitored: s.monitored,
+    monitoring: s.monitoring || null,
+    autoUpgrades: Boolean(s.autoUpgrades),
+    qualityProfileId: s.qualityProfileId,
   };
 }
 
@@ -912,7 +1009,9 @@ function addForm(s, folders, profiles) {
   );
   const monitor = el(
     'select',
-    { tip: 'Which episodes Catasonarr looks out for' },
+    {
+      tip: 'Which episodes Catasonarr looks out for: All episodes by default; Future episodes for only what has not aired',
+    },
     MONITOR_OPTIONS.map(([v, t]) => el('option', { value: v, textContent: t })),
   );
   const profile = el(
@@ -1328,9 +1427,18 @@ async function detailPage(id) {
       // What is on disk: its files' qualities and custom format scores (orch.md decision 151)
       files.length ? onDisk(fileSummary(s, files), profile) : null,
       el('div', {}, ['Goes by: ', nameChoice(s)]),
+      el('div', {
+        textContent: `Monitoring: ${monitorLabel(s.monitoring)}`,
+        tip: s.monitoring ? MONITOR_HELP[s.monitoring] || '' : 'No monitor option applied yet: Monitor… applies one',
+      }),
       el('div', { className: 'toolbar' }, [
         el('label', {}, [monitored, ' Monitored']),
         el('label', {}, [autoUpgrades, ' Upgrade automatically']),
+        button(
+          'Monitor…',
+          'Choose which of its episodes are monitored: e.g. only the future ones (orch.md decision 163)',
+          () => monitoringDialog([{ id: s.id, title: s.title, monitoring: s.monitoring || null }], null, true),
+        ),
         button('Edit…', 'Its quality profile, new seasons, series type and season folders', () => editSeriesDialog(s)),
         el('button', {
           type: 'button',
@@ -1849,6 +1957,105 @@ function searchDialog(title, go) {
         },
         'primary',
       ),
+    ]),
+  ]);
+}
+
+/**
+ * Applies a monitor option to series already in the library (orch.md decision 163), as Add does: e.g. Future episodes
+ * unmonitors what has aired and keeps the seasons to come. For one series (its page) only the option is asked; for
+ * many (the Series page), every series is listed with how it is monitored now, filtered by name and by that, each
+ * ticked to receive the option. Episodes already downloading are left in the queue.
+ *
+ * @param {Array<{id: number, title: string, monitoring: ?string}>} list the series
+ * @param {function(): void} [done] after applying
+ * @param {boolean} [one] the series' own page: no list
+ */
+function monitoringDialog(list, done, one) {
+  const mode = el(
+    'select',
+    { 'aria-label': 'Monitor option' },
+    MONITOR_OPTIONS.map(([v, t]) => el('option', { value: v, textContent: t })),
+  );
+  mode.value = one && list[0].monitoring && MONITOR_HELP[list[0].monitoring] ? list[0].monitoring : 'future';
+  const help = el('p', { className: 'muted small' });
+  const explain = () => (help.textContent = MONITOR_HELP[mode.value] || '');
+  mode.addEventListener('change', explain);
+  explain();
+  const boxes = new Map(list.map((x) => [x.id, tickBox(one, `Apply to ${x.title}`)]));
+  const rows = list.map((x) =>
+    el('li', { className: 'file-pick', 'data-title': plainName(x.title), 'data-mode': x.monitoring || 'notSet' }, [
+      el('label', { className: 'choice' }, [
+        boxes.get(x.id),
+        ` ${x.title}`,
+        el('span', { className: 'muted small', textContent: ` · ${monitorLabel(x.monitoring)}` }),
+      ]),
+    ]),
+  );
+  const nameFilter = el('input', { type: 'search', placeholder: 'Filter', 'aria-label': 'Filter the series' });
+  const modeFilter = el(
+    'select',
+    { 'aria-label': 'Only the series monitored this way' },
+    [['', 'Any monitoring'], ...MONITOR_OPTIONS, ['notSet', 'Not set']].map(([v, t]) =>
+      el('option', { value: v, textContent: t }),
+    ),
+  );
+  const visible = () => rows.filter((r) => !r.hidden);
+  const filterRows = () => {
+    const words = plainName(nameFilter.value.trim());
+    rows.forEach(
+      (r) =>
+        (r.hidden =
+          (Boolean(words) && !r.dataset.title.includes(words)) ||
+          (Boolean(modeFilter.value) && r.dataset.mode !== modeFilter.value)),
+    );
+  };
+  nameFilter.addEventListener('input', filterRows);
+  modeFilter.addEventListener('change', filterRows);
+  const tickShown = tickBox(false, 'Tick every series shown');
+  tickShown.addEventListener('change', () =>
+    visible().forEach((r) => (r.querySelector('input[type=checkbox]').checked = tickShown.checked)),
+  );
+  const apply = async (e) => {
+    const seriesIds = list.filter((x) => boxes.get(x.id).checked).map((x) => x.id);
+    if (!seriesIds.length) {
+      toast('Tick at least one series', true);
+      return;
+    }
+    e.currentTarget.disabled = true;
+    try {
+      await api('POST', '/api/v1/series/monitoring', { seriesIds, monitor: mode.value });
+      dialog.close();
+      toast(`${monitorLabel(mode.value)}: applied to ${seriesIds.length} series`);
+      if (done) {
+        done();
+      }
+    } catch (err) {
+      toast(err.message, true);
+      e.currentTarget.disabled = false;
+    }
+  };
+  const dialog = modal(one ? `Monitor ${list[0].title}` : 'Monitoring', [
+    el('div', { className: 'toolbar' }, [el('span', { textContent: 'Monitor:' }), mode]),
+    help,
+    el('p', {
+      className: 'muted small',
+      textContent:
+        'Episodes already in the queue are left there: remove them in Activity → Queue if they are no longer wanted.',
+    }),
+    ...(one
+      ? []
+      : [
+          el('div', { className: 'toolbar' }, [
+            nameFilter,
+            modeFilter,
+            el('label', { className: 'choice' }, [tickShown, ' All shown']),
+          ]),
+          el('ul', { className: 'file-picks upgrades-list' }, rows),
+        ]),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without changing anything', () => dialog.close()),
+      button('Apply', 'Apply the option to the series ticked', apply, 'primary'),
     ]),
   ]);
 }

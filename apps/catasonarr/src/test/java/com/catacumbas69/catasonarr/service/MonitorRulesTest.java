@@ -96,6 +96,26 @@ class MonitorRulesTest {
                 .toList();
     }
 
+    @Test
+    void onASeriesAlreadyThere_futureUnmonitorsTheAired_evenWithAFile() {
+        // Decision 163: 1x1 and 2x1 have files
+        List<Episode> withFiles = List.of(withFile(EPISODES.get(1)), EPISODES.get(2), withFile(EPISODES.get(3)),
+                EPISODES.get(4), EPISODES.get(5));
+
+        assertThat(monitored(MonitorRules.apply("future", false, "continuing", withFiles, SEASONS, NOW)))
+                .containsExactly("2x2", "2x3");
+        assertThat(monitored(MonitorRules.apply("missing", false, "continuing", withFiles, SEASONS, NOW)))
+                .containsExactly("1x2", "2x2", "2x3");
+        assertThat(monitored(MonitorRules.apply("existing", false, "continuing", withFiles, SEASONS, NOW)))
+                .containsExactly("1x1", "2x1", "2x2", "2x3");
+    }
+
+    private static Episode withFile(Episode e) {
+        return new Episode(e.id(), e.seriesId(), e.tvMazeId(), e.seasonNumber(), e.episodeNumber(),
+                e.absoluteEpisodeNumber(), e.title(), e.overview(), e.airDate(), e.airDateUtc(), e.runtime(),
+                e.monitored(), e.images(), 100 + e.id());
+    }
+
     private static Episode episode(int id, int season, int number, String air, boolean monitored) {
         return new Episode(id, 1, id, season, number, null, "E" + id, null, null,
                 air == null ? null : Instant.parse(air), 45, monitored, List.of(), 0);

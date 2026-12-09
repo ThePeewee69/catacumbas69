@@ -98,7 +98,7 @@ public final class SonarrResources {
                 new SeriesStatisticsResource(seasonCount, total.episodeFileCount(), total.episodeCount(),
                         total.totalEpisodeCount(), total.sizeOnDisk(), List.of(), total.percentOfEpisodes()),
                 null, 1, s.titles() == null ? null : s.titles().original(), s.titles(), SeriesNames.choice(s),
-                s.upgradesAutomatically());
+                s.upgradesAutomatically(), s.monitoringMode());
     }
 
     /**
@@ -120,7 +120,8 @@ public final class SonarrResources {
                 info.tvdbId(), info.tvRageId(), info.tvMazeId(), info.tmdbId(), info.firstAired(), info.lastAired(),
                 "standard", Titles.clean(info.title()), info.imdbId(), Titles.slug(info.title()), null, folder, null,
                 info.genres(), Set.of(), null, null, info.ratings(),
-                null, null, 1, info.titles() == null ? null : info.titles().original(), info.titles(), null, false);
+                null, null, 1, info.titles() == null ? null : info.titles().original(), info.titles(), null, false,
+                null);
     }
 
     /**

@@ -90,10 +90,34 @@ public class SeriesService {
      * @param seasons the seasons and whether each is monitored; {@code null} keeps them
      * @param titleChoice the name it goes by, or {@code null} to keep it
      * @param autoUpgrades Catasonarr's own: upgrade its files by themselves (decision 161), or {@code null} to keep it
+     * @param monitoring the monitor option last applied (decision 163), or {@code null} to keep it
      */
     public record Change(int qualityProfileId, String path, boolean seasonFolder, boolean monitored,
                          String monitorNewItems, String seriesType, boolean useSceneNumbering, Set<Integer> tags,
-                         List<Season> seasons, String titleChoice, Boolean autoUpgrades) {
+                         List<Season> seasons, String titleChoice, Boolean autoUpgrades, String monitoring) {
+
+        /**
+         * A change without a monitor option, as Sonarr's clients and the editor make.
+         *
+         * @param qualityProfileId the profile
+         * @param path the folder
+         * @param seasonFolder seasons in folders
+         * @param monitored monitored
+         * @param monitorNewItems {@code all} or {@code none}
+         * @param seriesType the type
+         * @param useSceneNumbering scene numbering
+         * @param tags the tags
+         * @param seasons the seasons
+         * @param titleChoice the name it goes by
+         * @param autoUpgrades upgrade by themselves
+         */
+        @SuppressWarnings("checkstyle:parameternumber")
+        public Change(int qualityProfileId, String path, boolean seasonFolder, boolean monitored,
+                      String monitorNewItems, String seriesType, boolean useSceneNumbering, Set<Integer> tags,
+                      List<Season> seasons, String titleChoice, Boolean autoUpgrades) {
+            this(qualityProfileId, path, seasonFolder, monitored, monitorNewItems, seriesType, useSceneNumbering,
+                    tags, seasons, titleChoice, autoUpgrades, null);
+        }
     }
 
     private final MongoTemplate mongo;
@@ -260,6 +284,66 @@ public class SeriesService {
     }
 
     /**
+     * Applies one of Sonarr's monitor options to series already in the library (orch.md decision 163), as the add
+     * does: each episode monitored or not by the option ({@code future}: only what has not aired, those with a file
+     * too; {@code missing}: without a file or not aired; {@code existing}: with a file or not aired), the seasons
+     * after them, and with {@code future} the new seasons monitored when they come. The option is kept on the
+     * series, to find and filter by. Each series is one {@code series.updated}, with how many episodes were
+     * monitored and unmonitored.
+     *
+     * @param ids the series
+     * @param mode the monitor option
+     * @param actor who did it
+     * @return the series as saved
+     */
+    public List<Series> applyMonitoring(List<Integer> ids, String mode, String actor) {
+        if (mode == null || !Series.MONITOR_MODES.contains(mode)) {
+            throw new BadRequestException("monitor", "Unknown monitor option: " + mode);
+        }
+        Instant now = clock.instant();
+        List<Series> out = new ArrayList<>();
+        for (int id : ids == null ? List.<Integer>of() : ids) {
+            Series before = get(id);
+            List<Episode> current = episodes.bySeries(id, null);
+            Map<Integer, Boolean> was = new HashMap<>();
+            current.forEach(e -> was.put(e.id(), e.monitored()));
+            MonitorRules.Result r = MonitorRules.apply(mode, false, before.status(), current, before.seasons(), now);
+            List<Integer> on = r.episodes().stream().filter(e -> e.monitored() && !was.get(e.id()))
+                    .map(Episode::id).toList();
+            List<Integer> off = r.episodes().stream().filter(e -> !e.monitored() && was.get(e.id()))
+                    .map(Episode::id).toList();
+            if (!on.isEmpty()) {
+                mongo.updateMulti(Query.query(Criteria.where("id").in(on)), Update.update("monitored", true),
+                        Episode.class);
+            }
+            if (!off.isEmpty()) {
+                mongo.updateMulti(Query.query(Criteria.where("id").in(off)), Update.update("monitored", false),
+                        Episode.class);
+            }
+            Series after = withMonitoring(before, r.seasons(),
+                    "future".equals(mode) ? "all" : before.monitorNewItems(), mode);
+            mongo.save(after);
+            Map<String, Object> changed = new LinkedHashMap<>(describe(after));
+            changed.put("episodesMonitored", on.size());
+            changed.put("episodesUnmonitored", off.size());
+            events.change("series", "updated", subject(after), actor, describe(before), changed);
+            LOG.info("Monitoring of {} set to {} by {}: {} episodes monitored, {} unmonitored", subject(after), mode,
+                    actor, on.size(), off.size());
+            out.add(after);
+        }
+        return out;
+    }
+
+    private static Series withMonitoring(Series s, List<Season> seasons, String monitorNewItems, String mode) {
+        return new Series(s.id(), s.tvdbId(), s.tvMazeId(), s.tmdbId(), s.tvRageId(), s.imdbId(), s.title(),
+                s.sortTitle(), s.cleanTitle(), s.titleSlug(), s.status(), s.overview(), s.network(), s.airTime(),
+                s.runtime(), s.year(), s.firstAired(), s.lastAired(), s.genres(), s.certification(), s.ratings(),
+                s.originalLanguage(), s.images(), s.alternateTitles(), seasons, s.path(), s.qualityProfileId(),
+                s.seasonFolder(), s.monitored(), monitorNewItems, s.useSceneNumbering(), s.seriesType(), s.tags(),
+                s.added(), s.lastInfoSync(), s.addOptions(), s.titles(), s.titleChoice(), s.autoUpgrades(), mode);
+    }
+
+    /**
      * Sonarr's series editor: changes many series, each with its own {@code series.updated} event; the files of
      * those given another profile are graded again together, with one {@code wanted.recalculated} (orch.md decision
      * 151).
@@ -284,7 +368,7 @@ public class SeriesService {
                     either(change.monitored(), before.monitored()),
                     orDefault(change.monitorNewItems(), before.monitorNewItems()),
                     orDefault(change.seriesType(), before.seriesType()), before.useSceneNumbering(), before.tags(),
-                    null, null, change.autoUpgrades());
+                    null, null, change.autoUpgrades(), null);
             Series after = update(id, one, actor, false);
             if (after.qualityProfileId() != before.qualityProfileId()) {
                 regrade.add(id);
@@ -331,7 +415,8 @@ public class SeriesService {
                 orDefault(change.monitorNewItems(), before.monitorNewItems()),
                 change.useSceneNumbering(), orDefault(change.seriesType(), before.seriesType()),
                 change.tags() == null ? before.tags() : change.tags(), before.added(), before.lastInfoSync(),
-                before.addOptions(), before.titles(), choice, either(change.autoUpgrades(), before.autoUpgrades()));
+                before.addOptions(), before.titles(), choice, either(change.autoUpgrades(), before.autoUpgrades()),
+                either(change.monitoring(), before.monitoring()));
         mongo.save(after);
         applySeasonFlags(id, before.seasons(), seasons, actor);
         events.change("series", "updated", subject(after), actor, describe(before), describe(after));
@@ -428,6 +513,7 @@ public class SeriesService {
         d.put("seriesType", s.seriesType());
         d.put("tags", s.tags());
         d.put("autoUpgrades", s.upgradesAutomatically());
+        d.put("monitoring", s.monitoringMode());
         d.put("monitoredSeasons", s.seasons().stream().filter(Season::monitored).map(Season::seasonNumber).toList());
         return d;
     }
@@ -606,7 +692,7 @@ public class SeriesService {
                 info.lastAired(), info.genres(), old == null ? null : old.certification(), info.ratings(),
                 info.originalLanguage(), info.images(), info.alternateTitles(), seasons, path, profile, seasonFolder,
                 monitored, monitorNewItems, useSceneNumbering, seriesType, tags, added, lastInfoSync, addOptions,
-                titles, choice, old == null ? null : old.autoUpgrades());
+                titles, choice, old == null ? null : old.autoUpgrades(), old == null ? null : old.monitoring());
     }
 
     private static Series withSeasons(Series s, List<Season> seasons) {
@@ -615,7 +701,8 @@ public class SeriesService {
                 s.runtime(), s.year(), s.firstAired(), s.lastAired(), s.genres(), s.certification(), s.ratings(),
                 s.originalLanguage(), s.images(), s.alternateTitles(), seasons, s.path(), s.qualityProfileId(),
                 s.seasonFolder(), s.monitored(), s.monitorNewItems(), s.useSceneNumbering(), s.seriesType(), s.tags(),
-                s.added(), s.lastInfoSync(), s.addOptions(), s.titles(), s.titleChoice(), s.autoUpgrades());
+                s.added(), s.lastInfoSync(), s.addOptions(), s.titles(), s.titleChoice(), s.autoUpgrades(),
+                s.monitoring());
     }
 
     private static String subject(Series s) {

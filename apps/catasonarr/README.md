@@ -26,8 +26,9 @@ series' names), 147 (rename, only when asked), 149 (the Wanted from what is stor
 sub-tabs; the quality profile editor), 151 (custom formats, scores and the default profile), 152 (the series
 profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: the badge and System → Tasks), 156
 (the queue in batches; the torrents' events), 157 (metrics, alerts, dashboard; *Replace…*; torrent leftovers),
-158 (Wanted by series; *By task*; the pages' subscription non-durable), 160 (*Rescan all*; files found on disk) and
-161 (automatic upgrades only for the series that say so).
+158 (Wanted by series; *By task*; the pages' subscription non-durable), 160 (*Rescan all*; files found on disk),
+161 (automatic upgrades only for the series that say so) and 163 (a monitor option applied to series already there;
+the Series page's filters).
 
 ## Status
 
@@ -131,7 +132,8 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | Catasonarr's own `GET /api/v1/series/scores?seriesId=&profileId=&qualityId=` | Each series' files: lowest and average custom format score, files by score and by quality, below the cutoff (decision 151) |
 | Catasonarr's own `GET/PUT /api/v1/qualityprofile/default` | The profile new series get when none is chosen (decision 151) |
 | `PUT /api/v3/series/editor` | Sonarr's series editor: `seriesIds` with `qualityProfileId`, `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems` (decision 151) and Catasonarr's own `autoUpgrades` (decision 161) |
-| Catasonarr's own `GET /api/v1/series/upgrades` | Every series with `autoUpgrades`: Wanted → Upgrading and the Series page's *Upgrades…* (decision 161) |
+| Catasonarr's own `GET /api/v1/series/upgrades` | Every series with `qualityProfileId`, `monitored`, `monitoring` and `autoUpgrades`: Wanted → Upgrading, the Series page's *Upgrades…* and *Monitoring…* (decisions 161 and 163) |
+| Catasonarr's own `POST /api/v1/series/monitoring` | `{seriesIds, monitor}`: applies a monitor option to series already there (decision 163) |
 | `GET/POST /api/v3/qualityprofile`, `GET/PUT/DELETE /qualityprofile/{id}`, `GET /qualityprofile/schema` | The quality profiles (cutoff, qualities and groups, custom formats' scores); delete refused while a series uses one; a change grades the files of its series again (decisions 149 and 150) |
 | `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`; Catasonarr's own `lightSeries=true`: the series as id and titles only, decision 142), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
@@ -236,6 +238,17 @@ title and on the card. Searches use every name; Add series also finds series by 
 files) and on the Series page (every series to rename, one name for all if wanted); after the naming changes the
 page offers the list. A preview first: old names struck through above the new, each chosen or not. Extras
 (subtitles, .nfo) follow their video; the release's name stays on the file.
+
+**How a series is monitored** (decision 163): the Add's *Monitor* (All episodes by default; Future episodes, Missing,
+Existing, Recent, Pilot, First and Last season, None) can be applied later to series already there: **Monitor…** on a
+series' page, or **Monitoring…** on the Series page for many at once (every series with how it is monitored now,
+filtered by name and by that, *All shown* to tick them). *Future episodes* unmonitors every aired episode, even with
+a file, monitors what has not aired and the seasons to come (new seasons monitored); *Missing* is the episodes
+without a file and those not aired, *Existing* those with a file and those not aired. Downloads already in the queue
+are left there. The option is kept on the series (`monitoring`; until one is applied, the one it was added with;
+*Not set* for those imported from Sonarr) and shown on its page; each application is a `series.updated` with how
+many episodes were monitored and unmonitored. The Series page filters by it, by Monitored, by Upgrade automatically
+and by quality profile, with *Show all*.
 
 **Upgrades only where asked** (decision 161): a series upgrades its files below the cutoff by itself (the RSS sync,
 a search no one asked for) only when **Upgrade automatically** is on: off by default, for every series already

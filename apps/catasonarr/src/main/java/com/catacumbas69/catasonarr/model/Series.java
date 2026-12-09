@@ -52,6 +52,9 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param autoUpgrades whether releases better than its files are grabbed by themselves (RSS sync, the searches no
  *     one asked for), orch.md decision 161; {@code null} (as before it existed) is no: then only a search someone
  *     asks for upgrades a file
+ * @param monitoring how its episodes were last chosen to be monitored (orch.md decision 163): one of Sonarr's monitor
+ *     options, e.g. {@code future}; {@code null} until one is applied, then {@link #monitoringMode()} falls back on
+ *     the one it was added with
  */
 @Document("catasonarr_series")
 public record Series(
@@ -93,7 +96,26 @@ public record Series(
         AddOptions addOptions,
         SeriesTitles titles,
         String titleChoice,
-        Boolean autoUpgrades) {
+        Boolean autoUpgrades,
+        String monitoring) {
+
+    /** Sonarr's monitor options that say how episodes are chosen (not {@code unknown} nor {@code skip}). */
+    public static final Set<String> MONITOR_MODES = Set.of("all", "future", "missing", "existing",
+            "recent", "pilot", "firstSeason", "lastSeason", "latestSeason", "none");
+
+    /**
+     * How its episodes are chosen to be monitored (orch.md decision 163): the last option applied, or the one it
+     * was added with; {@code null} when neither is known (e.g. imported from Sonarr).
+     *
+     * @return the mode, or {@code null}
+     */
+    public String monitoringMode() {
+        if (monitoring != null) {
+            return monitoring;
+        }
+        String added = addOptions == null ? null : addOptions.monitor();
+        return added != null && MONITOR_MODES.contains(added) ? added : null;
+    }
 
     /**
      * Whether its files are upgraded by themselves (orch.md decision 161).

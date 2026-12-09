@@ -63,6 +63,8 @@ import java.util.Set;
  * @param titleChoice Catasonarr's own: the name it goes by; in a change, the one to go by
  * @param autoUpgrades Catasonarr's own: whether its files are upgraded by themselves (decision 161); in a change,
  *     {@code null} keeps it
+ * @param monitoring Catasonarr's own: how its episodes are chosen to be monitored (decision 163), e.g.
+ *     {@code future}; read only (applied with {@code POST /api/v1/series/monitoring})
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SeriesResource(
@@ -114,5 +116,6 @@ public record SeriesResource(
         String originalTitle,
         SeriesTitles titles,
         String titleChoice,
-        Boolean autoUpgrades) {
+        Boolean autoUpgrades,
+        String monitoring) {
 }
