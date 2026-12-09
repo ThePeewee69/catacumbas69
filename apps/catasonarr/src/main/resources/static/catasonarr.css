@@ -351,7 +351,8 @@ input[type='checkbox'] {
 }
 
 /* The filter or search of Series, Add series and Import library stays under the top bar while the page scrolls */
-.toolbar.sticky {
+.toolbar.sticky,
+.toolbar-rows.sticky {
   position: sticky;
   top: var(--topbar-height);
   z-index: 5;
@@ -359,6 +360,21 @@ input[type='checkbox'] {
   padding: 0.75rem 1.75rem;
   background: var(--bar);
   backdrop-filter: blur(12px);
+}
+
+/* The search on one row, the actions on another, a thin line between them (orch.md decision 164) */
+.toolbar-rows {
+  margin-bottom: 1.25rem;
+}
+
+.toolbar-rows > .toolbar {
+  margin-bottom: 0;
+}
+
+.toolbar-rows > .toolbar.actions {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
 }
 
 .toolbar.panel.sticky {
@@ -1432,7 +1448,8 @@ table.activity.releases th {
   backdrop-filter: none;
 }
 
-.activity-head .toolbar {
+.activity-head .toolbar,
+.activity-head .toolbar-rows {
   margin-bottom: 0;
 }
 
@@ -2680,7 +2697,8 @@ section h2 {
     padding: 0 1rem;
   }
 
-  .toolbar.sticky {
+  .toolbar.sticky,
+  .toolbar-rows.sticky {
     margin: 0 -1rem 1rem;
     padding: 0.6rem 1rem;
   }

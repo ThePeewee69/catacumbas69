@@ -27,8 +27,8 @@ sub-tabs; the quality profile editor), 151 (custom formats, scores and the defau
 profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: the badge and System → Tasks), 156
 (the queue in batches; the torrents' events), 157 (metrics, alerts, dashboard; *Replace…*; torrent leftovers),
 158 (Wanted by series; *By task*; the pages' subscription non-durable), 160 (*Rescan all*; files found on disk),
-161 (automatic upgrades only for the series that say so) and 163 (a monitor option applied to series already there;
-the Series page's filters).
+161 (automatic upgrades only for the series that say so), 163 (a monitor option applied to series already there;
+the Series page's filters) and 164 (the search on one row, the actions on another).
 
 ## Status
 
@@ -249,6 +249,12 @@ are left there. The option is kept on the series (`monitoring`; until one is app
 *Not set* for those imported from Sonarr) and shown on its page; each application is a `series.updated` with how
 many episodes were monitored and unmonitored. The Series page filters by it, by Monitored, by Upgrade automatically
 and by quality profile, with *Show all*.
+
+**Search and actions apart** (decision 164): on the Series page and in Wanted → Missing and Cutoff unmet, the search
+is on one row and the actions on another, a thin line between them; both stay under the top bar while the page
+scrolls. Series: the filter, its selects, *Show all* and the count; then *Refresh all*, *Force refresh all*, *Rescan
+all*, *Upgrades…*, *Monitoring…* and *Rename…*. Wanted: the **Series** box, *Unmonitored too* and the pages; then
+*This page*, *Search selected* and *Search all*.
 
 **Upgrades only where asked** (decision 161): a series upgrades its files below the cutoff by itself (the RSS sync,
 a search no one asked for) only when **Upgrade automatically** is on: off by default, for every series already

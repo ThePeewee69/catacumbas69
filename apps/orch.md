@@ -800,6 +800,8 @@ Closed on 2026-10-30:
   General, Download clients, Profiles and Media management in sub-tabs, with a quality profile editor.
 - **2026-12-09, only the future episodes** (decision 163): the Add's monitor options applied to series already there
   (*Monitor…*, *Monitoring…* for many), kept on the series; the Series page filters by them.
+- **2026-12-09, search and actions apart** (decision 164): the Series page's and Wanted's toolbars on two rows, the
+  search on one and the actions on the other.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -2699,3 +2701,11 @@ Catasonarr (2026-11-21):
      (e) The Series page filters by monitoring, Monitored, Upgrade automatically and quality profile, with *Show
      all* (Hugo's list); the list kept in the browser is `catasonarr.series.v2`, with those fields. (f) The Add
      still asks, *All episodes* by default (Hugo).
+164. **Search and actions apart.** The Series page's toolbar had grown (decision 163's filters) and mixed the search
+     with the actions; Hugo: one row for each. With his answers: (a) two rows without a title, a thin line between
+     them (`.toolbar-rows`, the second `.toolbar.actions`); both stay under the top bar, as before. (b) The Series
+     page's actions by kind: those that read again (*Refresh all*, *Force refresh all*, *Rescan all*), then those that
+     change series (*Upgrades…*, *Monitoring…*, *Rename…*). (c) The same in Wanted → Missing and Cutoff unmet: the
+     **Series** box, *Unmonitored too* and the pages on the first row; *This page*, *Search selected* and *Search
+     all* on the second. (d) Activity's lists have only one of the two (History and Tasks' runs only search, the
+     Queue and the Blocklist only act), so they stay as they are.

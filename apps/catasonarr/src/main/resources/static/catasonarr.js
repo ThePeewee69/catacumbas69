@@ -397,47 +397,51 @@ async function seriesPage() {
       reload();
     }
   };
+  // Orch.md decision 164: the search on one row, the actions on another, a thin line between them
   page.replaceChildren(
-    el('div', { className: 'toolbar sticky' }, [
-      filter,
-      ...filters,
-      showAll,
-      count,
-      el('button', {
-        type: 'button',
-        textContent: 'Refresh all',
-        tip: 'Read every series again from TVmaze (and TMDB): new episodes and dates; only the pictures that changed are downloaded again. Runs in the background',
-        onclick: () => refresh(),
-      }),
-      el('button', {
-        type: 'button',
-        textContent: 'Force refresh all',
-        tip: 'As Refresh all, and every picture kept by Catasonarr is deleted and downloaded again. Runs in the background',
-        onclick: () => forceRefreshAll(),
-      }),
-      button('Upgrades…', 'Choose which series upgrade their files by themselves (orch.md decision 161)', async () => {
-        try {
-          upgradesDialog(await api('GET', '/api/v1/series/upgrades'));
-        } catch (e) {
-          toast(e.message, true);
-        }
-      }),
-      button('Monitoring…', 'Choose how many series are monitored at once: e.g. only future episodes', async () => {
-        try {
-          monitoringDialog(await api('GET', '/api/v1/series/upgrades'), () => reload());
-        } catch (e) {
-          toast(e.message, true);
-        }
-      }),
-      // Orch.md decision 160: the folders only, without TVmaze, for files put there by someone else
-      button(
-        'Rescan all',
-        'Read every series’ folder again, without TVmaze: new, changed and missing files. A file found that Catasonarr did not import goes to the history (File found on disk), the audit and an alert. Runs in the background',
-        () => command({ name: 'RescanSeries' }, 'Rescan of every series'),
-      ),
-      button('Rename…', 'See which series the naming would rename (names, folders, files) and choose', () =>
-        renameLibraryDialog(),
-      ),
+    el('div', { className: 'toolbar-rows sticky' }, [
+      el('div', { className: 'toolbar' }, [filter, ...filters, showAll, count]),
+      el('div', { className: 'toolbar actions' }, [
+        el('button', {
+          type: 'button',
+          textContent: 'Refresh all',
+          tip: 'Read every series again from TVmaze (and TMDB): new episodes and dates; only the pictures that changed are downloaded again. Runs in the background',
+          onclick: () => refresh(),
+        }),
+        el('button', {
+          type: 'button',
+          textContent: 'Force refresh all',
+          tip: 'As Refresh all, and every picture kept by Catasonarr is deleted and downloaded again. Runs in the background',
+          onclick: () => forceRefreshAll(),
+        }),
+        // Orch.md decision 160: the folders only, without TVmaze, for files put there by someone else
+        button(
+          'Rescan all',
+          'Read every series’ folder again, without TVmaze: new, changed and missing files. A file found that Catasonarr did not import goes to the history (File found on disk), the audit and an alert. Runs in the background',
+          () => command({ name: 'RescanSeries' }, 'Rescan of every series'),
+        ),
+        button(
+          'Upgrades…',
+          'Choose which series upgrade their files by themselves (orch.md decision 161)',
+          async () => {
+            try {
+              upgradesDialog(await api('GET', '/api/v1/series/upgrades'));
+            } catch (e) {
+              toast(e.message, true);
+            }
+          },
+        ),
+        button('Monitoring…', 'Choose how many series are monitored at once: e.g. only future episodes', async () => {
+          try {
+            monitoringDialog(await api('GET', '/api/v1/series/upgrades'), () => reload());
+          } catch (e) {
+            toast(e.message, true);
+          }
+        }),
+        button('Rename…', 'See which series the naming would rename (names, folders, files) and choose', () =>
+          renameLibraryDialog(),
+        ),
+      ]),
     ]),
     series.length
       ? grid
@@ -4704,7 +4708,17 @@ async function wantedView(tab) {
       refreshChosen();
     },
   });
-  const toolbar = el('div', { className: 'toolbar' }, [
+  const previous = button('‹ Previous', 'The previous page', () => go(wantedPageNumber - 1));
+  const next = button('Next ›', 'The next page', () => go(wantedPageNumber + 1));
+  // Orch.md decision 164: the search (the series, Unmonitored too, the pages) on one row, the actions on another
+  const searchRow = el('div', { className: 'toolbar' }, [
+    seriesBox,
+    el('label', {}, [shown, ' Unmonitored too']),
+    previous,
+    el('span', { className: 'muted', textContent: `Page ${wantedPageNumber} of ${pages} (${total})` }),
+    next,
+  ]);
+  const actionsRow = el('div', { className: 'toolbar actions' }, [
     el('label', {}, [pageBox, ' This page']),
     chosenButton,
     button(
@@ -4730,12 +4744,8 @@ async function wantedView(tab) {
         }
       },
     ),
-    seriesBox,
-    el('label', {}, [shown, ' Unmonitored too']),
-    button('‹ Previous', 'The previous page', () => go(wantedPageNumber - 1)),
-    el('span', { className: 'muted', textContent: `Page ${wantedPageNumber} of ${pages} (${total})` }),
-    button('Next ›', 'The next page', () => go(wantedPageNumber + 1)),
   ]);
+  const toolbar = el('div', { className: 'toolbar-rows' }, [searchRow, actionsRow]);
   refreshChosen();
   const calculating = counts.calculating
     ? el('p', {
@@ -4759,7 +4769,6 @@ async function wantedView(tab) {
               : 'Every file has met its cutoff.',
         }),
   );
-  const [previous, next] = [...toolbar.querySelectorAll('button')].slice(-2);
   previous.disabled = wantedPageNumber <= 1;
   next.disabled = wantedPageNumber >= pages;
   if (counts.calculating) {
