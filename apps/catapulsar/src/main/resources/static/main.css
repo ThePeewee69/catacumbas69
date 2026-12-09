@@ -1,0 +1,17 @@
+/* Catapulsar's page (orch.md decision 167): each area's styles, in this order; the later win where two say the
+   same; the phones' near the end. ?v= is the page's version (index.html), so a new version is never read from a cache. */
+@import url('core/base.css?v=33');
+@import url('core/components.css?v=33');
+@import url('core/layout.css?v=33');
+@import url('topics/topics.css?v=33');
+@import url('settings/settings.css?v=33');
+@import url('overview/overview.css?v=33');
+@import url('bridges/bridges.css?v=33');
+@import url('bridges/form.css?v=33');
+@import url('bridges/areas.css?v=33');
+@import url('audit/audit.css?v=33');
+@import url('tree/tree.css?v=33');
+@import url('consumers/consumers.css?v=33');
+@import url('alerts/alerts.css?v=33');
+@import url('core/phone.css?v=33');
+@import url('consumers/housekeeping.css?v=33');

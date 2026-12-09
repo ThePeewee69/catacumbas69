@@ -1,0 +1,370 @@
+/* The Bridges panel (ADR 0001): its header, the bridge cards and Cataponte's address. */
+
+.bridges-panel {
+  padding: 24px;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.bridges-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* topbar bridges button */
+.bridges-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.bridges-btn.active {
+  background: rgb(99 102 241 / 20%);
+  color: var(--accent2);
+  border-color: var(--accent);
+}
+
+/* bridge card */
+.bridge-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  transition: border-color 0.15s;
+}
+
+.bridge-card:hover {
+  border-color: rgb(99 102 241 / 40%);
+}
+
+.bridge-card.bridge-disabled {
+  opacity: 0.7;
+}
+
+.bridge-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.bridge-card-title {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bridge-card-title .tag {
+  align-self: flex-start;
+}
+
+.bridge-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.bridge-description {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.bridge-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* status dot */
+.bridge-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+.bridge-status-dot.running {
+  background: var(--success);
+  box-shadow: 0 0 6px rgb(34 197 94 / 50%);
+}
+
+.bridge-status-dot.disabled {
+  background: rgb(100 116 139 / 40%);
+}
+
+/* route display */
+.bridge-route {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.bridge-topic-block {
+  min-width: 0;
+}
+
+.bridge-topic {
+  font-size: 12px;
+  color: var(--muted);
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340px;
+}
+
+.bridge-arrow {
+  font-size: 18px;
+  color: var(--accent2);
+  flex-shrink: 0;
+}
+
+.bridge-arrow-animated {
+  display: inline-block;
+  animation: bridge-pulse 1.2s ease-in-out infinite;
+  color: var(--accent2);
+}
+
+@keyframes bridge-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  50% {
+    opacity: 0.5;
+    transform: translateX(4px);
+  }
+}
+
+.bridge-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bridge-stats {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* toggle button variants */
+.btn-success {
+  background: rgb(34 197 94 / 12%);
+  color: var(--success);
+  border-color: rgb(34 197 94 / 30%);
+}
+
+.btn-success:hover {
+  background: rgb(34 197 94 / 20%);
+}
+
+/* bridge card: multiple destinations stack */
+.bridge-topic-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bridge-topic-row + .bridge-topic-row {
+  margin-top: 2px;
+}
+
+.bridge-count {
+  font-size: 11px;
+  color: var(--accent2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-xs {
+  font-size: 11px;
+  padding: 3px 9px;
+}
+
+/* Cataponte URL (Bridges header) */
+.cataponte-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.cataponte-url:hover,
+.cataponte-url:focus-visible {
+  color: var(--text);
+}
+
+.cataponte-url .tag {
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.settings-hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0 0 4px;
+  line-height: 1.5;
+}
+
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 0 0 0 6px;
+  color: var(--accent2);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cell-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bridges-head-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bridges-head-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.bridges-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent2);
+}
+
+.bridges-head-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.bridges-running {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.bridges-running-dot {
+  display: inline-block;
+}
+
+.bridges-refresh-btn {
+  font-size: 12px;
+}
+
+.bridges-new-btn {
+  font-size: 12px;
+}
+
+.bridges-loading {
+  text-align: center;
+  padding: 60px;
+}
+
+.bridges-empty {
+  margin-top: 24px;
+}
+
+.empty .bridges-empty-icon {
+  font-size: 48px;
+  margin-bottom: 12px;
+}
+
+.empty .bridges-empty-title {
+  font-weight: 600;
+  color: var(--accent2);
+}
+
+.empty .bridges-empty-text {
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+.empty .bridges-empty-new-btn {
+  margin-top: 16px;
+}
+
+.bridge-card-edit-btn {
+  font-size: 12px;
+}
+
+.bridge-card-delete-btn {
+  font-size: 11px;
+  padding: 4px 10px;
+}
+
+.bridge-route-source-label {
+  font-size: 10px;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.bridge-route-arrow-idle {
+  color: var(--muted);
+}
+
+.bridge-route-dest-label {
+  font-size: 10px;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.bridge-card-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.bridge-card-sub-type {
+  background: rgb(100 116 139 / 15%);
+  color: var(--muted);
+}
+
+.bridge-card-disabled {
+  background: rgb(100 116 139 / 15%);
+  color: var(--muted);
+}
+
+.bridge-card-dlq {
+  background: rgb(100 116 139 / 15%);
+  color: var(--muted);
+}
+
+.bridge-card-starting {
+  background: rgb(234 179 8 / 12%);
+  color: var(--pending);
+}

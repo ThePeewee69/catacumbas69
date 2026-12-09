@@ -1,0 +1,301 @@
+/* Phones (< 768 px): the sidebar as a drawer, a compact top bar, tabs at the bottom, tables as cards and dialogs
+   full screen. Last, so it wins over the rest. */
+
+/* Only used on phones; on a computer the views are in the top bar and the sidebar is always there. */
+.drawer-toggle,
+.drawer-backdrop,
+.drawer-user,
+.mobile-tabs {
+  display: none;
+}
+
+@media (width < 768px) {
+  /* Sidebar: a drawer over the content, opened by ☰ (closes on a choice, a tap outside or Esc) */
+  #sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 70;
+    width: min(85vw, 320px);
+    min-width: 0;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.2s ease,
+      visibility 0.2s;
+  }
+
+  #sidebar.open {
+    transform: none;
+    visibility: visible;
+    box-shadow: 0 0 40px rgb(0 0 0 / 60%);
+  }
+
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgb(0 0 0 / 55%);
+  }
+
+  /* Top bar: ☰ on the left; the connection dot, Auto, ↻ and ⚙ without their text */
+  #topbar {
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 8px 12px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+  }
+
+  .drawer-toggle {
+    display: inline-flex;
+    margin-right: auto;
+    font-size: 18px;
+  }
+
+  .conn-label,
+  .auto-label,
+  .topbar-panel-btn,
+  .topbar-user {
+    display: none;
+  }
+
+  /* The user and Sign out move to the foot of the drawer */
+  .drawer-user {
+    display: flex;
+  }
+
+  /* "↺ Refresh" shows only its arrow (the button keeps aria-label="Refresh") */
+  .topbar-refresh-btn {
+    font-size: 0;
+  }
+
+  .topbar-refresh-btn::before {
+    font-size: 16px;
+    content: '↺';
+  }
+
+  .breadcrumb-bar {
+    padding: 4px 8px;
+    overflow-x: auto;
+  }
+
+  #content {
+    padding: 12px;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  /* Views as tabs at the bottom of the screen */
+  .mobile-tabs {
+    display: flex;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 50;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+  }
+
+  .mobile-tab {
+    display: flex;
+    position: relative;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 56px;
+    padding: 6px 2px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .mobile-tab[aria-current='page'] {
+    color: var(--accent2);
+  }
+
+  .mobile-tab:focus-visible {
+    outline: 2px solid var(--accent2);
+    outline-offset: -2px;
+  }
+
+  .mobile-tab-icon {
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  .mobile-tab-badge {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 6px);
+  }
+
+  .toast {
+    right: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    left: 12px;
+  }
+
+  /* Content: grids, tabs and headers fit the width */
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .card {
+    padding: 14px;
+  }
+
+  .bridges-panel,
+  .audit-panel {
+    padding: 0;
+  }
+
+  .crumb {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* A bridge card's name takes the whole first line; its buttons wrap below it */
+  .bridge-card-title {
+    flex: 1 1 100%;
+  }
+
+  .tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .tab {
+    flex-shrink: 0;
+  }
+
+  /* Tables as cards: one card per row, each cell "label: value" (labels from data-label) */
+  .card-table,
+  .card-table > tbody,
+  .card-table > tbody > tr,
+  .card-table > tbody > tr > td {
+    display: block;
+    width: 100%;
+  }
+
+  .card-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .card-table > tbody > tr {
+    margin-bottom: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+  }
+
+  .card-table > tbody > .audit-detail-row,
+  .card-table > tbody > .consumers-row {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+  }
+
+  .card-table > tbody > tr > td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .card-table > tbody > .audit-detail-row > td,
+  .card-table > tbody > .consumers-row > td {
+    display: block;
+    text-align: left;
+  }
+
+  .card-table > tbody > tr > td[data-label]::before {
+    flex-shrink: 0;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    text-align: left;
+    text-transform: uppercase;
+    content: attr(data-label);
+  }
+
+  .card-table > tbody > tr > td:not([data-label]) {
+    justify-content: flex-end;
+  }
+
+  /* Dialogs fill the screen; their buttons stay at the bottom */
+  .overlay,
+  .modal {
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .settings-box,
+  .bridge-form-box,
+  .modal-box {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .bridge-form-box {
+    padding: 16px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .bridge-form-actions,
+  .area-form-actions,
+  .area-delete-actions {
+    position: sticky;
+    bottom: -16px;
+    padding: 12px 0;
+    background: var(--panel);
+  }
+
+  /* Touch targets of at least 44 px (WCAG 2.5.5); 16 px text in fields so phones do not zoom in */
+  .btn,
+  .tab,
+  .crumb,
+  .tree-item-main,
+  .sub-picker-item,
+  .close-btn,
+  .link-btn,
+  .row-link,
+  .del-btn,
+  .conn-status {
+    min-height: 44px;
+  }
+
+  .del-btn {
+    min-width: 44px;
+    opacity: 1;
+  }
+
+  input[type='text'],
+  input[type='url'],
+  input[type='number'],
+  textarea,
+  select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

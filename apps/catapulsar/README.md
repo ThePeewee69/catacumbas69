@@ -106,7 +106,7 @@ starts even when Dex is down; it refuses to start without `CATAPULSAR_AUTH_CLIEN
 - **Open without login**: `/actuator/health/**`, `/actuator/prometheus`, `/swagger-ui.html`, `/v3/api-docs`.
 - **Pages** redirect to Dex; **`/api/**`** answers `401`, and the page then reloads (and goes through Dex, which
   lets you straight back in while its own session lasts).
-- **CSRF**: the token is in the readable cookie `XSRF-TOKEN`; `api()` in `catapulsar.js` sends it back in
+- **CSRF**: the token is in the readable cookie `XSRF-TOKEN`; `api()` in `core/api.js` sends it back in
   `X-XSRF-TOKEN` on every change, and Sign out posts it as `_csrf`. A change without it is `403`.
 - **Session**: in memory, 24 h without use (`server.servlet.session.timeout`); a restart only means a trip
   through Dex. Behind the router, `server.forward-headers-strategy=native` makes the redirect URI `https`.
@@ -177,7 +177,7 @@ needs no Docker and no server: Playwright's `route()` answers every request of t
 
 | Request | Answered with |
 |---|---|
-| `/`, `/catapulsar.js`, `/catapulsar.css`… | `static/` on the classpath (`target/classes`) |
+| `/`, `/main.js`, `/main.css`, the pieces… | `static/` on the classpath (`target/classes`) |
 | Alpine on cdnjs | the `org.webjars.npm:alpinejs` webjar; `alpinejs.version` in the pom must match `index.html` |
 | `/api/**` | a JSON file in `src/test/resources/ui-smoke/`, mapped in `mockApi()` |
 | anything else | aborted, and the test fails |
@@ -201,20 +201,42 @@ problems, and a Playwright trace: open it with
   `mvn -pl catapulsar -am verify -Dit.test=CatapulsarUiIT -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false`,
   or run the class from IntelliJ (it does not need the `TESTCONTAINERS_*` variables).
 
-Static files are versioned (`catapulsar.js?v=N`, `catapulsar.css?v=N`); bump `N` in `index.html` whenever you
-change them (UI-2). The server sends `Cache-Control: no-cache`.
+Static files are versioned (`main.js?v=N`, `main.css?v=N`…); bump `N` in every line of `index.html` and of
+`main.css` whenever you change a script, a style sheet or a piece (UI-2); the pieces take it from
+`core/include.js`'s own address. The server sends `Cache-Control: no-cache`.
+
+### The page's code
+
+Plain HTML, CSS and JavaScript with Alpine, no build ([orch.md decision 167](../orch.md), as Catasonarr's 165), in
+`src/main/resources/static/`, one folder per area with its scripts, styles and pieces of markup side by side:
+
+| Folder | What it holds |
+|---|---|
+| `core/` | Calls to the API and toasts, formats, names, what the browser keeps, the shared state, the session, auto-refresh, the pieces' loader (`include.js`); the base styles, the frame and top bar (`topbar.html`), the components, the phones' styles (`phone.css`) |
+| `tree/` | The sidebar and its tree (`sidebar.html`) |
+| `overview/` | The cluster, a tenant or a namespace |
+| `topics/` | A topic: stats, subscriptions, produce, backlog (`topic.html`) and the message dialog |
+| `settings/` | The settings overlay |
+| `bridges/` | The Bridges panel, the bridge form, areas and their dialogs |
+| `audit/`, `consumers/`, `alerts/` | The audit trail; consumers, dead letters and housekeeping; the alerts badge |
+
+The Alpine component is joined by `app()` in `main.js` from each area's part (`treePart()`, `bridgesPart()`, …:
+state and methods); a name in two parts stops the page. `index.html` keeps the frame and names each piece with
+`data-include`; `core/include.js` puts them in place and then starts Alpine. A piece goes where a whole element
+goes, never inside a `<template>`. The scripts are classic scripts listed in order, `main.js` last; ESLint knows
+each file's neighbours' names, so a name used and declared nowhere, or declared twice, fails the lint.
 
 ### Static UI: lint and format
 
-`index.html`, `catapulsar.js` and `catapulsar.css` are checked by four tools, dev-only, declared in `package.json`
+The page's HTML, scripts and styles are checked by four tools, dev-only, declared in `package.json`
 here (exact versions, `package-lock.json` committed; [orch.md §3.7 and decision 94](../orch.md)):
 
 | Tool | Checks | Config |
 |---|---|---|
-| ESLint 10 + eslint-plugin-jsdoc | `catapulsar.js`: `eslint:recommended`, JS-1 (`===`, but `x == null` allowed), JSDoc on every method (JS-4) | `eslint.config.mjs` |
-| Stylelint 18 | `catapulsar.css`: `stylelint-config-standard` | `.stylelintrc.json` |
-| html-validate 11 | `index.html`: `recommended` + `a11y` + labels on every control; Alpine-aware | `.htmlvalidate.json`, `html-validate-alpine.mjs` |
-| Prettier 3 | the three files: width 120, single quotes | `.prettierrc.json` |
+| ESLint 10 + eslint-plugin-jsdoc | the scripts: `eslint:recommended`, JS-1 (`===`, but `x == null` allowed), JSDoc on every method (JS-4) | `eslint.config.mjs` |
+| Stylelint 18 | the style sheets: `stylelint-config-standard` | `.stylelintrc.json` |
+| html-validate 11 | `index.html` and the pieces: `recommended` + `a11y` + labels on every control; Alpine-aware | `.htmlvalidate.json`, `html-validate-alpine.mjs` |
+| Prettier 3 | all of them: width 120, single quotes | `.prettierrc.json` |
 
 `mvn verify` runs them (`frontend-maven-plugin`: it installs Node 26 into `node/`, then `npm ci` and
 `npm run lint`), so the build and the CI fail on any finding. By hand, from `apps/catapulsar`:
@@ -223,7 +245,7 @@ here (exact versions, `package-lock.json` committed; [orch.md §3.7 and decision
 export PATH="$PWD/node:$PATH"        # the Node and npm that Maven installed (or any Node 26)
 npm ci                                # once, or after package.json changes
 npm run lint                          # everything mvn verify checks
-npm run format                        # rewrite the three files in Prettier's style
+npm run format                        # rewrite them in Prettier's style
 ```
 
 `node/` and `node_modules/` are git-ignored; in IntelliJ mark them *Excluded* so they are not indexed. IntelliJ's
@@ -233,9 +255,9 @@ JavaScript → Code Quality Tools, and → Prettier, *automatic*).
 Conventions the tools rely on:
 
 - **No `style=""`** (HTML-4): each element that needs its own style gets one class, named after its component
-  (`.bridge-form-actions`, `.settings-cataudit-check-btn`), in the CSS section of that component.
-- **Every rule for table cells** (`td`, `th`) lives in the CSS *Table* section, ordered by specificity
-  (CSS-4's one exception).
+  (`.bridge-form-actions`, `.settings-cataudit-check-btn`), in the style sheet of its area.
+- **Every rule for table cells** (`td`, `th`) lives in the *Table* section of `core/components.css`, ordered by
+  specificity (CSS-4's one exception).
 - **Clickable elements are buttons**: real `<button type="button">`, or, on the topic pickers, `role="button"`
   with `tabindex="0"` and Enter/Space; table rows that expand keep `tabindex="0"`, Enter/Space and
   `aria-expanded`.
@@ -253,7 +275,7 @@ Below 768 px wide the UI changes layout (UI-11, [orch.md decision 95](../orch.md
 | Tables | One card per row; a row's detail opens inside its card |
 | Dialogs in the middle | Full screen, Save/Cancel always visible |
 
-All of it is CSS in the last section of `catapulsar.css`, inside `@media (width < 768px)`. A new data table gets
+All of it is CSS in `core/phone.css`, inside `@media (width < 768px)`. A new data table gets
 `class="card-table"` and a `data-label` on each cell of its main row (the column's header text, or
 `:data-label` when the header is dynamic). To look at it on a computer: Chrome's DevTools, device toolbar
 (Cmd+Shift+M), a phone such as iPhone 12 Pro.

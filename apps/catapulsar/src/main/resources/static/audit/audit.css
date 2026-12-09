@@ -1,0 +1,190 @@
+/* The audit panel (Cataudit, ADR 0009). */
+
+.audit-panel {
+  padding: 24px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  padding: 14px 16px;
+}
+
+/* The filters and the table's headings stay at the top while the list scrolls (orch.md decision 138):
+   #content scrolls, so the filters stick to its top and the headings right under them. The table's wrapper
+   clips instead of scrolling, so it does not become the headings' scroll container. */
+.audit-panel .audit-filters {
+  position: sticky;
+  top: -20px;
+  z-index: 6;
+  box-shadow: 0 8px 16px rgb(0 0 0 / 35%);
+}
+
+.audit-panel .table-wrap {
+  overflow-x: clip;
+}
+
+.audit-table th {
+  position: sticky;
+  top: calc(var(--audit-filters-h, 0px) - 20px);
+  z-index: 5;
+}
+
+.audit-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.audit-table th.sortable:hover {
+  color: var(--text);
+}
+
+.audit-table th[data-sort='asc']::after {
+  content: ' ▲';
+}
+
+.audit-table th[data-sort='desc']::after {
+  content: ' ▼';
+}
+
+.audit-filters .field {
+  min-width: 130px;
+  margin: 0;
+}
+
+.audit-filters .audit-filter-wide {
+  flex: 1;
+  min-width: 240px;
+}
+
+.audit-filter-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.audit-table .audit-row {
+  cursor: pointer;
+}
+
+.audit-table .audit-when {
+  white-space: nowrap;
+}
+
+.audit-table .tag {
+  margin-left: 6px;
+}
+
+.audit-table td:nth-child(2) .tag {
+  margin-left: 0;
+}
+
+.audit-subject {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent2);
+  word-break: break-all;
+}
+
+.audit-subject:hover {
+  text-decoration: underline;
+}
+
+.audit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.audit-kv {
+  width: auto;
+  min-width: 50%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.audit-meta {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.audit-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+@keyframes live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Former inline styles (G-20) */
+.audit-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent2);
+}
+
+.audit-subtitle {
+  font-size: 12px;
+}
+
+.audit-head-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.audit-total {
+  font-size: 12px;
+}
+
+.audit-refresh-btn {
+  font-size: 12px;
+}
+
+.audit-search-btn {
+  font-size: 12px;
+}
+
+.audit-clear-btn {
+  font-size: 12px;
+}
+
+.audit-loading {
+  text-align: center;
+  padding: 60px;
+}
+
+.empty .audit-error-title {
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.empty .audit-error-text {
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+.audit-prev-btn {
+  font-size: 12px;
+}
+
+.audit-next-btn {
+  font-size: 12px;
+}

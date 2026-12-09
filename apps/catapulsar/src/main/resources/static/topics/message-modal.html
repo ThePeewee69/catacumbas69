@@ -1,0 +1,67 @@
+<!-- ══ Message view/edit modal ════════════════════════════════════════════ -->
+<template x-if="modal.type">
+  <div class="modal" @click.self="closeModal()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="message-modal-title">
+      <div class="modal-header">
+        <h3 id="message-modal-title" x-text="modal.type==='view' ? '🔍 Message details' : '✏️ Re-produce message'">
+          Message
+        </h3>
+        <button type="button" class="close-btn" @click="closeModal()">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Metadata -->
+        <div class="meta-row">
+          <span class="meta-key">Message ID</span><span class="meta-val" x-text="modal.message?.messageId"></span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">Published</span
+          ><span class="meta-val" x-text="fmtDate(modal.message?.publishTime)"></span>
+        </div>
+        <template x-if="modal.message?.key">
+          <div class="meta-row">
+            <span class="meta-key">Key</span><span class="meta-val" x-text="modal.message.key"></span>
+          </div>
+        </template>
+
+        <!-- View mode -->
+        <template x-if="modal.type==='view'">
+          <div class="payload-view" x-text="prettyJson(modal.message?.payload)"></div>
+        </template>
+
+        <!-- Edit mode -->
+        <template x-if="modal.type==='edit'">
+          <div>
+            <div class="warn-note">
+              ⚠ Pulsar messages are immutable. This re-produces a new message with your changes. The original message
+              remains in the backlog — use <strong>Skip</strong> to remove it after re-producing.
+            </div>
+            <div class="field message-modal-key-field">
+              <label for="message-edit-key">Message Key</label>
+              <input id="message-edit-key" type="text" x-model="modal.editKey" placeholder="optional key" />
+            </div>
+            <div class="field">
+              <label for="message-edit-payload">Payload</label>
+              <textarea id="message-edit-payload" x-model="modal.editPayload" rows="8"></textarea>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" @click="closeModal()">Close</button>
+        <template x-if="modal.type==='edit'">
+          <button
+            type="button"
+            class="btn btn-primary"
+            @click="saveEdit()"
+            :disabled="!modal.editPayload || modal.saving"
+          >
+            <template x-if="modal.saving"><span class="spinner"></span></template>
+            Re-produce
+          </button>
+        </template>
+      </div>
+    </div>
+  </div>
+</template>

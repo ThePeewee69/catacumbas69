@@ -1,0 +1,100 @@
+/* The alerts badge (orch.md decision 154). */
+
+.alerts-btn {
+  position: relative;
+}
+
+.alert-badge {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+}
+
+.alert-badge-critical {
+  background: var(--danger);
+}
+
+.alert-badge-warning {
+  background: var(--warn);
+  color: #1f1300;
+}
+
+.alert-badge-unknown {
+  background: rgb(148 163 184 / 35%);
+  color: var(--text);
+}
+
+/* Former inline styles (G-20) */
+.topic-stats-loading {
+  text-align: center;
+  padding: 40px;
+}
+
+.produce-payload-field {
+  margin-bottom: 12px;
+}
+
+.produce-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.produce-sent {
+  font-size: 12px;
+  color: var(--success);
+}
+
+.produce-sent-id {
+  font-size: 11px;
+}
+
+.subs-loading {
+  text-align: center;
+  padding: 20px;
+}
+
+.subs-empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.subs-delete-btn {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+
+.backlog-toolbar-title {
+  margin-bottom: 0;
+}
+
+.backlog-peek-spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.empty .backlog-peek-hint {
+  font-size: 12px;
+}
+
+.backlog-peek-note {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.backlog-peek-actions {
+  margin-left: auto;
+}
+
+.backlog-skip-all-btn {
+  font-size: 11px;
+  padding: 4px 10px;
+}

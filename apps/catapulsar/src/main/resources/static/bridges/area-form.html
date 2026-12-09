@@ -1,0 +1,80 @@
+<!-- ══ Area form modal (ADR 0014) ════════════════════════════════════════════ -->
+<template x-if="bridges.areaForm !== null">
+  <div class="overlay" @click.self="bridges.areaForm = null">
+    <div class="bridge-form-box" role="dialog" aria-modal="true" aria-labelledby="area-form-title">
+      <div class="settings-title">
+        <span id="area-form-title" x-text="bridges.areaForm.id ? '✏️ Edit Area' : '▦ New Area'"></span>
+        <button type="button" class="close-btn" @click="bridges.areaForm = null" aria-label="Close">✕</button>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="area-name">Name *</label>
+          <input
+            id="area-name"
+            type="text"
+            x-model="bridges.areaForm.name"
+            placeholder="e.g. home-media"
+            x-name-chars="cataponte"
+            title='Spaces and other characters a name cannot have become "-" as you type'
+          />
+        </div>
+        <div class="field">
+          <label for="area-description">Description</label>
+          <input id="area-description" type="text" x-model="bridges.areaForm.description" placeholder="Optional" />
+        </div>
+      </div>
+      <div class="field area-form-patterns-field">
+        <label for="area-patterns">Topic patterns (one per line; none = every topic)</label>
+        <textarea
+          id="area-patterns"
+          rows="5"
+          class="mono"
+          x-model="bridges.areaForm.patternsText"
+          x-name-chars="pattern"
+          placeholder="home/media/*&#10;home/**&#10;*/*/events"
+        ></textarea>
+        <div class="muted area-form-patterns-hint">
+          Written without <span class="mono">persistent://</span>, as <span class="mono">tenant/namespace/topic</span>.
+          <span class="mono">*</span> matches within one segment, <span class="mono">**</span> across segments. The
+          source and every destination of a bridge in this area must match.
+        </div>
+      </div>
+      <div class="field area-form-matches-field">
+        <label>
+          Existing topics that match
+          <span
+            class="muted"
+            x-text="bridges.topicsLoading ? '(loading…)' : '(' + areaFormMatches().length + ' of ' + bridges.topics.length + ')'"
+          ></span>
+        </label>
+        <div class="sub-picker topic-picker area-preview">
+          <template x-if="!bridges.topicsLoading && areaFormMatches().length === 0">
+            <div class="sub-picker-empty">no existing topic matches</div>
+          </template>
+          <template x-for="t in areaFormMatches().slice(0, 50)" :key="t">
+            <div class="sub-picker-item" :title="t" x-text="t"></div>
+          </template>
+        </div>
+      </div>
+      <template x-if="bridges.areaForm.id">
+        <p class="muted area-form-outside-note">
+          Changing the patterns is always accepted: bridges that no longer fit keep running, marked
+          <em>outside filter</em>.
+        </p>
+      </template>
+      <div class="divider"></div>
+      <div class="area-form-actions">
+        <button type="button" class="btn btn-secondary" @click="bridges.areaForm = null">Cancel</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          @click="saveArea()"
+          :disabled="!bridges.areaForm.name.trim() || bridges.areaSaving"
+        >
+          <template x-if="bridges.areaSaving"><span class="spinner"></span></template>
+          Save Area
+        </button>
+      </div>
+    </div>
+  </div>
+</template>

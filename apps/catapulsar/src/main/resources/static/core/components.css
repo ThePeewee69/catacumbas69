@@ -1,0 +1,441 @@
+/* What every view uses: cards, tabs, stats, forms, buttons, tables, tags, the toast, empty states and spinners. */
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-title .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 20px;
+  background: var(--sidebar);
+  border-radius: 8px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  width: fit-content;
+}
+
+.tab {
+  padding: 6px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  transition: all 0.15s;
+  border: none;
+  background: none;
+  font-family: var(--font);
+}
+
+.tab.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.tab:hover:not(.active) {
+  color: var(--text);
+  background: rgb(255 255 255 / 5%);
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.stat-card .stat-label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 4px;
+}
+
+.stat-card .stat-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent2);
+  font-family: var(--mono);
+}
+
+.stat-card .stat-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.form-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 160px;
+}
+
+.field label {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+input[type='text'],
+input[type='url'],
+input[type='number'],
+textarea,
+select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: var(--font);
+  width: 100%;
+  transition: border-color 0.15s;
+  outline: none;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 80px;
+  font-family: var(--mono);
+}
+
+input[type='text']:focus,
+input[type='url']:focus,
+input[type='number']:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--accent);
+}
+
+.btn {
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font);
+  transition: all 0.15s;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background: #5254cc;
+}
+
+.btn-danger {
+  background: rgb(239 68 68 / 15%);
+  color: var(--danger);
+  border: 1px solid rgb(239 68 68 / 30%);
+}
+
+.btn-danger:hover {
+  background: rgb(239 68 68 / 25%);
+}
+
+.btn-secondary {
+  background: var(--border);
+  color: var(--text);
+}
+
+.btn-secondary:hover {
+  background: #374160;
+}
+
+.btn-ghost {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.btn-ghost:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+/* Every rule for table cells is here, in order of specificity, so a later rule never has a lower one
+   (Stylelint no-descending-specificity); the tables of each panel follow the generic ones. */
+th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+  padding: 10px 14px;
+  text-align: left;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--border);
+}
+
+td {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgb(42 49 72 / 50%);
+  font-size: 13px;
+  vertical-align: top;
+}
+
+.overview-table td {
+  vertical-align: middle;
+}
+
+.audit-detail-row td {
+  background: var(--sidebar);
+}
+
+.audit-kv th,
+.audit-kv td {
+  padding: 6px 10px;
+}
+
+.consumers-row > td {
+  background: rgb(255 255 255 / 2%);
+  padding-top: 4px;
+}
+
+.consumers-table th {
+  font-size: 10px;
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+tr:hover td {
+  background: rgb(255 255 255 / 2%);
+}
+
+.overview-table tr.gone td {
+  opacity: 0.6;
+}
+
+.audit-kv tr.changed td {
+  color: var(--warn);
+}
+
+.audit-table .audit-row.expanded td {
+  background: rgb(99 102 241 / 8%);
+}
+
+.overview-table tr.clickable:hover td {
+  background: rgb(99 102 241 / 6%);
+}
+
+td .mono {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent2);
+}
+
+td .muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+td .payload {
+  font-family: var(--mono);
+  font-size: 12px;
+  max-width: 320px;
+  word-break: break-all;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+
+.tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tag-green {
+  background: rgb(34 197 94 / 15%);
+  color: var(--success);
+}
+
+.tag-blue {
+  background: rgb(99 102 241 / 15%);
+  color: var(--accent2);
+}
+
+.tag-orange {
+  background: rgb(245 158 11 / 15%);
+  color: var(--warn);
+}
+
+.tag-failed {
+  background: rgb(239 68 68 / 12%);
+  color: var(--danger);
+}
+
+.tag-binary {
+  background: rgb(100 116 139 / 15%);
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  gap: 4px;
+}
+
+.act {
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: none;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--muted);
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.act:hover {
+  color: var(--text);
+  border-color: var(--accent2);
+}
+
+.act.act-edit:hover {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.act.act-skip:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  padding: 12px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+  transition: all 0.3s;
+}
+
+.toast-success {
+  background: rgb(34 197 94 / 20%);
+  border: 1px solid rgb(34 197 94 / 40%);
+  color: var(--success);
+}
+
+.toast-error {
+  background: rgb(239 68 68 / 20%);
+  border: 1px solid rgb(239 68 68 / 40%);
+  color: var(--danger);
+}
+
+.empty {
+  text-align: center;
+  padding: 48px 24px;
+  color: var(--muted);
+}
+
+.empty .big {
+  font-size: 40px;
+  margin-bottom: 12px;
+}
+
+.empty p {
+  font-size: 14px;
+}
+
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(255 255 255 / 20%);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}

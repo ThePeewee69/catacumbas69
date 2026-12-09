@@ -1,0 +1,474 @@
+<!-- ─ Topic view ─ -->
+<template x-if="!panelOpen() && sel.topic">
+  <div>
+    <div class="tabs">
+      <button type="button" class="tab" :class="{active:tab==='stats'}" @click="tab='stats'">📊 Overview</button>
+      <button type="button" class="tab" :class="{active:tab==='produce'}" @click="tab='produce'">📤 Produce</button>
+      <button type="button" class="tab" :class="{active:tab==='subs'}" @click="tab='subs';loadSubs()">
+        🔔 Subscriptions
+      </button>
+      <button type="button" class="tab" :class="{active:tab==='backlog'}" @click="openBacklogTab()">📋 Backlog</button>
+    </div>
+
+    <!-- ── Overview tab ── -->
+    <template x-if="tab==='stats'">
+      <div>
+        <template x-if="loading.stats">
+          <div class="topic-stats-loading"><div class="spinner"></div></div>
+        </template>
+        <template x-if="!loading.stats && stats">
+          <div>
+            <div class="stats-grid">
+              <div class="stat-card">
+                <div class="stat-label">Messages/s in</div>
+                <div class="stat-value" x-text="fmt(stats.msgRateIn)"></div>
+                <div class="stat-sub" x-text="fmtBytes(stats.msgThroughputIn) + '/s'"></div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Messages/s out</div>
+                <div class="stat-value" x-text="fmt(stats.msgRateOut)"></div>
+                <div class="stat-sub" x-text="fmtBytes(stats.msgThroughputOut) + '/s'"></div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Backlog total</div>
+                <div class="stat-value" x-text="fmtNum(stats.msgBacklog ?? sumBacklog(stats))"></div>
+                <div class="stat-sub">messages</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Producers</div>
+                <div class="stat-value" x-text="Object.keys(stats.publishers ?? {}).length"></div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Subscriptions</div>
+                <div class="stat-value" x-text="Object.keys(stats.subscriptions ?? {}).length"></div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Storage</div>
+                <div class="stat-value" x-text="fmtBytes(stats.storageSize ?? 0)"></div>
+              </div>
+            </div>
+
+            <template x-if="stats.subscriptions && Object.keys(stats.subscriptions).length > 0">
+              <div class="card">
+                <div class="card-title"><span class="dot"></span>Subscription Details</div>
+                <div class="table-wrap">
+                  <table class="card-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Type</th>
+                        <th>Backlog</th>
+                        <th>Msg/s</th>
+                        <th>Consumers</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <template x-for="[name, sub] in Object.entries(stats.subscriptions)" :key="name">
+                      <tbody>
+                        <tr data-testid="sub-row" :id="'sub-row-' + name">
+                          <td data-label="Name">
+                            <span class="mono" x-text="name"></span>
+                            <template x-if="bridgeForSub(name)">
+                              <button
+                                type="button"
+                                class="sub-bridge"
+                                data-testid="sub-bridge"
+                                @click="openBridgeOf(bridgeForSub(name))"
+                                :title="'Open bridge ' + bridgeForSub(name).name + ' in the Bridges panel'"
+                              >
+                                <span class="tag tag-orange">bridge</span>
+                                <span class="sub-bridge-name" x-text="bridgeForSub(name).name"></span>
+                                <span
+                                  class="sub-bridge-dest mono"
+                                  x-text="'→ ' + bridgeDestTopics(bridgeForSub(name)).join(', ')"
+                                ></span>
+                              </button>
+                            </template>
+                          </td>
+                          <td data-label="Type"><span class="tag tag-blue" x-text="sub.type ?? '-'"></span></td>
+                          <td data-label="Backlog">
+                            <span class="mono" x-text="fmtNum(sub.msgBacklog ?? 0)"></span>
+                          </td>
+                          <td data-label="Msg/s" x-text="fmt(sub.msgRateOut ?? 0)"></td>
+                          <td data-label="Consumers">
+                            <button
+                              type="button"
+                              class="link-btn consumers-toggle"
+                              @click="toggleSubConsumers(name)"
+                              :aria-expanded="!!subConsumersOpen[name]"
+                              :disabled="(sub.consumers ?? []).length === 0"
+                              :title="(sub.consumers ?? []).length ? 'Show who is connected' : 'Nobody is connected'"
+                            >
+                              <span x-text="(sub.consumers ?? []).length"></span>
+                              <span
+                                x-show="(sub.consumers ?? []).length"
+                                x-text="subConsumersOpen[name] ? '▾' : '▸'"
+                              ></span>
+                            </button>
+                          </td>
+                          <td class="cell-actions">
+                            <a
+                              class="btn btn-ghost btn-xs"
+                              :href="grafanaTopicLink()"
+                              target="_blank"
+                              rel="noopener"
+                              x-show="grafanaTopicLink()"
+                              title="The history of this topic and its subscriptions: Pulsar's topic dashboard in Grafana"
+                              aria-label="History in Grafana"
+                              >📈 ↗</a
+                            >
+                            <span
+                              class="tag tag-binary"
+                              x-show="isSystemSub(name)"
+                              title="Pulsar's own subscription: it can be peeked but not changed"
+                              >system</span
+                            >
+                            <button
+                              type="button"
+                              class="btn btn-danger btn-xs"
+                              x-show="!isSystemSub(name)"
+                              :disabled="!(sub.msgBacklog > 0)"
+                              :title="sub.msgBacklog > 0 ? 'Skip all ' + fmtNum(sub.msgBacklog) + ' backlog message(s)' : 'Backlog is empty'"
+                              @click="clearBacklog(name, sub.msgBacklog)"
+                            >
+                              Clear backlog
+                            </button>
+                          </td>
+                        </tr>
+                        <template x-if="subConsumersOpen[name] && (sub.consumers ?? []).length">
+                          <tr class="consumers-row">
+                            <td colspan="6">
+                              <table class="card-table consumers-table">
+                                <thead>
+                                  <tr>
+                                    <th>Consumer</th>
+                                    <th>Address</th>
+                                    <th>Connected since</th>
+                                    <th>Client</th>
+                                    <th>Msg/s</th>
+                                    <th>Unacked</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  <template x-for="(c, i) in sub.consumers" :key="i">
+                                    <tr>
+                                      <td data-label="Consumer">
+                                        <span class="mono" x-text="c.consumerName || '—'"></span>
+                                        <template
+                                          x-if="sub.activeConsumerName && sub.activeConsumerName === c.consumerName"
+                                        >
+                                          <span
+                                            class="tag tag-blue"
+                                            title="Failover: this consumer receives the messages"
+                                            >active</span
+                                          >
+                                        </template>
+                                        <template x-if="c.blockedConsumerOnUnackedMsgs">
+                                          <span
+                                            class="tag tag-orange"
+                                            title="Too many unacknowledged messages: Pulsar stopped sending to it"
+                                            >blocked</span
+                                          >
+                                        </template>
+                                      </td>
+                                      <td data-label="Address" class="mono" x-text="c.address || '—'"></td>
+                                      <td data-label="Connected since" x-text="fmtDate(c.connectedSince)"></td>
+                                      <td data-label="Client" class="mono" x-text="c.clientVersion || '—'"></td>
+                                      <td data-label="Msg/s" x-text="fmt(c.msgRateOut ?? 0)"></td>
+                                      <td data-label="Unacked" x-text="fmtNum(c.unackedMessages ?? 0)"></td>
+                                    </tr>
+                                  </template>
+                                </tbody>
+                              </table>
+                            </td>
+                          </tr>
+                        </template>
+                      </tbody>
+                    </template>
+                  </table>
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <!-- ── Produce tab ── -->
+    <template x-if="tab==='produce'">
+      <div class="card">
+        <div class="card-title"><span class="dot"></span>Send Message</div>
+        <div class="form-row">
+          <div class="field">
+            <label for="produce-key">Message Key (optional)</label>
+            <input id="produce-key" type="text" x-model="produce.key" placeholder="e.g. user-123" />
+          </div>
+        </div>
+        <div class="field produce-payload-field">
+          <label for="produce-payload">Payload</label>
+          <textarea
+            id="produce-payload"
+            x-model="produce.payload"
+            placeholder='{"event":"test","value":42}'
+            rows="6"
+          ></textarea>
+        </div>
+        <div class="produce-actions">
+          <button
+            type="button"
+            class="btn btn-primary"
+            @click="sendMessage()"
+            :disabled="!produce.payload || loading.produce"
+          >
+            <template x-if="loading.produce"><span class="spinner"></span></template>
+            <template x-if="!loading.produce"><span>📤</span></template>
+            Send
+          </button>
+          <template x-if="produce.lastId">
+            <span class="produce-sent">✓ sent: <span class="mono produce-sent-id" x-text="produce.lastId"></span></span>
+          </template>
+        </div>
+      </div>
+    </template>
+
+    <!-- ── Subscriptions tab ── -->
+    <template x-if="tab==='subs'">
+      <div>
+        <div class="card">
+          <div class="card-title"><span class="dot"></span>Current Subscriptions</div>
+          <template x-if="loading.subs">
+            <div class="subs-loading"><div class="spinner"></div></div>
+          </template>
+          <template x-if="!loading.subs && subscriptions.length === 0">
+            <p class="subs-empty">No subscriptions on this topic.</p>
+          </template>
+          <template x-for="sub in subscriptions" :key="sub">
+            <div class="sub-item">
+              <div><div class="sub-name" x-text="sub"></div></div>
+              <span
+                class="tag tag-binary"
+                x-show="isSystemSub(sub)"
+                title="Pulsar's own subscription: it can be peeked but not changed"
+                >system</span
+              >
+              <button
+                type="button"
+                class="btn btn-danger subs-delete-btn"
+                x-show="!isSystemSub(sub)"
+                @click="deleteSub(sub)"
+              >
+                Delete
+              </button>
+            </div>
+          </template>
+        </div>
+        <div class="card">
+          <div class="card-title"><span class="dot"></span>New Subscription</div>
+          <div class="form-row">
+            <div class="field">
+              <label for="new-sub-name">Subscription name</label>
+              <input
+                id="new-sub-name"
+                type="text"
+                x-model="newSub"
+                placeholder="e.g. my-consumer"
+                x-name-chars="pulsar"
+                title='Spaces and other characters a name cannot have become "-" as you type'
+                @keydown.enter="createSub()"
+              />
+            </div>
+            <button type="button" class="btn btn-primary" @click="createSub()" :disabled="!newSub || loading.newSub">
+              <template x-if="loading.newSub"><span class="spinner"></span></template>
+              Create
+            </button>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ── Backlog tab: subscriptions with backlog statistics (left), peeked messages (right) ── -->
+    <template x-if="tab==='backlog'">
+      <div class="backlog-layout">
+        <section class="card backlog-subs" aria-labelledby="backlog-subs-title">
+          <div class="card-title"><span class="dot"></span><span id="backlog-subs-title">Subscriptions</span></div>
+          <template x-if="backlogSubs().length === 0">
+            <p class="muted backlog-empty-subs">No subscriptions on this topic.</p>
+          </template>
+          <ul class="backlog-sub-list">
+            <template x-for="item in backlogSubs()" :key="item.name">
+              <li>
+                <button
+                  type="button"
+                  class="backlog-sub"
+                  :class="{ selected: backlog.sub === item.name }"
+                  :aria-pressed="backlog.sub === item.name"
+                  @click="selectBacklogSub(item.name)"
+                >
+                  <span class="backlog-sub-head">
+                    <span class="backlog-sub-name mono" x-text="item.name"></span>
+                    <span class="tag tag-blue" x-show="item.stats?.type" x-text="item.stats?.type"></span>
+                    <span
+                      class="tag tag-binary"
+                      x-show="isSystemSub(item.name)"
+                      title="Pulsar's own subscription: it can be peeked but not changed"
+                      >system</span
+                    >
+                  </span>
+                  <template x-if="bridgeForSub(item.name)">
+                    <span class="backlog-sub-bridge">
+                      <span class="tag tag-orange">bridge</span>
+                      <span x-text="bridgeForSub(item.name).name"></span>
+                      <span class="mono" x-text="'→ ' + bridgeDestTopics(bridgeForSub(item.name)).join(', ')"></span>
+                    </span>
+                  </template>
+                  <template x-if="consumersLine(item.stats)">
+                    <span
+                      class="backlog-sub-consumers mono"
+                      :title="'Connected: ' + consumersLine(item.stats)"
+                      x-text="'⇢ ' + consumersLine(item.stats)"
+                    ></span>
+                  </template>
+                  <template x-if="item.stats">
+                    <span class="backlog-sub-stats">
+                      <span
+                        class="backlog-count"
+                        :class="{ zero: !item.stats.msgBacklog }"
+                        x-text="fmtNum(item.stats.msgBacklog ?? 0) + ' msgs'"
+                      ></span>
+                      <span x-text="fmtBytes(item.stats.backlogSize ?? 0)"></span>
+                      <span x-text="(item.stats.consumers ?? []).length + ' consumer(s)'"></span>
+                      <span x-text="fmt(item.stats.msgRateOut ?? 0) + ' msg/s out'"></span>
+                      <span x-text="fmtNum(item.stats.unackedMessages ?? 0) + ' unacked'"></span>
+                    </span>
+                  </template>
+                  <template x-if="!item.stats">
+                    <span class="backlog-sub-stats muted">statistics loading…</span>
+                  </template>
+                </button>
+              </li>
+            </template>
+          </ul>
+        </section>
+
+        <section class="backlog-detail" aria-live="polite">
+          <div class="card backlog-toolbar">
+            <div class="card-title backlog-toolbar-title">
+              <span class="dot"></span>
+              <span x-text="backlog.sub ? 'Peek' : 'Select a subscription'"></span>
+              <span class="peek-sub mono" x-show="backlog.sub" x-text="backlog.sub"></span>
+              <span class="backlog-toolbar-actions">
+                <label for="peek-count" class="muted">Count</label>
+                <input
+                  id="peek-count"
+                  type="number"
+                  min="1"
+                  max="100"
+                  x-model.number="backlog.count"
+                  @change="backlog.sub && peekMessages()"
+                />
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  @click="peekMessages()"
+                  :disabled="!backlog.sub || loading.backlog"
+                  title="Peek again"
+                  aria-label="Peek again"
+                >
+                  <template x-if="loading.backlog"><span class="spinner backlog-peek-spinner"></span></template>
+                  <template x-if="!loading.backlog"><span>↻</span></template>
+                </button>
+              </span>
+            </div>
+          </div>
+
+          <template x-if="!backlog.sub">
+            <div class="card empty">
+              <p>Click a subscription to see the first messages of its backlog.</p>
+              <p class="muted backlog-peek-hint">
+                Peeking does not consume messages. Each peek is recorded in the audit log.
+              </p>
+            </div>
+          </template>
+
+          <template x-if="backlog.messages.length > 0">
+            <div class="card">
+              <div class="card-title">
+                <span class="dot"></span>
+                <span x-text="backlog.messages.length + ' message(s)'"></span>
+                <span class="backlog-peek-note">— peek (non-destructive)</span>
+                <span class="backlog-peek-actions">
+                  <button
+                    type="button"
+                    class="btn btn-danger backlog-skip-all-btn"
+                    x-show="!isSystemSub(backlog.sub)"
+                    @click="skipAll()"
+                    :title="'Skip all ' + backlog.messages.length + ' peeked messages from subscription'"
+                  >
+                    Skip all
+                  </button>
+                </span>
+              </div>
+              <div class="table-wrap">
+                <table class="card-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Message ID</th>
+                      <th>Key</th>
+                      <th>Published at</th>
+                      <th>Payload</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="(msg, i) in backlog.messages" :key="msg.messageId">
+                      <tr>
+                        <td data-label="#" class="muted" x-text="i+1"></td>
+                        <td data-label="Message ID"><span class="mono" x-text="msg.messageId"></span></td>
+                        <td data-label="Key">
+                          <template x-if="msg.key">
+                            <span class="tag tag-orange" x-text="msg.key"></span>
+                          </template>
+                          <template x-if="!msg.key"><span class="muted">—</span></template>
+                        </td>
+                        <td data-label="Published at" class="muted" x-text="fmtDate(msg.publishTime)"></td>
+                        <td data-label="Payload">
+                          <template x-if="msg.binary">
+                            <span class="tag tag-binary">binary (base64)</span>
+                          </template>
+                          <div class="payload" x-text="truncate(msg.payload, 120)"></div>
+                        </td>
+                        <td data-label="Actions">
+                          <div class="actions">
+                            <button type="button" class="act" @click="openView(msg)">View</button>
+                            <button type="button" class="act act-edit" @click="openEdit(msg)">Edit</button>
+                            <button
+                              type="button"
+                              class="act act-skip"
+                              x-show="!isSystemSub(backlog.sub)"
+                              @click="skipMessages(i+1)"
+                              :title="'Skip ' + (i+1) + ' message(s) from cursor'"
+                            >
+                              Skip
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </template>
+
+          <template x-if="!loading.backlog && backlog.messages.length === 0 && backlog.queried">
+            <div class="card empty">
+              <div class="big">📭</div>
+              <p>No messages in backlog for this subscription.</p>
+            </div>
+          </template>
+        </section>
+      </div>
+    </template>
+  </div>
+</template>

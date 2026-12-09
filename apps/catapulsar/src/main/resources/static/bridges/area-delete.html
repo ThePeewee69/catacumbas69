@@ -1,0 +1,49 @@
+<!-- ══ Delete area dialog ═══════════════════════════════════════════════════ -->
+<template x-if="bridges.areaDelete !== null">
+  <div class="overlay" @click.self="bridges.areaDelete = null">
+    <div class="bridge-form-box area-delete-box" role="dialog" aria-modal="true" aria-labelledby="area-delete-title">
+      <div class="settings-title">
+        <span id="area-delete-title" x-text="'Delete area ' + bridges.areaDelete.area.name"></span>
+        <button type="button" class="close-btn" @click="bridges.areaDelete = null" aria-label="Close">✕</button>
+      </div>
+      <p
+        class="area-delete-intro"
+        x-text="'This area has ' + bridges.areaDelete.count + ' bridge(s). What should happen to them?'"
+      ></p>
+      <div class="area-delete-move-row">
+        <label class="checkbox-label">
+          <input type="radio" value="move" x-model="bridges.areaDelete.choice" />
+          <span class="area-delete-move-text">Move them to</span>
+        </label>
+        <select
+          class="area-delete-target"
+          aria-label="Area to move the bridges to"
+          x-model="bridges.areaDelete.to"
+          :disabled="bridges.areaDelete.choice !== 'move'"
+        >
+          <option value="">Bridges (no area)</option>
+          <template x-for="a in bridges.areas.filter(a => a.id !== bridges.areaDelete.area.id)" :key="a.id">
+            <option :value="a.id" x-text="a.name"></option>
+          </template>
+        </select>
+      </div>
+      <p class="muted area-delete-delete-hint" x-show="bridges.areaDelete.choice === 'move'">
+        They keep running; any that do not fit the other area's patterns are marked <em>outside filter</em>.
+      </p>
+      <label class="checkbox-label">
+        <input type="radio" value="delete" x-model="bridges.areaDelete.choice" /> Delete them all (their relays stop)
+      </label>
+      <div class="divider"></div>
+      <div class="area-delete-actions">
+        <button type="button" class="btn btn-secondary" @click="bridges.areaDelete = null">Cancel</button>
+        <button
+          type="button"
+          class="btn btn-danger"
+          @click="confirmDeleteArea()"
+          :disabled="bridges.areaSaving"
+          x-text="bridges.areaDelete.choice === 'delete' ? 'Delete area and bridges' : 'Move bridges and delete area'"
+        ></button>
+      </div>
+    </div>
+  </div>
+</template>

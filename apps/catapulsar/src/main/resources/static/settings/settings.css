@@ -1,0 +1,177 @@
+/* The settings overlay. */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 65%);
+  z-index: 500;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+}
+
+/* Settings: title, tabs and buttons stay visible; only the body scrolls */
+.settings-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 80px);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 60%);
+}
+
+.settings-tabs {
+  margin: 0 24px 4px;
+  flex-shrink: 0;
+}
+
+.settings-body {
+  padding: 12px 24px 16px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-footer {
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.settings-title {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 20px 24px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.close-btn:hover {
+  color: var(--text);
+  background: var(--border);
+}
+
+.health-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.health-msg {
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.health-msg.ok {
+  color: var(--success);
+}
+
+.health-msg.error {
+  color: var(--danger);
+}
+
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 16px 0;
+}
+
+/* Former inline styles (G-20) */
+.settings-pulsar-url-field {
+  margin-bottom: 12px;
+}
+
+.settings-pulsar-check-btn {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+.settings-pulsar-check-spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.settings-cataponte-url-field {
+  margin-bottom: 6px;
+}
+
+.settings-cataponte-check-btn {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+.settings-cataponte-check-spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.settings-cataudit-url-field {
+  margin-bottom: 6px;
+}
+
+.settings-cataudit-check-btn {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+.settings-cataudit-check-spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.settings-alertmanager-url-field {
+  margin-bottom: 6px;
+}
+
+.settings-alertmanager-check-btn {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+.settings-alertmanager-check-spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.settings-grafana-url-field {
+  margin-bottom: 6px;
+}
+
+.settings-grafana-check-btn {
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+.settings-grafana-check-spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.settings-refresh-field {
+  margin-bottom: 6px;
+}
+
+.settings-dlq-field {
+  margin-bottom: 6px;
+}

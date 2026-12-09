@@ -1,0 +1,133 @@
+<!-- ══ Sidebar (a drawer on phones, opened by ☰) ══════════════════════════════ -->
+<div class="drawer-backdrop" x-show="drawerOpen" @click="drawerOpen = false" aria-hidden="true"></div>
+<div id="sidebar" :class="{ open: drawerOpen }" @keydown.escape.window="drawerOpen = false">
+  <div id="sidebar-header">
+    <h1>
+      <button type="button" class="brand" @click="showCluster()" title="Cluster overview">
+        <img class="sidebar-logo" src="/catapulsar-icon.svg" alt="" />
+        Catapulsar
+      </button>
+    </h1>
+  </div>
+
+  <div id="sidebar-tree">
+    <template x-if="loading.tenants">
+      <div class="sidebar-empty"><div class="spinner"></div></div>
+    </template>
+
+    <template x-if="!loading.tenants && Object.keys(tree.open).length > 1">
+      <div class="tree-tools">
+        <button
+          type="button"
+          class="link-btn"
+          @click="collapseTree()"
+          title="Close every node except the path to what is selected"
+        >
+          Collapse all
+        </button>
+      </div>
+    </template>
+
+    <template x-for="tenant in tenants" :key="tenant">
+      <div class="tree-section">
+        <div class="tree-item" data-testid="tree-tenant" :class="{active: sel.tenant===tenant && !sel.namespace}">
+          <button
+            type="button"
+            class="tree-item-main"
+            :aria-expanded="isTreeOpen(tenant)"
+            :title="sel.tenant===tenant && !sel.namespace ? 'Click again to ' + (isTreeOpen(tenant) ? 'close' : 'open') : ''"
+            @click="clickTreeTenant(tenant)"
+          >
+            <span class="icon" aria-hidden="true">🏠</span>
+            <span class="label" x-text="tenant"></span>
+          </button>
+        </div>
+
+        <template x-if="isTreeOpen(tenant)">
+          <div>
+            <template x-for="ns in treeNamespaces(tenant)" :key="ns">
+              <div class="tree-section">
+                <div
+                  class="tree-item tree-indent1"
+                  data-testid="tree-namespace"
+                  :class="{active: sel.tenant===tenant && sel.namespace===ns && !sel.topic}"
+                >
+                  <button
+                    type="button"
+                    class="tree-item-main"
+                    :aria-expanded="isTreeOpen(tenant + '/' + ns)"
+                    @click="clickTreeNamespace(tenant, ns)"
+                  >
+                    <span class="icon" aria-hidden="true">📁</span>
+                    <span class="label" x-text="ns"></span>
+                  </button>
+                </div>
+
+                <template x-if="isTreeOpen(tenant + '/' + ns)">
+                  <div>
+                    <template x-for="topic in treeTopics(tenant, ns)" :key="topic">
+                      <div
+                        class="tree-item tree-indent2"
+                        data-testid="tree-topic"
+                        :class="{active: sel.tenant===tenant && sel.namespace===ns && sel.topic===topic}"
+                      >
+                        <button type="button" class="tree-item-main" @click="clickTreeTopic(tenant, ns, topic)">
+                          <span class="icon" aria-hidden="true">📨</span>
+                          <span class="label" x-text="topic"></span>
+                        </button>
+                        <button
+                          type="button"
+                          class="del-btn"
+                          @click="deleteTreeTopic(tenant, ns, topic)"
+                          title="Delete topic"
+                          :aria-label="'Delete topic ' + topic"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </template>
+
+                    <div class="new-topic-inline tree-new-topic" x-show="sel.tenant===tenant && sel.namespace===ns">
+                      <input
+                        class="tree-new-topic-input"
+                        aria-label="New topic name"
+                        type="text"
+                        x-model="newTopic"
+                        placeholder="new topic…"
+                        x-name-chars="pulsar"
+                        title='Spaces and other characters a name cannot have become "-" as you type'
+                        @keydown.enter="createTopic()"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-primary tree-new-topic-btn"
+                        @click="createTopic()"
+                        :disabled="!newTopic"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <template x-if="!loading.tenants && tenants.length===0">
+      <div class="empty"><p>No tenants available</p></div>
+    </template>
+  </div>
+
+  <!-- Phones only: who is signed in, and Sign out (SEC-2); on a computer they are in the top bar -->
+  <template x-if="session.login">
+    <div class="drawer-user">
+      <span class="user-name" x-text="session.user"></span>
+      <button type="button" class="btn btn-ghost btn-xs" data-testid="drawer-sign-out" @click="signOut()">
+        Sign out
+      </button>
+    </div>
+  </template>
+</div>

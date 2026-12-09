@@ -1,0 +1,206 @@
+<div id="topbar">
+  <!-- Phones only: opens the sidebar drawer -->
+  <button
+    type="button"
+    class="btn btn-ghost drawer-toggle"
+    data-testid="drawer-open"
+    aria-label="Topics"
+    aria-controls="sidebar"
+    :aria-expanded="drawerOpen"
+    @click="drawerOpen = !drawerOpen"
+  >
+    ☰
+  </button>
+
+  <!-- Connection status pill -->
+  <div
+    class="conn-status"
+    role="button"
+    tabindex="0"
+    @click="openSettings()"
+    @keydown.enter.prevent="openSettings()"
+    @keydown.space.prevent="openSettings()"
+    :title="settings.pulsarUrl"
+  >
+    <div
+      class="conn-dot"
+      :class="{'ok': settings.healthState==='ok', 'error': settings.healthState==='error', 'checking': settings.healthState==='checking'}"
+    ></div>
+    <span class="conn-label" x-text="connLabel()"></span>
+  </div>
+
+  <!-- Auto-refresh: on/off per browser, interval shared by everyone (catapulsar_settings, audited) -->
+  <div class="auto-refresh" @click.outside="auto.menuOpen = false" @keydown.escape="auto.menuOpen = false">
+    <button
+      type="button"
+      class="btn btn-ghost auto-toggle"
+      :class="{ on: auto.on }"
+      :aria-pressed="auto.on"
+      @click="toggleAutoRefresh()"
+      :title="auto.on ? 'Auto-refresh on in this browser — click to turn off' : 'Auto-refresh off in this browser — click to turn on'"
+    >
+      <span class="auto-dot" aria-hidden="true"></span>
+      <span class="auto-label" x-text="auto.on ? 'Auto ' + auto.seconds + ' s' : 'Auto off'"></span>
+    </button>
+    <button
+      type="button"
+      class="btn btn-ghost auto-menu-btn"
+      :aria-expanded="auto.menuOpen"
+      aria-haspopup="dialog"
+      aria-label="Auto-refresh interval"
+      @click="openRefreshMenu()"
+    >
+      ▾
+    </button>
+    <template x-if="auto.menuOpen">
+      <form class="auto-menu" role="dialog" aria-label="Auto-refresh interval" @submit.prevent="saveRefreshInterval()">
+        <label for="refresh-seconds">Refresh every (seconds)</label>
+        <input
+          id="refresh-seconds"
+          type="number"
+          required
+          :min="auto.min"
+          :max="auto.max"
+          step="1"
+          x-model.number="auto.draft"
+        />
+        <p class="settings-hint">
+          <span x-text="auto.min + '–' + auto.max + ' s · default ' + auto.defaultSeconds + ' s.'"></span>
+          Applies to every user; saved in MongoDB and recorded in the audit log. The on/off switch only affects this
+          browser.
+        </p>
+        <div class="auto-menu-actions">
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs"
+            x-show="auto.custom"
+            :disabled="auto.saving"
+            @click="saveRefreshInterval('DELETE')"
+          >
+            Use default
+          </button>
+          <button type="submit" class="btn btn-primary btn-xs" :disabled="auto.saving">Save</button>
+        </div>
+      </form>
+    </template>
+  </div>
+
+  <button type="button" class="btn btn-secondary topbar-refresh-btn" aria-label="Refresh" @click="reload()">
+    ↺ Refresh
+  </button>
+  <button
+    type="button"
+    class="btn btn-ghost bridges-btn topbar-panel-btn"
+    data-testid="bridges-open"
+    :class="{'active': bridgesView}"
+    @click="bridgesView ? closeBridges() : openBridges()"
+    title="Cataponte Bridges"
+  >
+    <svg class="topbar-bridges-icon" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="1" y="9" width="9" height="14" rx="2.5" fill="#4f46e5" />
+      <rect x="10" y="14.5" width="12" height="3" rx="1.5" fill="#312e81" opacity=".7" />
+      <circle cx="13" cy="16" r="1.5" fill="#a5b4fc" />
+      <circle cx="16" cy="16" r="1.5" fill="#818cf8" />
+      <circle cx="19" cy="16" r="1.5" fill="#6366f1" />
+      <path
+        d="M18.5 13.5 L22.5 16 L18.5 18.5"
+        fill="none"
+        stroke="#818cf8"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <rect x="22" y="9" width="9" height="14" rx="2.5" fill="#6366f1" />
+    </svg>
+    Bridges
+  </button>
+  <button
+    type="button"
+    class="btn btn-ghost bridges-btn topbar-panel-btn"
+    :class="{'active': auditView}"
+    @click="auditView ? closeAudit() : openAudit()"
+    title="Audit trail (Cataudit)"
+  >
+    <span aria-hidden="true">🛡</span>
+    Audit
+  </button>
+  <button
+    type="button"
+    class="btn btn-ghost bridges-btn topbar-panel-btn"
+    :class="{'active': consumersView}"
+    @click="consumersView ? (consumersView = false) : openConsumers()"
+    title="The apps' consumers (pause, resume, check) and the dead-letter topics"
+  >
+    <span aria-hidden="true">⚙</span>
+    Consumers
+  </button>
+  <button
+    type="button"
+    class="btn btn-ghost bridges-btn alerts-btn topbar-panel-btn"
+    @click="openAlerts()"
+    :title="alertBadgeTitle()"
+  >
+    <span aria-hidden="true">🔔</span>
+    Alerts
+    <span class="alert-badge" :class="alertBadgeClass()" x-show="alertBadgeText()" x-text="alertBadgeText()"></span>
+  </button>
+  <button
+    type="button"
+    class="btn btn-ghost topbar-settings-btn"
+    @click="openSettings()"
+    title="Settings"
+    aria-label="Settings"
+  >
+    ⚙️
+  </button>
+
+  <!-- Who is signed in through Dex, and Sign out (SEC-2); nothing without login (profile no-auth) -->
+  <template x-if="session.login">
+    <div class="topbar-user">
+      <span
+        class="user-name"
+        data-testid="user-name"
+        x-text="session.user"
+        :title="'Signed in as ' + session.user"
+      ></span>
+      <button type="button" class="btn btn-ghost btn-xs" data-testid="sign-out" @click="signOut()">Sign out</button>
+    </div>
+  </template>
+</div>
+
+<!-- Where you are: on its own row, so it has the full width (G-20) -->
+<nav class="breadcrumb breadcrumb-bar" aria-label="Location">
+  <button type="button" class="crumb" @click="showCluster()" :aria-current="!sel.tenant ? 'page' : null">
+    Cluster
+  </button>
+  <template x-if="sel.tenant">
+    <span class="crumb-part">
+      <span class="crumb-sep" aria-hidden="true">›</span>
+      <button
+        type="button"
+        class="crumb"
+        @click="selectTenant(sel.tenant)"
+        x-text="sel.tenant"
+        :aria-current="!sel.namespace ? 'page' : null"
+      ></button>
+    </span>
+  </template>
+  <template x-if="sel.namespace">
+    <span class="crumb-part">
+      <span class="crumb-sep" aria-hidden="true">›</span>
+      <button
+        type="button"
+        class="crumb"
+        @click="selectNamespace(sel.namespace)"
+        x-text="sel.namespace"
+        :aria-current="!sel.topic ? 'page' : null"
+      ></button>
+    </span>
+  </template>
+  <template x-if="sel.topic">
+    <span class="crumb-part">
+      <span class="crumb-sep" aria-hidden="true">›</span>
+      <span class="crumb current" x-text="sel.topic" aria-current="page"></span>
+    </span>
+  </template>
+</nav>

@@ -1,0 +1,152 @@
+<!-- ─ Overview: cluster (tenants), tenant (namespaces) or namespace (topics) — the state now, read from Pulsar;
+     the history in Grafana (orch.md decision 154) ─ -->
+<template x-if="!panelOpen() && !sel.topic">
+  <section class="overview" aria-labelledby="overview-title">
+    <header class="overview-head">
+      <div>
+        <h2 id="overview-title" data-testid="overview-title" x-text="overviewTitle()">Overview</h2>
+        <p class="muted overview-fresh" x-text="overviewFreshness()"></p>
+      </div>
+      <div class="overview-controls">
+        <a
+          class="btn btn-ghost btn-xs"
+          :href="grafanaLink(overview.data?.summary)"
+          target="_blank"
+          rel="noopener"
+          x-show="grafanaLink(overview.data?.summary)"
+          title="The history of this view: Pulsar's dashboards in Grafana"
+        >
+          <span aria-hidden="true">📈</span> History in Grafana ↗
+        </a>
+      </div>
+    </header>
+
+    <template x-if="overview.loading">
+      <div class="overview-loading"><div class="spinner"></div></div>
+    </template>
+    <template x-if="!overview.loading && overview.error">
+      <div class="card empty">
+        <p x-text="'Statistics unavailable: ' + overview.error"></p>
+      </div>
+    </template>
+
+    <template x-if="!overview.loading && !overview.error && overview.data">
+      <div>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Backlog now</div>
+            <div class="stat-value" x-text="fmtNum(overview.data.summary.current.backlogMsgs)"></div>
+            <div class="stat-sub" x-text="fmtBytes(overview.data.summary.current.backlogBytes) + ' waiting'"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Rate now</div>
+            <div class="stat-value" x-text="fmt(overview.data.summary.current.msgRateIn)"></div>
+            <div class="stat-sub" x-text="'msg/s in · ' + fmt(overview.data.summary.current.msgRateOut) + ' out'"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Throughput now</div>
+            <div class="stat-value" x-text="fmtBytes(overview.data.summary.current.throughputIn) + '/s'"></div>
+            <div
+              class="stat-sub"
+              x-text="'in · ' + fmtBytes(overview.data.summary.current.throughputOut) + '/s out'"
+            ></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Topics</div>
+            <div class="stat-value" x-text="overview.data.summary.current.topics"></div>
+            <div
+              class="stat-sub"
+              x-text="overview.data.summary.current.subscriptions + ' subs · ' + overview.data.summary.current.producers + ' prod · ' + overview.data.summary.current.consumers + ' cons'"
+            ></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Storage</div>
+            <div class="stat-value" x-text="fmtBytes(overview.data.summary.current.storageSize)"></div>
+          </div>
+        </div>
+
+        <template x-if="overview.data.unread.length > 0">
+          <p class="muted overview-unread" x-text="'Not read, left out: ' + overview.data.unread.join(', ')"></p>
+        </template>
+
+        <div class="card">
+          <div class="card-title"><span class="dot"></span><span x-text="overviewRowLabel()"></span></div>
+          <template x-if="overview.data.rows.length === 0">
+            <p class="muted overview-empty">Nothing here yet.</p>
+          </template>
+          <template x-if="overview.data.rows.length > 0">
+            <div class="table-wrap">
+              <table class="card-table overview-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Backlog</th>
+                    <th scope="col">Rate now</th>
+                    <th scope="col">Throughput now</th>
+                    <th scope="col">Storage</th>
+                    <th scope="col">Grafana</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="row in overview.data.rows" :key="row.name">
+                    <tr :class="{ clickable: canDrill(row) }" @click="drill(row)">
+                      <td data-label="Name">
+                        <template x-if="canDrill(row)">
+                          <button type="button" class="row-link" @click.stop="drill(row)" x-text="row.name"></button>
+                        </template>
+                        <template x-if="!canDrill(row)">
+                          <span
+                            class="row-name"
+                            x-text="row.name"
+                            title="Partitioned topic: open a partition in the sidebar"
+                          ></span>
+                        </template>
+                        <div
+                          class="row-sub muted"
+                          x-text="overviewScope() === 'namespace'
+                           ? (row.current.partitions > 1 ? row.current.partitions + ' partitions · ' : '') + row.current.subscriptions + ' subs · ' + row.current.producers + ' prod · ' + row.current.consumers + ' cons'
+                           : row.current.topics + ' topics · ' + row.current.subscriptions + ' subs · ' + row.current.consumers + ' cons'"
+                        ></div>
+                      </td>
+                      <td data-label="Backlog">
+                        <span
+                          :class="row.current.backlogMsgs ? 'num-strong' : 'muted'"
+                          x-text="fmtNum(row.current.backlogMsgs)"
+                        ></span>
+                        <div class="row-sub muted" x-text="fmtBytes(row.current.backlogBytes)"></div>
+                      </td>
+                      <td data-label="Rate now">
+                        <span x-text="fmt(row.current.msgRateIn) + ' in'"></span>
+                        <div class="row-sub muted" x-text="fmt(row.current.msgRateOut) + ' out /s'"></div>
+                      </td>
+                      <td data-label="Throughput now">
+                        <span x-text="fmtBytes(row.current.throughputIn) + '/s in'"></span>
+                        <div class="row-sub muted" x-text="fmtBytes(row.current.throughputOut) + '/s out'"></div>
+                      </td>
+                      <td data-label="Storage">
+                        <span x-text="fmtBytes(row.current.storageSize)"></span>
+                      </td>
+                      <td data-label="History">
+                        <a
+                          class="link-btn grafana-link"
+                          :href="grafanaLink(row)"
+                          target="_blank"
+                          rel="noopener"
+                          x-show="grafanaLink(row)"
+                          @click.stop
+                          :title="'The history of ' + row.name + ' in Grafana'"
+                          :aria-label="'History of ' + row.name + ' in Grafana'"
+                          >📈 ↗</a
+                        >
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </template>
+        </div>
+      </div>
+    </template>
+  </section>
+</template>

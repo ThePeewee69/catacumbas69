@@ -1,0 +1,332 @@
+<!-- ══ Settings overlay ════════════════════════════════════════════════════ -->
+<template x-if="settings.open">
+  <div class="overlay" @click.self="settings.open=false" @keydown.escape.window="settings.open=false">
+    <div class="settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="settings-title">
+        <span id="settings-title">⚙️ Settings</span>
+        <button type="button" class="close-btn" @click="settings.open=false" aria-label="Close settings">✕</button>
+      </div>
+
+      <div class="tabs settings-tabs" role="tablist" aria-label="Settings sections">
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          id="settings-tab-connections"
+          :class="{ active: settings.tab === 'connections' }"
+          :aria-selected="settings.tab === 'connections'"
+          aria-controls="settings-panel-connections"
+          @click="settings.tab = 'connections'"
+        >
+          🔌 Connections
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          id="settings-tab-refresh"
+          :class="{ active: settings.tab === 'refresh' }"
+          :aria-selected="settings.tab === 'refresh'"
+          aria-controls="settings-panel-refresh"
+          @click="settings.tab = 'refresh'"
+        >
+          ⏱ Refresh
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab"
+          id="settings-tab-deadletters"
+          :class="{ active: settings.tab === 'deadletters' }"
+          :aria-selected="settings.tab === 'deadletters'"
+          aria-controls="settings-panel-deadletters"
+          @click="settings.tab = 'deadletters'"
+        >
+          ☠ Dead letters
+        </button>
+      </div>
+
+      <div class="settings-body">
+        <section
+          id="settings-panel-connections"
+          role="tabpanel"
+          aria-labelledby="settings-tab-connections"
+          x-show="settings.tab === 'connections'"
+        >
+          <div class="field settings-pulsar-url-field">
+            <label for="pulsar-url">Pulsar Admin URL</label>
+            <input
+              id="pulsar-url"
+              type="text"
+              x-model="settings.pulsarUrl"
+              placeholder="http://192.168.86.35:31080"
+              @keydown.enter="saveSettings()"
+            />
+          </div>
+
+          <div class="health-row">
+            <button type="button" class="btn btn-ghost settings-pulsar-check-btn" @click="checkHealth()">
+              <template x-if="settings.healthState==='checking'"
+                ><span class="spinner settings-pulsar-check-spinner"></span
+              ></template>
+              <template x-if="settings.healthState!=='checking'"><span>🩺</span></template>
+              Health Check
+            </button>
+            <template x-if="settings.healthState==='ok'">
+              <span class="health-msg ok">✓ <span x-text="settings.healthMsg"></span></span>
+            </template>
+            <template x-if="settings.healthState==='error'">
+              <span class="health-msg error">✕ <span x-text="settings.healthMsg"></span></span>
+            </template>
+          </div>
+
+          <p class="settings-hint">
+            Shown in the top bar of this browser; the server connects to
+            <span class="mono">PULSAR_SERVICE_URL</span>.
+          </p>
+
+          <div class="divider"></div>
+
+          <div class="field settings-cataponte-url-field">
+            <label for="cataponte-url">Cataponte URL</label>
+            <input
+              id="cataponte-url"
+              type="url"
+              x-model.trim="bridges.settings.draft"
+              placeholder="http://cataponte:8082"
+              autocomplete="off"
+              @keydown.enter="saveSettings()"
+            />
+          </div>
+          <p class="settings-hint">
+            Default (<span class="mono">CATAPONTE_URL</span>):
+            <span class="mono" x-text="bridges.settings.defaultUrl"></span>
+            <template x-if="bridges.settings.custom">
+              <button type="button" class="link-btn" :disabled="bridges.settings.saving" @click="resetCataponteUrl()">
+                use default
+              </button>
+            </template>
+            <br />Applies to every user immediately, is saved in MongoDB and recorded in the audit log.
+          </p>
+          <div class="health-row">
+            <button type="button" class="btn btn-ghost settings-cataponte-check-btn" @click="checkCataponte()">
+              <template x-if="bridges.settings.healthState==='checking'"
+                ><span class="spinner settings-cataponte-check-spinner"></span
+              ></template>
+              <template x-if="bridges.settings.healthState!=='checking'"><span>🩺</span></template>
+              Check Cataponte
+            </button>
+            <template x-if="bridges.settings.healthState==='ok'">
+              <span class="health-msg ok">✓ <span x-text="bridges.settings.healthMsg"></span></span>
+            </template>
+            <template x-if="bridges.settings.healthState==='error'">
+              <span class="health-msg error">✕ <span x-text="bridges.settings.healthMsg"></span></span>
+            </template>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field settings-cataudit-url-field">
+            <label for="cataudit-url">Cataudit URL</label>
+            <input
+              id="cataudit-url"
+              type="url"
+              x-model.trim="audit.settings.draft"
+              placeholder="http://cataudit:8084"
+              autocomplete="off"
+              @keydown.enter="saveSettings()"
+            />
+          </div>
+          <p class="settings-hint">
+            Default (<span class="mono">CATAUDIT_URL</span>):
+            <span class="mono" x-text="audit.settings.defaultUrl"></span>
+            <template x-if="audit.settings.custom">
+              <button type="button" class="link-btn" :disabled="audit.settings.saving" @click="resetCatauditUrl()">
+                use default
+              </button>
+            </template>
+            <br />Where the Audit panel reads the audit trail. Applies to every user immediately, is saved in MongoDB
+            and recorded in the audit log.
+          </p>
+          <div class="health-row">
+            <button type="button" class="btn btn-ghost settings-cataudit-check-btn" @click="checkCataudit()">
+              <template x-if="audit.settings.healthState==='checking'"
+                ><span class="spinner settings-cataudit-check-spinner"></span
+              ></template>
+              <template x-if="audit.settings.healthState!=='checking'"><span>🩺</span></template>
+              Check Cataudit
+            </button>
+            <template x-if="audit.settings.healthState==='ok'">
+              <span class="health-msg ok">✓ <span x-text="audit.settings.healthMsg"></span></span>
+            </template>
+            <template x-if="audit.settings.healthState==='error'">
+              <span class="health-msg error">✕ <span x-text="audit.settings.healthMsg"></span></span>
+            </template>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field settings-alertmanager-url-field">
+            <label for="alertmanager-url">Alertmanager URL</label>
+            <input
+              id="alertmanager-url"
+              type="url"
+              x-model.trim="alertmanager.draft"
+              placeholder="http://prometheus-kube-prometheus-alertmanager.monitoring.svc:9093"
+              autocomplete="off"
+              @keydown.enter="saveSettings()"
+            />
+          </div>
+          <p class="settings-hint">
+            Default (<span class="mono">ALERTMANAGER_URL</span>):
+            <span class="mono" x-text="alertmanager.defaultUrl"></span>
+            <template x-if="alertmanager.custom">
+              <button
+                type="button"
+                class="link-btn"
+                :disabled="alertmanager.saving"
+                @click="resetUrlSetting(alertmanager, 'Alertmanager URL')"
+              >
+                use default
+              </button>
+            </template>
+            <br />Where the 🔔 badge counts the alerts firing (Prometheus' rules, orch.md decision 154). Applies to
+            every user immediately, is saved in MongoDB and recorded in the audit log.
+          </p>
+          <div class="health-row">
+            <button type="button" class="btn btn-ghost settings-alertmanager-check-btn" @click="checkAlertmanager()">
+              <template x-if="alertmanager.healthState==='checking'"
+                ><span class="spinner settings-alertmanager-check-spinner"></span
+              ></template>
+              <template x-if="alertmanager.healthState!=='checking'"><span>🩺</span></template>
+              Check Alertmanager
+            </button>
+            <template x-if="alertmanager.healthState==='ok'">
+              <span class="health-msg ok">✓ <span x-text="alertmanager.healthMsg"></span></span>
+            </template>
+            <template x-if="alertmanager.healthState==='error'">
+              <span class="health-msg error">✕ <span x-text="alertmanager.healthMsg"></span></span>
+            </template>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field settings-grafana-url-field">
+            <label for="grafana-url">Grafana URL</label>
+            <input
+              id="grafana-url"
+              type="url"
+              x-model.trim="grafana.draft"
+              placeholder="https://grafana.microshift.catacumbas69.com"
+              autocomplete="off"
+              @keydown.enter="saveSettings()"
+            />
+          </div>
+          <p class="settings-hint">
+            Default (<span class="mono">GRAFANA_URL</span>):
+            <span class="mono" x-text="grafana.defaultUrl"></span>
+            <template x-if="grafana.custom">
+              <button
+                type="button"
+                class="link-btn"
+                :disabled="grafana.saving"
+                @click="resetUrlSetting(grafana, 'Grafana URL')"
+              >
+                use default
+              </button>
+            </template>
+            <br />Grafana as your browser opens it: the 🔔 badge opens its alerts, and each overview row its Pulsar
+            dashboard. Applies to every user immediately, is saved in MongoDB and recorded in the audit log.
+          </p>
+          <div class="health-row">
+            <button type="button" class="btn btn-ghost settings-grafana-check-btn" @click="checkGrafana()">
+              <template x-if="grafana.healthState==='checking'"
+                ><span class="spinner settings-grafana-check-spinner"></span
+              ></template>
+              <template x-if="grafana.healthState!=='checking'"><span>🩺</span></template>
+              Check Grafana
+            </button>
+            <template x-if="grafana.healthState==='ok'">
+              <span class="health-msg ok">✓ <span x-text="grafana.healthMsg"></span></span>
+            </template>
+            <template x-if="grafana.healthState==='error'">
+              <span class="health-msg error">✕ <span x-text="grafana.healthMsg"></span></span>
+            </template>
+          </div>
+        </section>
+
+        <section
+          id="settings-panel-refresh"
+          role="tabpanel"
+          aria-labelledby="settings-tab-refresh"
+          x-show="settings.tab === 'refresh'"
+        >
+          <div class="field settings-refresh-field">
+            <label for="settings-refresh-seconds">Auto-refresh interval (seconds)</label>
+            <input
+              id="settings-refresh-seconds"
+              type="number"
+              step="1"
+              :min="auto.min"
+              :max="auto.max"
+              x-model.number="auto.draft"
+              @keydown.enter="saveSettings()"
+            />
+          </div>
+          <p class="settings-hint">
+            <span x-text="auto.min + '–' + auto.max + ' s · default ' + auto.defaultSeconds + ' s'"></span>
+            <template x-if="auto.custom">
+              <button type="button" class="link-btn" :disabled="auto.saving" @click="saveRefreshInterval('DELETE')">
+                use default
+              </button>
+            </template>
+            <br />How often the screen refreshes, for every user; saved in MongoDB and recorded in the audit log. The
+            on/off switch in the top bar only affects this browser.
+          </p>
+        </section>
+
+        <section
+          id="settings-panel-deadletters"
+          role="tabpanel"
+          aria-labelledby="settings-tab-deadletters"
+          x-show="settings.tab === 'deadletters'"
+        >
+          <div class="field settings-dlq-field">
+            <label for="dlq-deliveries">Deliveries before a message goes to its dead-letter topic</label>
+            <input
+              id="dlq-deliveries"
+              type="number"
+              step="1"
+              :min="dlqSetting.min"
+              :max="dlqSetting.max"
+              x-model.number="dlqSetting.draft"
+              @keydown.enter="saveSettings()"
+            />
+          </div>
+          <p class="settings-hint">
+            <span x-text="dlqSetting.min + '–' + dlqSetting.max + ' · default ' + dlqSetting.defaultValue"></span>
+            <template x-if="dlqSetting.custom">
+              <button type="button" class="link-btn" @click="saveDlqSetting('DELETE')">use default</button>
+            </template>
+            <br />A message that keeps failing on its own is moved to
+            <span class="mono">&lt;topic&gt;-&lt;subscription&gt;-DLQ</span>
+            after this many deliveries (Cataudit, Catasonarr and unordered Shared/Key_Shared bridges). Outages do not
+            count. Changing it makes them subscribe again; saved in MongoDB and recorded in the audit log.
+          </p>
+        </section>
+      </div>
+
+      <div class="settings-footer">
+        <button type="button" class="btn btn-secondary" @click="settings.open=false">Cancel</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="bridges.settings.saving || audit.settings.saving || alertmanager.saving || grafana.saving || auto.saving"
+          @click="saveSettings()"
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  </div>
+</template>

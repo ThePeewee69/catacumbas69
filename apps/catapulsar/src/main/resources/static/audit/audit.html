@@ -1,0 +1,243 @@
+<!-- ─ Audit panel: the audit trail of every app, read from Cataudit (ADR 0009) ─ -->
+<template x-if="auditView">
+  <div class="audit-panel">
+    <div class="bridges-header">
+      <div>
+        <div class="audit-title">Audit trail</div>
+        <div class="muted audit-subtitle">Every audited action of every app. New entries appear within seconds.</div>
+        <button type="button" class="cataponte-url" @click="openSettings()" title="Change the Cataudit URL">
+          <span>Cataudit:</span>
+          <span class="mono" x-text="audit.settings.url || '…'"></span>
+          <template x-if="audit.settings.custom"><span class="tag tag-blue">custom</span></template>
+          <span aria-hidden="true">✎</span>
+        </button>
+      </div>
+      <div class="audit-head-actions">
+        <span
+          class="muted audit-total"
+          x-show="audit.total > 0"
+          x-text="audit.total.toLocaleString() + ' entr' + (audit.total === 1 ? 'y' : 'ies')"
+        ></span>
+        <button
+          type="button"
+          class="btn btn-ghost audit-refresh-btn"
+          @click="loadAuditFacets();loadAudit()"
+          title="Refresh"
+        >
+          ↺
+        </button>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <form class="audit-filters card" @submit.prevent="applyAuditFilters()" x-init="watchAuditFilters($el)">
+      <div class="field">
+        <label for="audit-app">App</label>
+        <select id="audit-app" x-model="audit.filters.app" @change="applyAuditFilters()">
+          <option value="">All</option>
+          <template x-for="a in audit.facets.apps" :key="a"><option :value="a" x-text="a"></option></template>
+        </select>
+      </div>
+      <div class="field">
+        <label for="audit-entity">About</label>
+        <select id="audit-entity" x-model="audit.filters.entity" @change="applyAuditFilters()">
+          <option value="">All</option>
+          <template x-for="e in audit.facets.entities" :key="e"><option :value="e" x-text="e"></option></template>
+        </select>
+      </div>
+      <div class="field">
+        <label for="audit-action">Action</label>
+        <select id="audit-action" x-model="audit.filters.action" @change="applyAuditFilters()">
+          <option value="">All</option>
+          <template x-for="a in audit.facets.actions" :key="a"><option :value="a" x-text="a"></option></template>
+        </select>
+      </div>
+      <div class="field audit-filter-wide">
+        <label for="audit-subject">Subject starts with</label>
+        <input
+          id="audit-subject"
+          type="text"
+          x-model="audit.filters.subject"
+          placeholder="persistent://tenant/namespace/ · bridge id · setting key"
+        />
+      </div>
+      <div class="field">
+        <label for="audit-actor">Actor</label>
+        <input id="audit-actor" type="text" x-model="audit.filters.actor" placeholder="IP or app" />
+      </div>
+      <div class="field">
+        <label for="audit-period">Period</label>
+        <select id="audit-period" x-model="audit.filters.period" @change="applyAuditFilters()">
+          <option value="1h">Last hour</option>
+          <option value="24h">Last 24 hours</option>
+          <option value="7d">Last 7 days</option>
+          <option value="30d">Last 30 days</option>
+          <option value="all">Everything</option>
+        </select>
+      </div>
+      <div class="field audit-filter-wide">
+        <label for="audit-tracking">Tracking id</label>
+        <input
+          id="audit-tracking"
+          type="text"
+          x-model.trim="audit.filters.trackingId"
+          placeholder="the flow's UUID"
+          title="Every event of one flow (EVT-9), e.g. an episode's search, download and import"
+        />
+      </div>
+      <div class="audit-filter-actions">
+        <button type="submit" class="btn btn-primary audit-search-btn">Search</button>
+        <button type="button" class="btn btn-ghost audit-clear-btn" @click="clearAuditFilters()">Clear</button>
+      </div>
+    </form>
+
+    <template x-if="audit.loading">
+      <div class="audit-loading"><div class="spinner"></div></div>
+    </template>
+
+    <template x-if="!audit.loading && audit.error">
+      <div class="card empty">
+        <div class="big" aria-hidden="true">🛡</div>
+        <p class="audit-error-title">Audit trail unavailable</p>
+        <p class="muted audit-error-text" x-text="audit.error"></p>
+      </div>
+    </template>
+
+    <template x-if="!audit.loading && !audit.error && audit.items.length === 0">
+      <div class="card empty">
+        <div class="big" aria-hidden="true">🛡</div>
+        <p>No audit entries for these filters.</p>
+      </div>
+    </template>
+
+    <template x-if="!audit.loading && !audit.error && audit.items.length > 0">
+      <div>
+        <div class="table-wrap">
+          <table class="card-table audit-table">
+            <thead>
+              <tr>
+                <template x-for="[col, label] in auditColumns" :key="col">
+                  <th
+                    scope="col"
+                    class="sortable"
+                    :data-sort="auditSortMark(col)"
+                    :aria-sort="audit.sort.column === col ? (audit.sort.ascending ? 'ascending' : 'descending') : 'none'"
+                    :title="'Sort by ' + label.toLowerCase() + '; again to reverse'"
+                    @click="sortAudit(col)"
+                    x-text="label"
+                  ></th>
+                </template>
+              </tr>
+            </thead>
+            <template x-for="e in audit.items" :key="e.id">
+              <tbody>
+                <tr
+                  class="audit-row"
+                  :class="{'expanded': audit.expanded === e.id}"
+                  tabindex="0"
+                  :aria-expanded="audit.expanded === e.id"
+                  @click="toggleAuditEntry(e.id)"
+                  @keydown.enter.prevent="toggleAuditEntry(e.id)"
+                  @keydown.space.prevent="toggleAuditEntry(e.id)"
+                >
+                  <td data-label="When" class="muted audit-when" x-text="auditTime(e.time)"></td>
+                  <td data-label="App"><span class="tag tag-blue" x-text="e.app"></span></td>
+                  <td data-label="Event">
+                    <span class="mono" x-text="e.entity + '.' + e.action"></span>
+                  </td>
+                  <td data-label="Subject">
+                    <button
+                      type="button"
+                      class="audit-subject mono"
+                      :title="'Show only ' + e.subject"
+                      x-show="e.subject"
+                      x-text="e.subject"
+                      @click.stop="filterAuditSubject(e.subject)"
+                    ></button>
+                  </td>
+                  <td data-label="Actor" class="mono" x-text="e.actor || '—'"></td>
+                  <td data-label="Tracking id">
+                    <button
+                      type="button"
+                      class="audit-subject mono"
+                      :title="'Show only the flow ' + e.trackingId"
+                      x-show="e.trackingId"
+                      x-text="e.trackingId ? e.trackingId.slice(0, 8) : ''"
+                      @click.stop="filterAuditTracking(e.trackingId)"
+                    ></button>
+                    <span class="muted" x-show="!e.trackingId">—</span>
+                  </td>
+                </tr>
+                <tr x-show="audit.expanded === e.id" class="audit-detail-row">
+                  <td colspan="6">
+                    <div class="audit-detail">
+                      <template x-if="auditChangedKeys(e).length > 0">
+                        <table class="audit-kv">
+                          <thead>
+                            <tr>
+                              <th scope="col">Field</th>
+                              <th scope="col">Before</th>
+                              <th scope="col">After</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <template x-for="k in auditChangedKeys(e)" :key="k">
+                              <tr :class="{'changed': (e.before || {})[k] !== (e.after || {})[k]}">
+                                <td class="mono" x-text="k"></td>
+                                <td class="payload" x-text="(e.before || {})[k] ?? '—'"></td>
+                                <td class="payload" x-text="(e.after || {})[k] ?? '—'"></td>
+                              </tr>
+                            </template>
+                          </tbody>
+                        </table>
+                      </template>
+                      <template x-if="auditPairs(e.details).length > 0">
+                        <table class="audit-kv">
+                          <thead>
+                            <tr>
+                              <th scope="col">Detail</th>
+                              <th scope="col">Value</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <template x-for="[k, v] in auditPairs(e.details)" :key="k">
+                              <tr>
+                                <td class="mono" x-text="k"></td>
+                                <td class="payload" x-text="v"></td>
+                              </tr>
+                            </template>
+                          </tbody>
+                        </table>
+                      </template>
+                      <div class="muted audit-meta">
+                        <span>Type <span class="mono" x-text="e.type"></span></span>
+                        <span>Id <span class="mono" x-text="e.id"></span></span>
+                        <template x-if="e.trackingId">
+                          <span>Tracking id <span class="mono" x-text="e.trackingId"></span></span>
+                        </template>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </template>
+          </table>
+        </div>
+        <div class="audit-pager">
+          <button type="button" class="btn btn-ghost audit-prev-btn" :disabled="audit.page === 0" @click="auditGo(-1)">
+            ← Newer
+          </button>
+          <span class="muted" x-text="'Page ' + (audit.page + 1) + ' of ' + auditPages()"></span>
+          <button
+            type="button"
+            class="btn btn-ghost audit-next-btn"
+            :disabled="audit.page + 1 >= auditPages()"
+            @click="auditGo(1)"
+          >
+            Older →
+          </button>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>

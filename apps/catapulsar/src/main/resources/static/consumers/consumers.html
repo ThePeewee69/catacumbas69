@@ -1,0 +1,431 @@
+<!-- ─ Consumers panel: the apps' consumers and the dead-letter topics (orch.md decision 154) ─ -->
+<template x-if="consumersView">
+  <div class="consumers-panel">
+    <div class="bridges-header">
+      <div>
+        <div class="consumers-title">Consumers &amp; dead letters</div>
+        <div class="muted consumers-subtitle">
+          The apps' own consumers, per replica, read from Pulsar (it works while MongoDB is down). Every action is
+          audited.
+        </div>
+      </div>
+      <button
+        type="button"
+        class="btn btn-ghost consumers-refresh-btn"
+        title="Refresh"
+        @click="loadConsumers(); loadDeadLetters()"
+      >
+        ↺
+      </button>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Consumers sections">
+      <button
+        type="button"
+        role="tab"
+        class="tab"
+        :class="{ active: cons.tab === 'consumers' }"
+        :aria-selected="cons.tab === 'consumers'"
+        @click="cons.tab = 'consumers'"
+      >
+        Consumers
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="tab"
+        :class="{ active: cons.tab === 'deadletters' }"
+        :aria-selected="cons.tab === 'deadletters'"
+        @click="cons.tab = 'deadletters'; loadDeadLetters()"
+      >
+        Dead letters
+        <span
+          class="tab-count"
+          x-show="cons.dlqs.some(d => d.backlog > 0)"
+          x-text="cons.dlqs.reduce((n, d) => n + (d.backlog || 0), 0)"
+        ></span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="tab"
+        data-testid="housekeeping-tab"
+        :class="{ active: cons.tab === 'housekeeping' }"
+        :aria-selected="cons.tab === 'housekeeping'"
+        @click="cons.tab = 'housekeeping'; loadHousekeeping()"
+        title="The subscriptions left behind: no consumer, no activity for days"
+      >
+        Housekeeping
+        <span class="tab-count" x-show="hk.abandoned.length > 0" x-text="hk.abandoned.length"></span>
+      </button>
+    </div>
+
+    <!-- Consumers -->
+    <template x-if="cons.tab === 'consumers'">
+      <div>
+        <template x-if="cons.loading"
+          ><div class="consumers-loading"><div class="spinner"></div></div
+        ></template>
+        <template x-if="!cons.loading && cons.error">
+          <div class="card empty">
+            <p class="consumers-error" x-text="'Consumers unavailable: ' + cons.error"></p>
+          </div>
+        </template>
+        <template x-if="!cons.loading && !cons.error && consumerGroups().length === 0">
+          <div class="card empty">
+            <p>No consumer has reported yet. Cataudit and Catasonarr publish their state every 10 s.</p>
+          </div>
+        </template>
+        <template x-for="g in consumerGroups()" :key="g.key">
+          <div class="card consumer-card">
+            <div class="consumer-head">
+              <div>
+                <div class="consumer-title">
+                  <span x-text="g.app"></span> · <span class="mono" x-text="g.consumer"></span>
+                </div>
+                <div class="muted consumer-sub">
+                  <span class="mono" x-text="g.topic"></span> · sub
+                  <span class="mono" x-text="g.subscription"></span>
+                  <template x-if="g.deadLetterTopic">
+                    <span> · DLQ after <span x-text="g.maxDeliveries"></span> deliveries</span>
+                  </template>
+                </div>
+              </div>
+              <div class="consumer-actions">
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  :disabled="cons.busy"
+                  @click="consumerCommand(g.app, '*', g.consumer, 'check')"
+                  title="Every replica pings MongoDB and Pulsar now"
+                >
+                  Check all
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  :disabled="cons.busy"
+                  @click="consumerCommand(g.app, '*', g.consumer, 'resume')"
+                >
+                  Resume all
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger btn-xs"
+                  :disabled="cons.busy"
+                  @click="consumerCommand(g.app, '*', g.consumer, 'pause')"
+                >
+                  Pause all
+                </button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="card-table consumers-table">
+                <thead>
+                  <tr>
+                    <th>Replica</th>
+                    <th>State</th>
+                    <th>Since</th>
+                    <th>MongoDB</th>
+                    <th>Pulsar</th>
+                    <th>Checked</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="r in g.replicas" :key="r.instance">
+                    <tr :class="{ 'consumer-stale': r.stale }">
+                      <td data-label="Replica" class="mono" x-text="r.instance"></td>
+                      <td data-label="State">
+                        <span
+                          class="tag"
+                          :class="{ 'tag-blue': r.state === 'RUNNING', 'tag-failed': r.state === 'PAUSED_AUTO', 'tag-orange': r.state === 'PAUSED_MANUAL' }"
+                          :title="(r.reason || '') + (r.changedBy ? ' (by ' + r.changedBy + ')' : '')"
+                          x-text="r.stale ? 'gone' : consumerStateLabel(r.state)"
+                        ></span>
+                        <template x-if="r.state === 'PAUSED_AUTO' && r.reason"
+                          ><div class="muted consumer-reason" x-text="r.reason"></div
+                        ></template>
+                        <template x-if="r.state === 'PAUSED_MANUAL' && r.changedBy"
+                          ><div class="muted consumer-reason" x-text="'by ' + r.changedBy"></div
+                        ></template>
+                      </td>
+                      <td data-label="Since" x-text="fmtDate(r.since)"></td>
+                      <td data-label="MongoDB" class="mono" x-text="probeLabel(r.lastCheck, 'mongodb')"></td>
+                      <td data-label="Pulsar" class="mono" x-text="probeLabel(r.lastCheck, 'pulsar')"></td>
+                      <td data-label="Checked" x-text="r.lastCheck ? fmtDate(r.lastCheck.checkedAt) : 'never'"></td>
+                      <td class="cell-actions">
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-xs"
+                          :disabled="cons.busy || r.stale"
+                          @click="consumerCommand(r.app, r.instance, r.consumer, 'check')"
+                        >
+                          Check
+                        </button>
+                        <template x-if="r.state === 'PAUSED_AUTO' || r.state === 'PAUSED_MANUAL'">
+                          <button
+                            type="button"
+                            class="btn btn-ghost btn-xs"
+                            :disabled="cons.busy || r.stale"
+                            @click="consumerCommand(r.app, r.instance, r.consumer, 'resume')"
+                          >
+                            Resume
+                          </button>
+                        </template>
+                        <template x-if="r.state !== 'PAUSED_MANUAL'">
+                          <button
+                            type="button"
+                            class="btn btn-danger btn-xs"
+                            :disabled="cons.busy || r.stale"
+                            @click="consumerCommand(r.app, r.instance, r.consumer, 'pause')"
+                          >
+                            Pause
+                          </button>
+                        </template>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <!-- Housekeeping of the subscriptions left behind (orch.md decision 162) -->
+    <template x-if="cons.tab === 'housekeeping'">
+      <div class="hk">
+        <section class="card hk-settings">
+          <div class="hk-settings-row">
+            <label class="hk-field">
+              <span>Left behind after</span>
+              <input
+                type="number"
+                min="1"
+                max="365"
+                class="hk-days"
+                x-model="hk.draftDays"
+                aria-label="Days without activity"
+              />
+              <span>days without a consumer or any activity</span>
+            </label>
+          </div>
+          <label class="hk-field hk-patterns-field">
+            <span>Deleted every hour by Catapulsar itself: the names matching (one per line, * is any text)</span>
+            <textarea
+              class="hk-patterns mono"
+              rows="3"
+              x-model="hk.draftPatterns"
+              aria-label="Names deleted by the hourly run"
+            ></textarea>
+          </label>
+          <div class="hk-actions">
+            <span class="muted">
+              Last hourly run:
+              <span x-text="hk.settings.lastRun ? fmtDate(hk.settings.lastRun) : 'not yet'"></span>
+              <template x-if="hk.settings.lastRun">
+                <span x-text="' · ' + hk.settings.lastDeleted + ' deleted'"></span>
+              </template>
+            </span>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              :disabled="hk.busy"
+              @click="runHousekeeping()"
+              title="Delete now the subscriptions left behind whose name matches a pattern"
+            >
+              Run now
+            </button>
+            <button type="button" class="btn btn-primary" :disabled="hk.busy" @click="saveHousekeeping()">Save</button>
+          </div>
+        </section>
+        <template x-if="hk.loading && hk.abandoned.length === 0"
+          ><div class="dlq-loading"><div class="spinner"></div></div
+        ></template>
+        <template x-if="!hk.loading && hk.error">
+          <div class="card empty"><p class="consumers-error" x-text="'Unavailable: ' + hk.error"></p></div>
+        </template>
+        <template x-if="!hk.loading && !hk.error && hk.abandoned.length === 0">
+          <div class="card empty"><p>No subscription left behind.</p></div>
+        </template>
+        <template x-if="hk.abandoned.length > 0">
+          <section class="card hk-list">
+            <div class="hk-actions">
+              <label class="hk-all">
+                <input
+                  type="checkbox"
+                  :checked="hk.chosen.length === hk.abandoned.length"
+                  @change="hkChooseAll($event.target.checked)"
+                />
+                All
+              </label>
+              <span class="muted" x-text="hk.abandoned.length + ' left behind'"></span>
+              <button
+                type="button"
+                class="btn btn-danger"
+                data-testid="housekeeping-delete"
+                :disabled="hk.busy || hk.chosen.length === 0"
+                @click="deleteAbandoned()"
+                x-text="hk.chosen.length ? 'Delete selected (' + hk.chosen.length + ')…' : 'Delete selected…'"
+              ></button>
+            </div>
+            <table class="hk-table">
+              <thead>
+                <tr>
+                  <th class="hk-cell"></th>
+                  <th class="hk-cell">Topic</th>
+                  <th class="hk-cell">Subscription</th>
+                  <th class="hk-cell hk-num">Backlog</th>
+                  <th class="hk-cell">Last active</th>
+                  <th class="hk-cell">Hourly run</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="a in hk.abandoned" :key="hkKey(a)">
+                  <tr>
+                    <td class="hk-cell">
+                      <input
+                        type="checkbox"
+                        :value="hkKey(a)"
+                        x-model="hk.chosen"
+                        :aria-label="'Choose ' + a.subscription"
+                      />
+                    </td>
+                    <td class="hk-cell mono" x-text="a.topic.replace('persistent://', '')"></td>
+                    <td class="hk-cell mono" x-text="a.subscription"></td>
+                    <td class="hk-cell hk-num" x-text="a.backlog"></td>
+                    <td class="hk-cell" x-text="a.lastActive ? fmtDate(a.lastActive) : 'never'"></td>
+                    <td class="hk-cell">
+                      <span
+                        class="tag"
+                        :class="a.automatic ? 'tag-blue' : ''"
+                        x-text="a.automatic ? 'deletes it' : 'by hand only'"
+                      ></span>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </section>
+        </template>
+      </div>
+    </template>
+
+    <!-- Dead letters -->
+    <template x-if="cons.tab === 'deadletters'">
+      <div>
+        <template x-if="cons.dlqLoading && cons.dlqs.length === 0"
+          ><div class="dlq-loading"><div class="spinner"></div></div
+        ></template>
+        <template x-if="!cons.dlqLoading && cons.dlqs.length === 0">
+          <div class="card empty"><p>No dead-letter topic known yet.</p></div>
+        </template>
+        <div class="dlq-layout" x-show="cons.dlqs.length > 0">
+          <ul class="dlq-list">
+            <template x-for="d in cons.dlqs" :key="d.topic">
+              <li>
+                <button
+                  type="button"
+                  class="dlq-item"
+                  :class="{ selected: cons.open === d.topic }"
+                  @click="peekDeadLetters(d.topic)"
+                  title="Show its messages (a peek, recorded in the audit log)"
+                >
+                  <span class="mono dlq-topic" x-text="d.topic"></span>
+                  <span class="muted dlq-from" x-text="d.from"></span>
+                  <span
+                    class="backlog-count"
+                    :class="{ zero: !d.backlog }"
+                    x-text="d.missing ? 'not created yet' : fmtNum(d.backlog) + ' message(s)'"
+                  ></span>
+                </button>
+              </li>
+            </template>
+          </ul>
+          <section class="card dlq-messages">
+            <template x-if="!cons.open"><p class="muted">Choose a dead-letter topic to see its messages.</p></template>
+            <template x-if="cons.open">
+              <div>
+                <div class="dlq-head">
+                  <div class="mono dlq-open-topic" x-text="cons.open"></div>
+                  <div class="consumer-actions">
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-xs"
+                      :disabled="cons.busy"
+                      @click="peekDeadLetters(cons.open)"
+                    >
+                      ↺ Peek
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-xs"
+                      :disabled="cons.busy || cons.messages.length === 0"
+                      @click="deadLetterAction('send-back-all')"
+                    >
+                      Send all back
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger btn-xs"
+                      :disabled="cons.busy || cons.messages.length === 0"
+                      @click="deadLetterAction('discard-all')"
+                    >
+                      Discard all
+                    </button>
+                  </div>
+                </div>
+                <template x-if="cons.peeking"
+                  ><div class="dlq-peek-loading"><div class="spinner"></div></div
+                ></template>
+                <template x-if="!cons.peeking && cons.messages.length === 0"
+                  ><p class="muted">The DLQ is empty.</p></template
+                >
+                <template x-for="m in cons.messages" :key="m.messageId">
+                  <div class="dlq-message">
+                    <div class="dlq-message-head">
+                      <span class="mono" x-text="m.messageId"></span>
+                      <span class="muted" x-text="fmtDate(m.publishTime)"></span>
+                      <span class="consumer-actions">
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-xs"
+                          :disabled="cons.busy || !m.properties?.REAL_TOPIC"
+                          :title="m.properties?.REAL_TOPIC ? 'Send it back to ' + m.properties.REAL_TOPIC : 'Its original topic is unknown'"
+                          @click="deadLetterAction('send-back', m)"
+                        >
+                          Send back
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-danger btn-xs"
+                          :disabled="cons.busy"
+                          @click="deadLetterAction('discard', m)"
+                        >
+                          Discard
+                        </button>
+                      </span>
+                    </div>
+                    <div class="dlq-meta">
+                      <template x-if="m.properties?.REAL_TOPIC"
+                        ><span>from <span class="mono" x-text="m.properties.REAL_TOPIC"></span></span
+                      ></template>
+                      <template x-if="m.properties?.DLQ_REASON"
+                        ><span>· <span x-text="m.properties.DLQ_REASON"></span></span
+                      ></template>
+                      <template x-if="m.key"
+                        ><span>· key <span class="mono" x-text="m.key"></span></span
+                      ></template>
+                    </div>
+                    <pre class="dlq-payload" x-text="truncate(m.payload, 600)"></pre>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </section>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>

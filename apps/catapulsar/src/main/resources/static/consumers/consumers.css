@@ -1,0 +1,189 @@
+/* Consumers and dead letters (ADR 0015, orch.md decision 154). */
+
+.consumer-card {
+  margin-bottom: 14px;
+}
+
+.consumer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.consumer-title {
+  font-weight: 700;
+  color: var(--accent2);
+}
+
+.consumer-sub {
+  font-size: 12px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.consumer-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.consumer-reason {
+  font-size: 11px;
+  margin-top: 3px;
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+
+.consumer-stale {
+  opacity: 0.5;
+}
+
+.dlq-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 340px) 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (width <= 900px) {
+  .dlq-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dlq-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dlq-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.dlq-item.selected {
+  border-color: var(--accent);
+}
+
+.dlq-topic {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.dlq-from {
+  font-size: 11px;
+}
+
+.dlq-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+
+.dlq-message {
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+}
+
+.dlq-message-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.dlq-message-head .consumer-actions {
+  margin-left: auto;
+}
+
+.dlq-meta {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 4px 0;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.dlq-payload {
+  margin: 4px 0 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+}
+
+.consumers-panel .muted {
+  color: var(--muted);
+}
+
+.dlq-item .backlog-count {
+  font-size: 13px;
+}
+
+/* Former inline styles (G-20) */
+.consumers-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent2);
+}
+
+.consumers-subtitle {
+  font-size: 12px;
+}
+
+.consumers-refresh-btn {
+  font-size: 12px;
+}
+
+.consumers-loading {
+  text-align: center;
+  padding: 40px;
+}
+
+.empty .consumers-error {
+  color: var(--danger);
+}
+
+.dlq-loading {
+  text-align: center;
+  padding: 40px;
+}
+
+.dlq-open-topic {
+  font-size: 12px;
+}
+
+.dlq-peek-loading {
+  text-align: center;
+  padding: 24px;
+}

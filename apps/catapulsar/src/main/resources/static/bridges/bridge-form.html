@@ -1,0 +1,235 @@
+<!-- ══ Bridge form modal ══════════════════════════════════════════════════ -->
+<template x-if="bridges.form !== null">
+  <div class="overlay" @click.self="closeBridgeForm()">
+    <div
+      class="bridge-form-box"
+      data-testid="bridge-form"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="bridge-form-title"
+    >
+      <div class="settings-title">
+        <span
+          id="bridge-form-title"
+          x-text="bridges.form && bridges.form.id ? '✏️ Edit Bridge' : '⇌ New Bridge'"
+        ></span>
+        <button type="button" class="close-btn" @click="closeBridgeForm()">✕</button>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="bridge-name">Name *</label>
+          <input
+            id="bridge-name"
+            type="text"
+            x-model="bridges.form.name"
+            data-testid="bridge-form-name"
+            placeholder="e.g. orders-to-dlq"
+            x-name-chars="cataponte"
+            title='Spaces and other characters a name cannot have become "-" as you type'
+            @input="onBridgeNameInput()"
+            @keydown.enter="saveBridge()"
+          />
+        </div>
+        <div class="field">
+          <label for="bridge-description">Description</label>
+          <input id="bridge-description" type="text" x-model="bridges.form.description" placeholder="Optional" />
+        </div>
+      </div>
+
+      <div class="field bridge-form-area-field">
+        <label for="bridge-area">Area</label>
+        <template x-if="bridges.form.system">
+          <div class="muted bridge-form-area-system">System — system bridges always stay in System.</div>
+        </template>
+        <template x-if="!bridges.form.system">
+          <div>
+            <select
+              id="bridge-area"
+              x-model="bridges.form.areaId"
+              @change="bridges.form.areaId = bridges.form.areaId || null"
+            >
+              <option value="">Bridges (no area)</option>
+              <template x-for="a in bridges.areas" :key="a.id">
+                <option :value="a.id" :selected="bridges.form.areaId === a.id" x-text="a.name"></option>
+              </template>
+            </select>
+            <template x-if="areaById(bridges.form.areaId)">
+              <div class="muted bridge-form-area-patterns">
+                Topics are limited to
+                <span
+                  class="mono"
+                  x-text="(areaById(bridges.form.areaId).patterns || []).join(', ') || 'every topic'"
+                ></span>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+
+      <div class="form-section-label">⬅ Source</div>
+      <div class="field bridge-form-source-field">
+        <label>Topic *</label>
+        <div
+          class="topic-picker-selected"
+          :class="{empty: !bridges.form.source.topic}"
+          x-text="bridges.form.source.topic || 'no topic selected'"
+        ></div>
+        <input
+          type="text"
+          x-model="bridges.srcFilter"
+          aria-label="Filter source topics"
+          placeholder="filter topics…"
+          class="topic-picker-filter"
+        />
+        <div class="sub-picker topic-picker">
+          <template x-if="bridges.topicsLoading">
+            <div class="sub-picker-empty"><span class="spinner bridge-form-source-spinner"></span> loading topics…</div>
+          </template>
+          <template
+            x-if="!bridges.topicsLoading && filteredTopics(bridges.srcFilter, bridges.form.destinations.map(d => d.topic)).length === 0"
+          >
+            <div class="sub-picker-empty">no topics found</div>
+          </template>
+          <template
+            x-for="t in filteredTopics(bridges.srcFilter, bridges.form.destinations.map(d => d.topic))"
+            :key="t"
+          >
+            <div
+              class="sub-picker-item"
+              data-testid="bridge-form-source-topic"
+              :class="{ selected: bridges.form.source.topic === t }"
+              role="button"
+              tabindex="0"
+              :aria-pressed="bridges.form.source.topic === t"
+              @click="bridges.form.source.topic = t"
+              @keydown.enter.prevent="bridges.form.source.topic = t"
+              @keydown.space.prevent="bridges.form.source.topic = t"
+              :title="t"
+              x-text="t"
+            ></div>
+          </template>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="bridge-subscription">Subscription name *</label>
+          <input
+            id="bridge-subscription"
+            type="text"
+            x-model="bridges.form.source.subscription"
+            placeholder="cataponte-<bridge name>"
+            x-name-chars="cataponte"
+            @input="bridges.form.subAuto = false"
+            title="Must be unique for this source topic: two bridges on one subscription would split its messages"
+          />
+        </div>
+        <div class="field bridge-form-type-field">
+          <label for="bridge-subscription-type">Type</label>
+          <select id="bridge-subscription-type" x-model="bridges.form.source.subscriptionType">
+            <option value="Shared">Shared</option>
+            <option value="Failover">Failover</option>
+            <option value="Key_Shared">Key_Shared</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-section-label">➡ Destination</div>
+      <div class="field bridge-form-dest-field">
+        <label
+          >Topics *
+          <span class="bridge-form-dest-count" x-text="'(' + bridges.form.destinations.length + ' selected)'"></span
+        ></label>
+        <div class="topic-chips" :class="{empty: bridges.form.destinations.length === 0}">
+          <template x-if="bridges.form.destinations.length === 0">
+            <span>no topic selected — choose one or more</span>
+          </template>
+          <template x-for="d in bridges.form.destinations" :key="d.topic">
+            <span class="topic-chip" :title="d.topic">
+              <span class="topic-chip-name" x-text="d.topic"></span>
+              <button
+                type="button"
+                class="topic-chip-x"
+                @click="toggleDestination(d.topic)"
+                title="Remove"
+                aria-label="Remove destination"
+              >
+                ✕
+              </button>
+            </span>
+          </template>
+        </div>
+        <input
+          type="text"
+          x-model="bridges.dstFilter"
+          aria-label="Filter destination topics"
+          placeholder="filter topics…"
+          class="topic-picker-filter"
+        />
+        <div class="sub-picker topic-picker">
+          <template x-if="bridges.topicsLoading">
+            <div class="sub-picker-empty"><span class="spinner bridge-form-dest-spinner"></span> loading topics…</div>
+          </template>
+          <template
+            x-if="!bridges.topicsLoading && filteredTopics(bridges.dstFilter, bridges.form.source.topic).length === 0"
+          >
+            <div class="sub-picker-empty">no topics found</div>
+          </template>
+          <template x-for="t in filteredTopics(bridges.dstFilter, bridges.form.source.topic)" :key="t">
+            <div
+              class="sub-picker-item topic-multi-item"
+              data-testid="bridge-form-dest-topic"
+              :class="{ selected: isDestSelected(t) }"
+              role="button"
+              tabindex="0"
+              :aria-pressed="isDestSelected(t)"
+              @click="toggleDestination(t)"
+              @keydown.enter.prevent="toggleDestination(t)"
+              @keydown.space.prevent="toggleDestination(t)"
+              :title="t"
+            >
+              <span class="topic-check" x-text="isDestSelected(t) ? '✓' : ''"></span>
+              <span class="topic-multi-name" x-text="t"></span>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div class="form-section-label">Options</div>
+      <div class="bridge-form-options">
+        <label class="checkbox-label">
+          <input type="checkbox" x-model="bridges.form.preserveKey" /> Preserve message key
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" x-model="bridges.form.preserveProperties" /> Preserve properties
+        </label>
+        <label class="checkbox-label"> <input type="checkbox" x-model="bridges.form.enabled" /> Enabled on save </label>
+        <label class="checkbox-label" title="Keep source order on every destination (needs Failover or Key_Shared)">
+          <input type="checkbox" x-model="bridges.form.ordered" @change="onOrderedChange()" /> Keep message order
+        </label>
+      </div>
+      <div class="warn-note" x-show="orderedOnShared()">
+        Ordered bridges need a Failover or Key_Shared subscription — a Shared subscription cannot keep order.
+      </div>
+      <div class="warn-note" x-show="formOutsideTopics().length > 0">
+        Outside the area's patterns: <span class="mono" x-text="formOutsideTopics().join(', ')"></span>. Choose other
+        topics, another area, or change the area's patterns.
+      </div>
+
+      <div class="divider"></div>
+      <div class="bridge-form-actions">
+        <button type="button" class="btn btn-secondary" @click="closeBridgeForm()">Cancel</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-testid="bridge-form-save"
+          @click="saveBridge()"
+          :disabled="!bridgeFormValid() || bridges.formSaving"
+        >
+          <template x-if="bridges.formSaving"><span class="spinner"></span></template>
+          Save Bridge
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
