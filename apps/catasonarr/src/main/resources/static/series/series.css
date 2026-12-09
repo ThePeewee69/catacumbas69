@@ -1,0 +1,513 @@
+/* The series grid (posters as Seerr's title cards), a series' page (its fanart fading into the page), its episodes,
+   renames and deleting files. */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 1.25rem;
+}
+
+.card {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--panel);
+  border-radius: var(--radius);
+  outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
+  box-shadow: var(--shadow);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    outline-color 0.2s;
+}
+
+/* The browser lays out and paints only the cards near the screen (orch.md decision 128) */
+.grid > .card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 300px;
+}
+
+.card:hover,
+.card:focus-visible {
+  outline-color: #6b7280;
+  transform: scale(1.04);
+  box-shadow: var(--shadow-lift);
+}
+
+.card img,
+.poster-missing {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  background: linear-gradient(160deg, #374151, #1f2937);
+}
+
+.card-status {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.1rem 0.55rem;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgb(124 58 237 / 85%);
+  border-radius: 999px;
+}
+
+.card-status.ended {
+  background: rgb(75 85 99 / 90%);
+}
+
+.card-state {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--success-solid);
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 40%);
+}
+
+.card-state.partial {
+  background: var(--warning-solid);
+}
+
+.card-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0.75rem 0.75rem 1rem;
+  background: linear-gradient(180deg, rgb(17 24 39 / 0%) 30%, rgb(17 24 39 / 92%) 80%);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.card:hover .card-overlay,
+.card:focus-visible .card-overlay {
+  opacity: 1;
+}
+
+.card-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.card-original {
+  font-size: 12px;
+  font-style: italic;
+  color: #d1d5db;
+}
+
+.card-overlay .muted {
+  font-size: 12px;
+  color: #d1d5db;
+}
+
+.card-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  margin: 0;
+  border-radius: 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.05rem 0.6rem;
+  font-size: 12px;
+  font-weight: 500;
+  color: #d1d5db;
+  background: var(--panel-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+
+.badge.on {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: transparent;
+}
+
+/* The scores and qualities of a series' files, on its page (orch.md decision 151) */
+.on-disk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin: 0.25rem 0;
+}
+
+.form-note {
+  margin: -0.4rem 0 0;
+}
+
+.indexer-test {
+  max-width: 520px;
+  margin-top: 0.2rem;
+  color: var(--muted);
+}
+
+.indexer-test:empty {
+  display: none;
+}
+
+.indexer-test.passed {
+  color: var(--success);
+}
+
+.indexer-test.failed {
+  color: var(--danger);
+}
+
+.indexer-off {
+  max-width: 520px;
+  margin-top: 0.2rem;
+  color: var(--warning);
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  margin: -0.5rem -1.75rem 1.5rem;
+  padding: 2rem 1.75rem 0.5rem;
+}
+
+.hero-backdrop {
+  position: absolute;
+  inset: -64px 0 0;
+  z-index: -1;
+  background-position: center 20%;
+  background-size: cover;
+  mask-image: linear-gradient(180deg, rgb(0 0 0 / 55%) 0%, rgb(0 0 0 / 25%) 55%, transparent 100%);
+}
+
+.detail {
+  display: flex;
+  gap: 1.75rem;
+  align-items: flex-end;
+}
+
+.detail img,
+.detail .poster-missing {
+  flex: none;
+  width: 200px;
+  border-radius: var(--radius);
+  outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
+  box-shadow: var(--shadow-lift);
+}
+
+.detail-title {
+  margin: 0 0 0.5rem;
+  font-size: 2.1rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.detail-year {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.detail-original {
+  margin: -0.35rem 0 0.6rem;
+  font-size: 14px;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+/* An episode's information (orch.md decision 143) */
+dialog.episode-info-dialog {
+  width: min(760px, 94vw);
+}
+
+.episode-info {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.episode-info h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.fact-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0;
+}
+
+.fact-list dt {
+  color: var(--muted);
+}
+
+.fact-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.path-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.overview {
+  max-width: 60rem;
+  color: #d1d5db;
+}
+
+.season {
+  margin-bottom: 1rem;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.season-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.7rem 1rem;
+  background: rgb(55 65 81 / 45%);
+  border-bottom: 1px solid var(--border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+td,
+th {
+  padding: 0.55rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+tbody tr:hover {
+  background: rgb(55 65 81 / 35%);
+}
+
+/* Where an episode's download stands (decision 137) */
+.queue-badge {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+.queue-downloading {
+  color: #93c5fd;
+  background: rgb(96 165 250 / 15%);
+}
+
+.queue-queued,
+.queue-pending {
+  color: var(--muted);
+  background: var(--panel-soft);
+}
+
+.queue-import {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.queue-failed {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.queue-bar {
+  display: block;
+  width: 120px;
+  height: 4px;
+  overflow: hidden;
+  background: rgb(55 65 81 / 85%);
+  border-radius: 999px;
+}
+
+.queue-bar i {
+  display: block;
+  height: 100%;
+  background: #60a5fa;
+  transition: width 0.6s;
+}
+
+@media (hover: none) {
+  .card-overlay {
+    opacity: 1;
+    background: linear-gradient(180deg, rgb(17 24 39 / 0%) 55%, rgb(17 24 39 / 92%) 90%);
+  }
+
+  .card-overlay .muted {
+    display: none;
+  }
+}
+
+@media (width <= 768px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 0.9rem;
+  }
+
+  .hero {
+    margin: -0.5rem -1rem 1.25rem;
+    padding: 1.5rem 1rem 0.5rem;
+  }
+
+  .detail {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .detail img,
+  .detail .poster-missing {
+    width: 140px;
+  }
+
+  .detail-title {
+    font-size: 1.6rem;
+  }
+}
+
+/* A rename's preview (orch.md decision 147): the names, the folder and each file, old above new */
+dialog.rename-dialog {
+  width: min(900px, 95vw);
+}
+
+.rename {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.rename-section {
+  margin: 1rem 0 0.4rem;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.rename-names {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.rename-warnings {
+  margin: 0.75rem 0;
+  padding-left: 1.2rem;
+  color: #fbbf24;
+}
+
+.rename-files,
+.rename-list {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.rename-file {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  background: rgb(55 65 81 / 35%);
+}
+
+.rename-file > span {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.rename-file code,
+.rename-move code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.rename-old {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.rename-series summary {
+  cursor: pointer;
+  padding: 0.3rem 0;
+}
+
+.rename-series .rename-file {
+  display: grid;
+  margin: 0.25rem 0 0.25rem 1.6rem;
+}
+
+/* Deleting files or a series: the files to tick and the torrents that go with them (orch.md decision 157) */
+.file-picks {
+  max-height: 40vh;
+  overflow: auto;
+  padding-left: 0;
+  list-style: none;
+}
+
+.file-pick {
+  padding: 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+
+.torrent-list {
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+/* The series that upgrade by themselves (orch.md decision 161): their mark in Cutoff unmet, and the list to choose */
+.badge.upgrading {
+  margin-left: 0.5rem;
+  color: var(--accent);
+}
+
+.upgrades-list {
+  min-width: min(420px, 80vw);
+  max-height: 50vh;
+}

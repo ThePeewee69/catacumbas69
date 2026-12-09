@@ -28,7 +28,7 @@ profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: th
 (the queue in batches; the torrents' events), 157 (metrics, alerts, dashboard; *Replace…*; torrent leftovers),
 158 (Wanted by series; *By task*; the pages' subscription non-durable), 160 (*Rescan all*; files found on disk),
 161 (automatic upgrades only for the series that say so), 163 (a monitor option applied to series already there;
-the Series page's filters) and 164 (the search on one row, the actions on another).
+the Series page's filters), 164 (the search on one row, the actions on another) and 165 (the page's code by area).
 
 ## Status
 
@@ -396,6 +396,28 @@ TMDB add `;CATASONARR_TMDB_TOKEN=<token>` (never in Git).
 (Testcontainers; `SeriesApiIT` adds a series the way Overseerr does against a fake TVmaze, and imports quality rows
 from Sonarr). The page's HTML, CSS and JavaScript are linted and formatted as Catapulsar's (ESLint, Stylelint,
 html-validate, Prettier; `npm run format` fixes the formatting).
+
+## The page's code
+
+Plain HTML, CSS and JavaScript, no framework and no build (decision 165), in `src/main/resources/static/`, one
+folder per area of the page with its scripts and its styles side by side:
+
+| Folder | What it holds |
+|---|---|
+| `core/` | What every page uses: calls to Catasonarr (`api.js`), building elements and dialogs (`dom.js`), formats, sorted lists, the folder browser, tooltips, loading and errors, live updates, the session, scores; the base styles, the bars and tabs, tables, dialogs |
+| `series/` | The Series page (`list.js`), a series' page and its episodes, posters, names, renames, monitoring and upgrades, editing and deleting |
+| `add/`, `import/` | Add series, Import library |
+| `calendar/` | The calendar (`calendar.js`) and its month, week and agenda (`views.js`) |
+| `wanted/` | Missing and Cutoff unmet (`wanted.js`), Upgrading (`upgrading.js`) |
+| `activity/` | The queue, the history and the blocklist |
+| `search/` | Interactive search |
+| `settings/` | Each settings tab in its file; `settings.js` has the tabs and what they share |
+| `system/` | System → Tasks, its dashboard, and the badge of what runs |
+
+The scripts are classic scripts, listed in `index.html` in order: each only declares (functions, constants, the
+state it keeps) and `main.js`, last, starts the page. A name is declared once across all of them; ESLint is told
+each file's neighbours' names, so a name used and declared nowhere, or declared twice, fails the lint. `main.css`
+imports each area's styles in order: the later win where two say the same.
 
 ## Deploy
 

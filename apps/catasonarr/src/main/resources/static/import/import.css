@@ -1,0 +1,48 @@
+/* Import library (orch.md decision 115). */
+
+table.import {
+  overflow: hidden;
+  background: var(--panel);
+  border-radius: var(--radius);
+}
+
+table.import td {
+  vertical-align: middle;
+}
+
+.folder-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.match {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.match-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.thumb {
+  flex: none;
+  width: 40px;
+  height: 60px;
+  overflow: hidden;
+  background: linear-gradient(160deg, #374151, #1f2937);
+  border-radius: 6px;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+tr.imported {
+  opacity: 0.55;
+}

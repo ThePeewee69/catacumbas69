@@ -1,0 +1,336 @@
+// Activity → Queue (orch.md decisions 122 and 156): the downloads, in batches.
+
+/**
+ * Seconds from Sonarr's time left.
+ *
+ * @param {string} [left] e.g. 02:38:45, or 1.02:38:45 with days
+ * @returns {number} the seconds; unknown last
+ */
+function secondsLeft(left) {
+  if (!left) {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  const [days, clock] = left.includes('.') ? left.split('.') : ['0', left];
+  const [h, m, sec] = clock.split(':').map(Number);
+  return Number(days) * 86400 + h * 3600 + m * 60 + (sec || 0);
+}
+
+/** The queue's columns: key, heading, highest first. */
+const QUEUE_COLUMNS = [
+  [null, ''],
+  ['series', 'Series'],
+  ['episode', 'Episode'],
+  ['title', 'Release'],
+  ['quality', 'Quality', true],
+  ['state', 'State'],
+  ['progress', 'Progress', true],
+  ['timeleft', 'Time left'],
+  ['client', 'Client'],
+  [null, ''],
+];
+
+/** What each of the queue's columns sorts by. */
+const QUEUE_SORT = {
+  series: (q) => (q.series ? q.series.sortTitle || q.series.title : ''),
+  episode: (q) => [
+    q.series ? q.series.sortTitle || q.series.title : '',
+    q.episode ? q.episode.seasonNumber : -1,
+    q.episode ? q.episode.episodeNumber : -1,
+  ],
+  title: (q) => q.title,
+  quality: (q) => qualityOrder(q.quality),
+  state: (q) => queueStateText(q),
+  progress: (q) => (q.size ? (q.size - q.sizeleft) / q.size : 0),
+  timeleft: (q) => secondsLeft(q.timeleft),
+  client: (q) => [q.downloadClient, q.indexer].filter(Boolean).join(' · '),
+};
+
+/**
+ * What the queue says of an item's state.
+ *
+ * @param {object} q the queue item
+ * @returns {string} e.g. downloading, importPending, held back (delay profile)
+ */
+function queueStateText(q) {
+  return q.status === 'delay' ? 'held back (delay profile)' : q.trackedDownloadState || q.status;
+}
+
+/** The queue's next reading, so only one is waiting. */
+let queueTimer;
+
+/** The queue items ticked for a batch (orch.md decision 156), kept while the queue is read again. */
+const queueSelected = new Set();
+
+/**
+ * The queue: each download's episodes, with its progress, state and messages; held-back releases too.
+ *
+ * @param {HTMLElement} tabs the tabs
+ */
+async function queueView(tabs) {
+  const mine = generation;
+  const data = await api(
+    'GET',
+    '/api/v3/queue?page=1&pageSize=500&includeSeries=true&includeEpisode=true&includeUnknownSeriesItems=true',
+  );
+  const rowOf = (q) => {
+    const done = q.size ? Math.round(((q.size - q.sizeleft) / q.size) * 100) : 0;
+    const messages = (q.statusMessages || []).flatMap((m) => m.messages.map((text) => `${m.title}: ${text}`));
+    if (q.stalled) {
+      messages.push('Stalled: the torrent finds no one to download from'); // orch.md decision 157
+    }
+    const state = queueStateText(q);
+    const tick = tickBox(queueSelected.has(q.id), 'Tick it for Grab selected or Remove selected');
+    tick.setAttribute('aria-label', `Select ${q.title}`);
+    tick.addEventListener('change', () => {
+      if (tick.checked) {
+        queueSelected.add(q.id);
+      } else {
+        queueSelected.delete(q.id);
+      }
+      showSelection();
+    });
+    ticks.set(q.id, tick);
+    return el('tr', { className: q.trackedDownloadStatus === 'ok' ? '' : q.trackedDownloadStatus }, [
+      el('td', { className: 'select' }, [tick]),
+      el('td', {}, [
+        q.series
+          ? el('a', { href: `#/series/${q.seriesId}`, textContent: q.series.title, tip: 'Open the series' })
+          : '?',
+      ]),
+      el('td', { textContent: q.episode ? `${episodeCode(q.episode)} ${q.episode.title || ''}` : '' }),
+      el('td', { className: 'release-title', textContent: q.title }),
+      el('td', { textContent: qualityName(q.quality) }),
+      el('td', {}, [
+        el('div', { textContent: state }),
+        ...messages.map((m) => el('div', { className: 'muted small', textContent: m })),
+      ]),
+      el('td', {}, [
+        el('div', { className: 'progress', title: `${done}%` }, [el('span', { style: `width:${done}%` })]),
+        el('div', { className: 'muted small', textContent: `${done}% of ${bytes(q.size)}` }),
+      ]),
+      el('td', { textContent: q.timeleft || '—' }),
+      el('td', { textContent: [q.downloadClient, q.indexer].filter(Boolean).join(' · ') }),
+      el('td', { className: 'actions' }, [
+        q.downloadId
+          ? null
+          : button('Grab now', 'Grab this held-back release now, without waiting', async () => {
+              try {
+                await api('POST', `/api/v3/queue/grab/${q.id}`);
+                toast('Grabbed');
+                route();
+              } catch (e) {
+                toast(e.message, true);
+              }
+            }),
+        q.stalled
+          ? button('Replace…', 'Give up this stalled release and search for another; asks first', () =>
+              replaceInQueue(q, data.records),
+            )
+          : null,
+        button(
+          'Remove…',
+          'Remove this download (all its episodes) from the queue; asks what else to do',
+          () => removeFromQueue([q]),
+          'danger',
+        ),
+      ]),
+    ]);
+  };
+  // A batch: the items ticked, kept while the queue is read again (orch.md decision 156)
+  const present = new Set(data.records.map((q) => q.id));
+  [...queueSelected].filter((id) => !present.has(id)).forEach((id) => queueSelected.delete(id));
+  const ticks = new Map();
+  const selected = () => data.records.filter((q) => queueSelected.has(q.id));
+  const allTick = tickBox(false, 'Tick every item, or none');
+  allTick.setAttribute('aria-label', 'Select every item');
+  allTick.addEventListener('change', () => {
+    data.records.forEach((q) => (allTick.checked ? queueSelected.add(q.id) : queueSelected.delete(q.id)));
+    showSelection();
+  });
+  const seriesPick = el('select', { tip: 'Tick every item of a series' }, [
+    el('option', { value: '', textContent: 'Select a series…' }),
+    ...[...new Map(data.records.filter((q) => q.series).map((q) => [q.seriesId, q.series.title])).entries()]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([id, title]) => el('option', { value: String(id), textContent: title })),
+  ]);
+  seriesPick.setAttribute('aria-label', 'Tick every item of a series');
+  seriesPick.addEventListener('change', () => {
+    data.records.filter((q) => String(q.seriesId) === seriesPick.value).forEach((q) => queueSelected.add(q.id));
+    seriesPick.value = '';
+    showSelection();
+  });
+  const count = el('span', { className: 'muted' });
+  const grabSelected = button('Grab selected', 'Grab the ticked held-back releases now, without waiting', async () => {
+    const held = selected().filter((q) => !q.downloadId);
+    try {
+      await api('POST', '/api/v3/queue/grab/bulk', { ids: held.map((q) => q.id) });
+      held.forEach((q) => queueSelected.delete(q.id));
+      toast(`Grabbed ${held.length}`);
+      route();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+  const removeSelected = button(
+    'Remove selected…',
+    'Remove the ticked items from the queue; asks what else to do',
+    () => removeFromQueue(selected()),
+    'danger',
+  );
+  const clearSelection = button('Clear', 'Untick every item', () => {
+    queueSelected.clear();
+    showSelection();
+  });
+  const showSelection = () => {
+    const chosen = selected();
+    ticks.forEach((box, id) => (box.checked = queueSelected.has(id)));
+    allTick.checked = chosen.length > 0 && chosen.length === data.records.length;
+    allTick.indeterminate = chosen.length > 0 && chosen.length < data.records.length;
+    count.textContent = chosen.length ? `${chosen.length} selected` : '';
+    grabSelected.disabled = !chosen.some((q) => !q.downloadId);
+    removeSelected.disabled = chosen.length === 0;
+    clearSelection.disabled = chosen.length === 0;
+  };
+  // Each column sorts in the browser, as the whole queue is here; the order is kept (orch.md decision 139)
+  const order = activityOrder('queue', { sort: null, desc: false });
+  const thead = el('thead');
+  const tbody = el('tbody');
+  // Each row is made once: a new order only moves them (orch.md decision 142)
+  const made = new Map(data.records.map((q) => [q, rowOf(q)]));
+  const draw = () => {
+    const headings = sortingHeadings(QUEUE_COLUMNS, order, 'queue', draw);
+    headings.firstChild.replaceChildren(allTick);
+    headings.firstChild.className = 'select';
+    thead.replaceChildren(headings);
+    tbody.replaceChildren(...sortedRecords(data.records, QUEUE_SORT, order).map((q) => made.get(q)));
+  };
+  draw();
+  const toolbar = el('div', { className: 'toolbar' }, [
+    button('Refresh', 'Read the download clients now (done every minute anyway)', async () => {
+      await command({ name: 'RefreshMonitoredDownloads' }, 'Reading the clients');
+      setTimeout(route, 2000);
+    }),
+    button('RSS sync', 'Read every indexer’s newest releases now and grab what is wanted', () =>
+      command({ name: 'RssSync' }, 'RSS sync'),
+    ),
+    el('span', { className: 'muted', textContent: `${data.totalRecords} items` }),
+    el('span', { className: 'queue-batch' }, [seriesPick, count, grabSelected, removeSelected, clearSelection]),
+  ]);
+  showSelection();
+  page.replaceChildren(
+    activityHead(tabs, toolbar),
+    data.records.length
+      ? el('table', { className: 'activity sticky-head' }, [thead, tbody])
+      : el('p', { className: 'empty', textContent: 'Nothing is downloading.' }),
+  );
+  onChange = (change) => {
+    if (
+      ['download', 'queue', 'release', 'episodefile', 'blocklist', 'torrent', 'pendingrelease'].includes(change.entity)
+    ) {
+      redraw(() => queueView(tabs));
+    }
+  };
+  const tick = () => {
+    if (mine !== generation) {
+      return; // another page by now
+    }
+    if (document.querySelector('dialog[open]')) {
+      setTimeout(tick, 20000);
+    } else {
+      redraw(() => queueView(tabs));
+    }
+  };
+  clearTimeout(queueTimer);
+  queueTimer = setTimeout(tick, 20000);
+}
+
+/**
+ * Replaces a stalled download (orch.md decision 157): its torrent and files go from the client, the release goes to
+ * the blocklist (ticked by default) and another is searched for its episodes.
+ *
+ * @param {object} q the queue item
+ * @param {Array<object>} all every queue item, for the download's other episodes
+ */
+function replaceInQueue(q, all) {
+  const block = tickBox(true, 'Blocklist the release, so the search does not grab it again');
+  const episodeIds = [
+    ...new Set(all.filter((o) => o.downloadId === q.downloadId && o.episodeId).map((o) => o.episodeId)),
+  ];
+  const go = async () => {
+    try {
+      // With the blocklist Catasonarr searches again itself; without it the search is asked here
+      await api(
+        'DELETE',
+        `/api/v3/queue/${q.id}?removeFromClient=true&blocklist=${block.checked}&skipRedownload=false`,
+      );
+      if (!block.checked && episodeIds.length) {
+        await api('POST', '/api/v3/command', { name: 'EpisodeSearch', episodeIds });
+      }
+      dialog.close();
+      toast('Removed; searching for another release');
+      route();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const dialog = modal(`Replace ${q.title}?`, [
+    el('p', {
+      textContent:
+        'Its torrent finds no one to download from. The torrent and its files are removed from the download ' +
+        'client, then another release is searched for its episodes.',
+    }),
+    el('div', { className: 'form' }, [...formRow('Blocklist the release', block)]),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without replacing', () => dialog.close()),
+      button('Replace', 'Remove it and search for another', go, 'danger'),
+    ]),
+  ]);
+}
+
+/**
+ * Asks how to remove queue items, and removes them: one, or a batch (orch.md decision 156). A download goes whole,
+ * with all its episodes; the torrent and its files go from the client too, unless unticked.
+ *
+ * @param {Array<object>} items the queue items
+ */
+function removeFromQueue(items) {
+  const fromClient = tickBox(true, 'Also remove the torrents and their files from the download client');
+  const block = tickBox(false, 'Blocklist the releases, so they are never grabbed again');
+  const skip = tickBox(false, 'With the blocklist, do not search for other releases');
+  const downloads = new Set(items.filter((q) => q.downloadId).map((q) => q.downloadId)).size;
+  const held = items.filter((q) => !q.downloadId).length;
+  const go = async () => {
+    try {
+      const query = `removeFromClient=${fromClient.checked}&blocklist=${block.checked}&skipRedownload=${skip.checked}`;
+      if (items.length === 1) {
+        await api('DELETE', `/api/v3/queue/${items[0].id}?${query}`);
+      } else {
+        await api('DELETE', `/api/v3/queue/bulk?${query}`, { ids: items.map((q) => q.id) });
+      }
+      items.forEach((q) => queueSelected.delete(q.id));
+      dialog.close();
+      toast(items.length === 1 ? 'Removed' : `Removed ${items.length} items`);
+      route();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const what = [
+    downloads ? `${downloads} download${downloads === 1 ? '' : 's'}` : '',
+    held ? `${held} held-back release${held === 1 ? '' : 's'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' and ');
+  const title = items.length === 1 ? `Remove ${items[0].title}?` : `Remove ${items.length} items (${what})?`;
+  const dialog = modal(title, [
+    el('div', { className: 'form' }, [
+      ...formRow('Remove from the client', fromClient),
+      ...formRow('Blocklist the release', block),
+      ...formRow('Do not search again', skip),
+    ]),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Close without removing', () => dialog.close()),
+      button('Remove', 'Remove it from the queue as ticked', go, 'danger'),
+    ]),
+  ]);
+}

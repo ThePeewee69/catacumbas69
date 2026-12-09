@@ -228,7 +228,7 @@ Standard: **WHATWG HTML Living Standard**, **WCAG 2.2 level AA** for accessibili
 - **HTML-3 [MUST]** Lowercase element and attribute names, double-quoted attribute values, 2-space
   indent, one top-level section per feature with a comment banner (`<!-- ══ Bridges ══ -->`).
 - **HTML-4 [MUST]** No inline `style=""` except for one-off values computed by Alpine bindings; styling
-  goes in `catapulsar.css` classes. No inline `<script>` blocks.
+  goes in the area's CSS classes. No inline `<script>` blocks.
 - **HTML-5 [MUST]** Enforced with **html-validate** (`html-validate:recommended` +
   `html-validate:a11y`, plus `input-missing-label` for HTML-2), with a small plugin
   (`apps/catapulsar/html-validate-alpine.mjs`) that tells it what Alpine adds: `:attr` is the attribute `attr`
@@ -252,6 +252,12 @@ structure), formatted by **Prettier** defaults (2 spaces, single quotes, semicol
   state drives the DOM.
 - **JS-6 [MUST]** Enforced with **ESLint** (`eslint:recommended`, `browser` env, `Alpine` global, JS-1, and
   **eslint-plugin-jsdoc** for JS-4) and **Prettier --check**.
+- **JS-7 [MUST]** A page's code is split by area, not kept in one file (decision 165): one folder per area of the
+  page (`series/`, `settings/`, …) with its scripts and styles, `core/` for what all share. Classic scripts, no
+  build: each only declares, `main.js` (listed last in `index.html`) starts the page; a top-level name is declared
+  once across all the files, which ESLint checks. Catapulsar too (decision 167): its Alpine component is joined in
+  `main.js` from each area's part (`bridgesPart()`, …), and its markup is split into pieces (`<area>/*.html`)
+  that `index.html` names with `data-include`, put in place before Alpine starts.
 
 ### 3.5 CSS
 
@@ -274,6 +280,8 @@ Standard: **W3C CSS** specs, **stylelint-config-standard**, Prettier formatting.
 - **CSS-7 [MUST]** The look stays: the blur of the bars and fixed heads (`backdrop-filter`) and the animations
   and transitions are kept, so the apps stay attractive; a speed problem is solved another way, never by taking
   them out.
+- **CSS-8 [MUST]** A page's styles are split by area as its scripts are (JS-7): one file per area beside its
+  scripts, `core/` for what all share, and a `main.css` that imports them in order (decision 165).
 
 ### 3.6 Documentation
 
@@ -494,18 +502,20 @@ start-up, from `catapulsar_settings` (document id = key).
 
 ## 6. Frontend (Catapulsar static UI)
 
-Stack: plain HTML + Alpine.js 3 (from cdnjs, pinned version), one `index.html`, `catapulsar.js`, `catapulsar.css`.
+Stack: plain HTML + Alpine.js 3 (from cdnjs, pinned version); `index.html` and its pieces, the scripts and the styles
+split by area (JS-7, CSS-8, decision 167).
 
 - **UI-1 [MUST]** Every `<template x-if>` / `<template x-for>` contains **exactly one element root**.
   Text-only content (`<template x-if="…">📤</template>`) breaks Alpine — wrap it in a `<span>`.
 - **UI-2 [MUST]** Static assets are cache-busted: links carry `?v=<N>`, and `N` is bumped in the same
-  change that edits `catapulsar.js` or `catapulsar.css`. The server sends `Cache-Control: no-cache`.
+  change that edits a script, a style sheet or a piece of the page: in every line of `index.html` and of
+  `main.css` (the pieces take it from `core/include.js`). The server sends `Cache-Control: no-cache`.
 - **UI-3 [MUST]** All HTTP calls go through one helper (`api()`), which turns Problem Details into toast
   messages. No `fetch` scattered in templates.
 - **UI-4 [MUST]** The UI language is **English** — labels, placeholders, empty states, toasts.
 - **UI-5 [MUST]** Destructive actions (delete topic/subscription/bridge, skip messages, clear backlog) ask for
   confirmation and name the target.
-- **UI-6 [SHOULD]** Group state and methods by feature (`bridges.*`, `backlog.*`) in `catapulsar.js`;
+- **UI-6 [SHOULD]** Group state and methods by feature (`bridges.*`, `backlog.*`), each in its area's part;
   keep expressions in HTML to simple reads and single calls.
 - **UI-7 [MUST]** Pickers and lists have bounded height (scroll inside), consistent with `.sub-picker`
   styles; no unbounded growth of the page.
@@ -521,8 +531,8 @@ Stack: plain HTML + Alpine.js 3 (from cdnjs, pinned version), one `index.html`, 
   Bridges, Alerts, Audit, Consumers) are **tabs at the bottom**; the top bar keeps ☰, the connection dot, Auto,
   ↻ and ⚙ without their text; **data tables become one card per row** (each `<td>` of a main row carries the
   `data-label` of its column; a row's detail opens inside its card); dialogs fill the screen with their buttons
-  always visible; touch targets are at least **44 px** and fields use 16 px text. Every phone rule is in the last
-  CSS section, inside `@media (width < 768px)`, so a computer's layout does not change.
+  always visible; touch targets are at least **44 px** and fields use 16 px text. Every phone rule is in
+  `core/phone.css`, inside `@media (width < 768px)`, so a computer's layout does not change.
 
 ---
 
@@ -802,6 +812,12 @@ Closed on 2026-10-30:
   (*Monitor…*, *Monitoring…* for many), kept on the series; the Series page filters by them.
 - **2026-12-09, search and actions apart** (decision 164): the Series page's and Wanted's toolbars on two rows, the
   search on one and the actions on the other.
+- **2026-12-09, the page's code by area** (decision 165): Catasonarr's `catasonarr.js` (9 683 lines) and
+  `catasonarr.css` (3 140) split into 46 scripts and 16 style sheets, one folder per area; nothing else changed.
+- **2026-12-09, the user at the right again** (decision 166): with nothing running in the background, the user and
+  *Sign out* had moved to the left of the top bar.
+- **2026-12-09, Catapulsar's page by area** (decision 167): `catapulsar.js`, `catapulsar.css` and `index.html`
+  split by area as Catasonarr's; the markup's pieces put in place before Alpine starts.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -2709,3 +2725,33 @@ Catasonarr (2026-11-21):
      **Series** box, *Unmonitored too* and the pages on the first row; *This page*, *Search selected* and *Search
      all* on the second. (d) Activity's lists have only one of the two (History and Tasks' runs only search, the
      Queue and the Blocklist only act), so they stay as they are.
+165. **The page's code by area.** `catasonarr.js` (9 683 lines, 216 functions) and `catasonarr.css` (3 140 lines) had
+     grown past reading; Hugo wanted them structured. With his answers: (a) classic scripts, not ES modules or a
+     bundler (Hugo's choice): 46 files listed in order in `index.html`; each only declares, `main.js`, last, starts
+     the page. ESLint is told, for each file, the names the others declare (a `let` writable, the rest read-only),
+     so `no-undef` still catches a name declared nowhere; a name declared in two files stops the lint; the
+     top-level names are not checked for being unused (`vars: local`), as the others use them. (b) One folder per
+     area, scripts and styles side by side (Hugo's choice): `core/`, `series/`, `add/`, `import/`, `calendar/`,
+     `wanted/`, `activity/`, `search/`, `settings/`, `system/`; `main.css` imports the 16 style sheets in order.
+     (c) Only moved (Hugo): no function changed; the comments go with what they describe, each file starts with
+     what it holds. Checked in the page's simulator, wide and on a phone: the same pages, dialogs and computed
+     styles, element by element, as before. (d) Catapulsar next, the same way (Hugo: both).
+166. **The user at the right again.** Hugo saw the user and *Sign out* at the left of the top bar. The badge of what
+     runs (decision 153) pushes them to the right while it shows, and a rule took their own push away whenever the
+     badge came before them, shown or not; with nothing running the badge is empty and hidden, and they went left.
+     The rule now holds only while the badge shows (`.tasks-indicator:not(:empty) + .topbar-user`).
+167. **Catapulsar's page by area.** The same for Catapulsar (Hugo: both apps), whose `catapulsar.js` (3 056 lines,
+     one Alpine component of 181 methods), `catapulsar.css` (3 208) and `index.html` (2 949) were as hard to read.
+     With his answers: (a) the component in parts, one per area (Hugo's choice): each area's script declares a
+     function giving its state and methods (`bridgesPart()`, `auditPart()`, …); `app()` in `main.js` joins them in
+     one object, as before, and stops the page if a name is in two parts. Classic scripts as Catasonarr's, the
+     same ESLint check. (b) The markup in pieces (Hugo's choice, over keeping it whole): `index.html` keeps the
+     frame and names 12 pieces with `data-include` (`settings/settings.html`, `bridges/bridge-form.html`,
+     `topics/topic.html`, …); `core/include.js` fetches them, puts each in its place, and only then adds Alpine's
+     script, which starts by itself once loaded (its address stays in `index.html`, as a preload, for
+     `CatapulsarUiIT` and so it downloads meanwhile). A piece that does not load leaves a line saying so; one that
+     comes back from the login page reloads the page. (c) Styles: 15 sheets imported in order by `main.css`; the
+     phones' rules stay together in `core/phone.css`, near the end as they were, and housekeeping's after them.
+     Every file keeps `?v=` (UI-2): the scripts' and `main.css`'s in `index.html`, the sheets' in `main.css`, the
+     pieces' from the page's own. (d) Only moved, checked in a simulator with the UI test's data, on a computer and
+     on a phone: the same pages, dialogs, computed styles and console messages, element by element.

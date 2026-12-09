@@ -1,0 +1,307 @@
+/* Settings: sections, connections (orch.md decision 119), quality profiles (decision 150), custom formats and
+   Recyclarr (decisions 151 and 152). */
+
+/* The custom format editor (orch.md decision 151): each condition in its card, its fields beneath */
+.conditions {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.condition {
+  padding: 0.6rem 0.8rem;
+  background: var(--panel-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: border-color 0.2s;
+}
+
+.condition:hover {
+  border-color: var(--border-strong);
+}
+
+.condition-head,
+.condition-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.condition-fields {
+  margin-top: 0.5rem;
+}
+
+.condition-head strong {
+  min-width: 7.5rem;
+}
+
+.condition-expression {
+  flex: 1;
+}
+
+.condition-expression input {
+  width: 100%;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+textarea.json {
+  width: 100%;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.import-json {
+  margin: 0.5rem 0;
+}
+
+.import-json summary {
+  cursor: pointer;
+}
+
+/* A custom format's TRaSH Guides id, the quality sizes, a YAML import's report (orch.md decision 152) */
+.trash-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.trash-id code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.quality-sizes input {
+  width: 7.5rem;
+}
+
+.import-report ul {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.25rem;
+}
+
+.import-report .warning {
+  color: var(--warning);
+}
+
+/* A profile's or a custom format's Recyclarr mark, a badge that is a button (orch.md decision 152) */
+button.recyclarr-mark {
+  min-height: 0;
+  cursor: pointer;
+  border: 0;
+  transition: opacity 0.2s;
+}
+
+button.recyclarr-mark:hover {
+  opacity: 0.8;
+}
+
+.yaml-differences {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.25rem;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+/* A profile in the file that Catasonarr does not have yet (orch.md decision 153) */
+.badge.not-yet-badge {
+  color: var(--warning);
+  background: transparent;
+  border-color: var(--warning);
+}
+
+/* The default quality profile's star, and the stars that make another the default */
+.default-star {
+  min-height: 0;
+  padding: 0 0.2rem;
+  font-size: 1.1rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  transition:
+    color 0.2s,
+    transform 0.2s;
+}
+
+button.default-star:hover {
+  color: #facc15;
+  transform: scale(1.15);
+}
+
+.default-star.on {
+  color: #facc15;
+}
+
+.choose-list {
+  max-height: 50vh;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.choose-list li {
+  padding: 0.2rem 0;
+}
+
+/* The quality profile editor (orch.md decision 150): the qualities, best first, each with its box and its buttons */
+.browser.quality-profile {
+  width: min(760px, 96vw);
+}
+
+.quality-items {
+  max-height: 45vh;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.quality-item {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.35rem 0.6rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.quality-item:last-child {
+  border-bottom: 0;
+}
+
+.quality-item.allowed {
+  color: var(--text);
+}
+
+.quality-item:hover {
+  background: var(--accent-soft);
+}
+
+.quality-name,
+.quality-group {
+  flex: 1;
+}
+
+.quality-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.quality-group input {
+  max-width: 14rem;
+  padding-block: 0.3rem;
+}
+
+.quality-item .actions {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.search-results {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+section {
+  margin-bottom: 1.5rem;
+  padding: 1.1rem 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+section h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.1rem;
+}
+
+.connections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1rem;
+}
+
+.connection {
+  padding: 0.9rem 1rem;
+  background: rgb(55 65 81 / 40%);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+
+.connection-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+
+.connection-head h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.connection dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0;
+}
+
+.connection dt {
+  color: var(--muted);
+}
+
+.connection dd {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  padding: 0.15rem 0.6rem;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--panel-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+
+.status.up {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: transparent;
+}
+
+.status.down {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: transparent;
+}
+
+/* A provider's test, in its dialog */
+.test-result {
+  margin: 0.75rem 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.test-result:empty {
+  display: none;
+}
+
+.test-result.passed {
+  color: var(--success);
+}
+
+.test-result.failed {
+  color: var(--danger);
+}

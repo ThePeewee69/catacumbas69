@@ -1,0 +1,738 @@
+/* Calendar (orch.md decisions 130 and 133): month, week and agenda, coloured by the episode's state. */
+
+.state-downloaded {
+  --state: var(--success);
+  --state-soft: var(--success-soft);
+}
+
+.state-downloading {
+  --state: #60a5fa;
+  --state-soft: rgb(96 165 250 / 18%);
+}
+
+.state-missing {
+  --state: var(--danger);
+  --state-soft: var(--danger-soft);
+}
+
+.state-airing {
+  --state: var(--warning);
+  --state-soft: rgb(245 158 11 / 15%);
+}
+
+.state-upcoming {
+  --state: #a78bfa;
+  --state-soft: rgb(139 92 246 / 18%);
+}
+
+.state-unmonitored {
+  --state: #6b7280;
+  --state-soft: rgb(107 114 128 / 18%);
+}
+
+.cal-nav {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.cal-nav .icon {
+  width: 38px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.cal-title {
+  min-width: 11rem;
+  margin: 0 auto 0 0.5rem;
+  font-size: 18px;
+  text-transform: capitalize;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--field);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+
+.segment {
+  min-height: 30px;
+  padding: 0 0.9rem;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+}
+
+.segment.active {
+  color: #fff;
+  background: var(--active);
+}
+
+.cal-check {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  margin: -0.4rem 0 1rem;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cal-legend i {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.35rem;
+  background: var(--state);
+  border-radius: 3px;
+}
+
+.cal-empty {
+  padding: 2rem 0;
+  text-align: center;
+}
+
+/* The series' posters behind a day: faint, and on hover they light up and pass by slowly */
+.cal-posters {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: flex;
+  opacity: 0.14;
+  transition: opacity 0.35s;
+}
+
+.cal-posters::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(180deg, rgb(17 24 39 / 25%), rgb(17 24 39 / 85%));
+}
+
+.cal-poster {
+  flex: 1;
+  overflow: hidden;
+}
+
+.cal-poster img,
+.cal-poster .poster-missing,
+.cal-thumb img,
+.cal-thumb .poster-missing,
+.cal-peek-poster img,
+.cal-peek-poster .poster-missing {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cal-poster img {
+  transform: scale(1.2);
+}
+
+@keyframes cal-pan {
+  from {
+    transform: scale(1.25) translateY(7%);
+  }
+
+  to {
+    transform: scale(1.25) translateY(-7%);
+  }
+}
+
+@keyframes cal-sweep {
+  from {
+    transform: translateX(-110%);
+  }
+
+  to {
+    transform: translateX(110%);
+  }
+}
+
+@keyframes cal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cal-fan {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.8);
+  }
+
+  to {
+    opacity: 1;
+    transform: rotate(var(--angle));
+  }
+}
+
+/* Month: six weeks from a Monday; the day under the pointer lifts and the others step back */
+.cal-weekdays,
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cal-weekdays div {
+  padding: 0 0.5rem 0.35rem;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.cal-day {
+  position: relative;
+  isolation: isolate;
+  min-height: 8.5rem;
+  padding: 0.4rem;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s,
+    border-color 0.25s,
+    opacity 0.25s;
+}
+
+.cal-day.other-month {
+  background: rgb(31 41 55 / 45%);
+}
+
+.cal-day.busy::before {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  content: '';
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 12%) 50%, transparent 70%);
+  transform: translateX(-110%);
+}
+
+.cal-date {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin-bottom: 0.3rem;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+.cal-day.past .cal-date {
+  color: var(--muted);
+}
+
+.cal-day.other-month .cal-date {
+  color: var(--border-strong);
+}
+
+.cal-day.today {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.cal-day.today .cal-date {
+  color: #fff;
+  background: var(--active);
+}
+
+.cal-events {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cal-event {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 6px;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  background: var(--state-soft);
+  border-left: 3px solid var(--state);
+  border-radius: 5px;
+  backdrop-filter: blur(4px);
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.cal-event:hover {
+  color: #111827;
+  background: var(--state);
+}
+
+.cal-event-title,
+.cal-event-code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-event-title {
+  font-weight: 600;
+}
+
+.cal-event-code {
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-event:hover .cal-event-code {
+  color: inherit;
+}
+
+.cal-more {
+  align-self: flex-start;
+  min-height: 0;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--accent-text);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+}
+
+.cal-more:hover {
+  background: var(--accent-soft);
+}
+
+.cal-day.busy {
+  cursor: pointer;
+}
+
+/* The day card (decision 133): every episode of a day, over the month */
+.cal-day-card {
+  position: fixed;
+  z-index: 31;
+  max-height: 70vh;
+  padding: 0.9rem;
+  overflow: auto;
+  background: rgb(31 41 55 / 97%);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lift);
+  animation: cal-rise 0.2s ease-out both;
+  backdrop-filter: blur(14px);
+}
+
+.cal-day-card header {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+}
+
+.cal-day-card-title {
+  margin: 0;
+  font-size: 15px;
+  text-transform: capitalize;
+}
+
+.cal-day-card header .icon {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  font-size: 18px;
+}
+
+/* Week: a column a day, each episode a card over its poster */
+.cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cal-week-day {
+  position: relative;
+  isolation: isolate;
+  min-height: 60vh;
+  padding: 0.5rem;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition:
+    opacity 0.25s,
+    border-color 0.25s;
+}
+
+.cal-week-day .cal-posters {
+  opacity: 0.07;
+}
+
+.cal-week-day header {
+  display: flex;
+  gap: 0.45rem;
+  align-items: baseline;
+  padding: 0.2rem 0.35rem 0.6rem;
+  text-transform: capitalize;
+}
+
+.cal-week-day header strong {
+  font-size: 20px;
+}
+
+.cal-week-day.today {
+  border-color: var(--accent);
+}
+
+.cal-week-day.today header strong {
+  color: var(--accent-text);
+}
+
+.cal-week-day.past header strong {
+  color: var(--muted);
+}
+
+.cal-week-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.cal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  min-height: 8rem;
+  padding: 0.5rem;
+  overflow: hidden;
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--state);
+  border-radius: 10px;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+
+.cal-card .cal-thumb {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.4;
+  transition:
+    opacity 0.3s,
+    transform 0.6s;
+}
+
+.cal-card .cal-thumb::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(180deg, rgb(17 24 39 / 10%) 20%, rgb(17 24 39 / 92%) 85%);
+}
+
+.cal-row .cal-thumb {
+  position: relative;
+  z-index: 1;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 6px;
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s;
+}
+
+.cal-card:hover {
+  border-color: var(--state);
+  box-shadow: var(--shadow-lift);
+  transform: translateY(-3px);
+}
+
+.cal-card:hover .cal-thumb {
+  opacity: 0.75;
+  transform: scale(1.08);
+}
+
+.cal-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cal-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-card-time {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-state {
+  align-self: flex-start;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--state);
+  white-space: nowrap;
+  background: var(--state-soft);
+  border-radius: 999px;
+}
+
+/* Agenda: the days with episodes, the rows coming in one after the other */
+.cal-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 960px;
+}
+
+.cal-agenda-day h3 {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 15px;
+  text-transform: capitalize;
+}
+
+.cal-agenda-day.past h3 {
+  color: var(--muted);
+}
+
+.cal-today {
+  padding: 1px 8px;
+  font-size: 11px;
+  color: #fff;
+  text-transform: none;
+  background: var(--active);
+  border-radius: 999px;
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 0.85rem;
+  align-items: center;
+  margin-bottom: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--state);
+  border-radius: 10px;
+  animation: cal-rise 0.35s ease-out both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+  transition:
+    transform 0.2s,
+    background 0.2s;
+}
+
+.cal-row .cal-state {
+  align-self: center;
+}
+
+.cal-row:hover {
+  background: var(--panel-soft);
+  transform: translateX(4px);
+}
+
+.cal-row:hover .cal-thumb {
+  box-shadow: var(--shadow-lift);
+  transform: scale(1.35) rotate(-4deg);
+}
+
+/* The hover card: the day's posters fan out, then its episodes come in one after the other */
+.cal-peek {
+  position: fixed;
+  z-index: 30;
+  width: 320px;
+  max-height: 420px;
+  padding: 1rem;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgb(31 41 55 / 96%);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lift);
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  backdrop-filter: blur(14px);
+  transition:
+    opacity 0.18s,
+    transform 0.18s;
+}
+
+.cal-peek.shown {
+  opacity: 1;
+  transform: none;
+}
+
+.cal-peek-title {
+  font-size: 14px;
+  text-transform: capitalize;
+}
+
+.cal-peek-posters {
+  display: flex;
+  justify-content: center;
+  height: 125px;
+  margin-bottom: 0.8rem;
+}
+
+.cal-peek-poster {
+  --angle: calc((var(--i) - (var(--n) - 1) / 2) * 7deg);
+
+  width: 78px;
+  aspect-ratio: 2 / 3;
+  margin: 0 -12px;
+  overflow: hidden;
+  border: 2px solid var(--panel);
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 50%);
+  transform: rotate(var(--angle));
+  transform-origin: 50% 120%;
+}
+
+.cal-peek.shown .cal-peek-poster {
+  animation: cal-fan 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+  animation-delay: calc(var(--i) * 70ms);
+}
+
+.cal-peek-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-peek-list li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem 0.6rem;
+  background: var(--state-soft);
+  border-left: 3px solid var(--state);
+  border-radius: 6px;
+}
+
+.cal-peek.shown .cal-peek-list li {
+  animation: cal-rise 0.3s ease-out both;
+  animation-delay: calc(150ms + var(--i) * 50ms);
+}
+
+.feed-address {
+  width: 100%;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+}
+
+@media (hover: hover) {
+  /* Only a day with episodes makes the others step back */
+  .cal-grid:has(.cal-day.busy:hover) .cal-day:not(:hover),
+  .cal-week:has(.cal-week-day.busy:hover) .cal-week-day:not(:hover) {
+    opacity: 0.55;
+  }
+
+  .cal-day.busy:hover {
+    z-index: 2;
+    border-color: var(--accent-text);
+    box-shadow: var(--shadow-lift);
+    transform: translateY(-3px) scale(1.04);
+  }
+
+  .cal-day.busy:hover::before {
+    animation: cal-sweep 0.9s ease-out;
+  }
+
+  .cal-day:hover .cal-posters,
+  .cal-week-day:hover .cal-posters {
+    opacity: 0.5;
+  }
+
+  .cal-day:hover .cal-poster img,
+  .cal-week-day:hover .cal-poster img {
+    animation: cal-pan 5s ease-in-out infinite alternate;
+    animation-delay: calc(var(--i, 0) * -1.2s);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-row,
+  .cal-peek.shown .cal-peek-poster,
+  .cal-peek.shown .cal-peek-list li,
+  .cal-day.busy:hover::before,
+  .cal-day:hover .cal-poster img,
+  .cal-week-day:hover .cal-poster img {
+    animation: none;
+  }
+}
+
+@media (width <= 768px) {
+  .toolbar.sticky.cal-toolbar {
+    position: static;
+    gap: 0.5rem;
+  }
+
+  .segment {
+    padding: 0 0.7rem;
+  }
+
+  .cal-title {
+    flex-basis: 100%;
+    order: -1;
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .cal-day {
+    min-height: 4.5rem;
+    padding: 0.2rem;
+  }
+
+  .cal-event {
+    padding: 1px 3px;
+    font-size: 10px;
+  }
+
+  .cal-event-code {
+    display: none;
+  }
+
+  .cal-week {
+    grid-template-columns: 1fr;
+  }
+
+  .cal-week-day {
+    min-height: 0;
+  }
+}

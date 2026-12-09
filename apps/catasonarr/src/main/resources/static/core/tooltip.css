@@ -1,0 +1,40 @@
+/* The tooltip (orch.md decision 121): one for the page, in the top layer, above or below what it describes. */
+
+.tooltip {
+  position: fixed;
+  inset: auto;
+  max-width: 300px;
+  padding: 0.45rem 0.7rem;
+  margin: 0;
+  overflow: visible;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text);
+  pointer-events: none;
+  background: var(--panel-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lift);
+}
+
+.tooltip::after {
+  position: absolute;
+  left: calc(var(--arrow-x, 50%) - 5px);
+  width: 10px;
+  height: 10px;
+  content: '';
+  background: var(--panel-soft);
+  transform: rotate(45deg);
+}
+
+.tooltip[data-side='above']::after {
+  bottom: -5px;
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.tooltip[data-side='below']::after {
+  top: -5px;
+  border-top: 1px solid var(--border-strong);
+  border-left: 1px solid var(--border-strong);
+}

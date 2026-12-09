@@ -1,0 +1,100 @@
+/* Dialogs: the folder browser (orch.md decision 114) and the others; messages (toasts) and the footer. */
+
+.browser.wide {
+  width: min(1200px, 96vw);
+}
+
+.browser {
+  width: min(560px, 92vw);
+  padding: 1.25rem;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lift);
+}
+
+.browser::backdrop {
+  background: rgb(17 24 39 / 75%);
+  backdrop-filter: blur(3px);
+}
+
+.browser h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.browser-path {
+  margin: 0 0 0.6rem;
+  font-family: ui-monospace, monospace;
+  color: var(--accent-text);
+  word-break: break-all;
+}
+
+.browser-list {
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+.browser-list li.muted {
+  padding: 0.6rem 0.9rem;
+}
+
+.browser-list button {
+  width: 100%;
+  min-height: 36px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.browser-list button:hover {
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+
+.browser-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.9rem;
+}
+
+.toast {
+  position: fixed;
+  inset: auto 1.25rem 1.25rem auto;
+  max-width: 480px;
+  margin: 0;
+  color: var(--text);
+  padding: 0.8rem 1.1rem;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid #6366f1;
+  border-radius: 0;
+  box-shadow: var(--shadow-lift);
+}
+
+.toast.error {
+  background: #3b1d24;
+  border-left-color: var(--danger-solid);
+}
+
+.footer {
+  padding: 1.25rem 1.75rem;
+  font-size: 12px;
+  color: #6b7280;
+  text-align: center;
+}
+
+/* A choice with its radio beside its text (orch.md decision 161) */
+.choice {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}

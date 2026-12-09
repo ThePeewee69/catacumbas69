@@ -9,8 +9,54 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <meta name="theme-color" content="#111827" />
     <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="catasonarr.css" />
-    <script src="catasonarr.js" defer></script>
+    <link rel="stylesheet" href="main.css" />
+    <!-- Each area's script, in this order; main.js, last, starts the page (orch.md decision 165) -->
+    <script src="core/state.js" defer></script>
+    <script src="core/api.js" defer></script>
+    <script src="core/dom.js" defer></script>
+    <script src="core/format.js" defer></script>
+    <script src="core/tables.js" defer></script>
+    <script src="core/folders.js" defer></script>
+    <script src="core/tooltip.js" defer></script>
+    <script src="core/problem.js" defer></script>
+    <script src="core/live.js" defer></script>
+    <script src="core/session.js" defer></script>
+    <script src="core/scores.js" defer></script>
+    <script src="series/posters.js" defer></script>
+    <script src="series/list.js" defer></script>
+    <script src="series/names.js" defer></script>
+    <script src="series/rename.js" defer></script>
+    <script src="series/page.js" defer></script>
+    <script src="series/episodes.js" defer></script>
+    <script src="series/monitoring.js" defer></script>
+    <script src="series/edit.js" defer></script>
+    <script src="add/add.js" defer></script>
+    <script src="import/import.js" defer></script>
+    <script src="calendar/calendar.js" defer></script>
+    <script src="calendar/views.js" defer></script>
+    <script src="wanted/wanted.js" defer></script>
+    <script src="wanted/upgrading.js" defer></script>
+    <script src="activity/activity.js" defer></script>
+    <script src="activity/queue.js" defer></script>
+    <script src="activity/history.js" defer></script>
+    <script src="activity/blocklist.js" defer></script>
+    <script src="search/interactive.js" defer></script>
+    <script src="settings/settings.js" defer></script>
+    <script src="settings/connections.js" defer></script>
+    <script src="settings/general.js" defer></script>
+    <script src="settings/indexers.js" defer></script>
+    <script src="settings/clients.js" defer></script>
+    <script src="settings/profiles.js" defer></script>
+    <script src="settings/media.js" defer></script>
+    <script src="settings/formats.js" defer></script>
+    <script src="settings/qualities.js" defer></script>
+    <script src="settings/quality-profiles.js" defer></script>
+    <script src="settings/yaml.js" defer></script>
+    <script src="settings/plex.js" defer></script>
+    <script src="system/tasks.js" defer></script>
+    <script src="system/dashboard.js" defer></script>
+    <script src="system/badge.js" defer></script>
+    <script src="main.js" defer></script>
   </head>
   <body>
     <!-- ══ Side bar, as Seerr's (orch.md decision 125): the symbol, the word and the pages; on a phone, a bar at the
@@ -110,7 +156,7 @@
         </div>
       </header>
 
-      <!-- ══ The page shown, drawn by catasonarr.js from the address (#/, #/add, #/import, #/series/<id>, #/activity…,
+      <!-- ══ The page shown, drawn by the scripts from the address (#/, #/add, #/import, #/series/<id>, #/activity…,
            #/system…, #/settings…) ══ -->
       <main class="content" id="page" aria-live="polite"></main>
 

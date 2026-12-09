@@ -1,0 +1,73 @@
+/* Lists (orch.md decision 122): their rows and the head that stays under the top bar while they scroll. */
+
+table.activity {
+  overflow: hidden;
+  font-size: 14px;
+  background: var(--panel);
+  border-radius: var(--radius);
+}
+
+table.activity td {
+  vertical-align: top;
+}
+
+.release-title {
+  max-width: 28rem;
+  overflow-wrap: anywhere;
+}
+
+td.actions {
+  white-space: nowrap;
+}
+
+td.actions > * + * {
+  margin-left: 0.4rem;
+}
+
+tr.warning > :first-child {
+  box-shadow: inset 3px 0 0 var(--warning-solid);
+}
+
+tr.error > :first-child {
+  box-shadow: inset 3px 0 0 var(--danger-solid);
+}
+
+tr.rejected {
+  color: var(--muted);
+}
+
+tr.grabbed {
+  background: var(--success-soft);
+}
+
+/* Activity: the tabs and the buttons stay under the top bar while a list scrolls, and its headings right under them
+   (orch.md decision 139); --activity-head-h is their height, measured by the page */
+.activity-head {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 6;
+  margin: 0 -1.75rem 1.25rem;
+  padding: 0 1.75rem 0.75rem;
+  background: var(--bar);
+  backdrop-filter: blur(12px);
+}
+
+.activity-head .tabs {
+  position: static;
+  margin-bottom: 0.75rem;
+  background: none;
+  backdrop-filter: none;
+}
+
+.activity-head .toolbar,
+.activity-head .toolbar-rows {
+  margin-bottom: 0;
+}
+
+.activity-head .sub-tabs {
+  margin-bottom: 0.75rem;
+}
+
+table.activity.sticky-head {
+  overflow: visible;
+}

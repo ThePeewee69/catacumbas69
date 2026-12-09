@@ -1,0 +1,152 @@
+/* Interactive search (orch.md decisions 122, 131, 133 and 134): the releases and how each indexer answered. */
+
+/* The release table: each heading sorts, and Only approved (decision 137) */
+.release-filter {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin: 0 0 0.6rem;
+}
+
+.release-filter label {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  cursor: pointer;
+}
+
+.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.sortable:hover {
+  color: var(--text);
+}
+
+.sortable[data-sort='asc']::after {
+  content: ' ▲';
+}
+
+.sortable[data-sort='desc']::after {
+  content: ' ▼';
+}
+
+/* The interactive search's headings stay at the top while its releases scroll (decision 134) */
+table.activity.releases {
+  overflow: visible;
+}
+
+table.activity.releases th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+/* How the indexers answered an interactive search (decision 131) */
+.indexer-answers {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.indexer-answers.with-problems {
+  border-left: 3px solid var(--warning);
+}
+
+.indexer-answers summary {
+  cursor: pointer;
+}
+
+.indexer-answers ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.4rem 1rem;
+  align-items: start;
+  max-height: 260px;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.indexer-answer {
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--border-strong);
+}
+
+.indexer-answer.answer-ok {
+  border-left-color: var(--success);
+}
+
+.indexer-answer.answer-failed {
+  border-left-color: var(--danger);
+}
+
+.indexer-answer.answer-timed-out,
+.indexer-answer.answer-disabled {
+  border-left-color: var(--warning);
+}
+
+/* An interactive search while it runs (decision 133): each indexer as it answers */
+.search-status {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.search-status p {
+  margin: 0;
+}
+
+.indexer-progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.4rem 1rem;
+  align-items: start;
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.indexer-answer.answer-searching {
+  border-left-color: var(--accent-text);
+}
+
+.searching-dots {
+  color: var(--muted);
+}
+
+.searching-dots::after {
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+  content: '';
+  animation: dots 1.2s steps(4) infinite;
+}
+
+@keyframes dots {
+  0% {
+    content: '';
+  }
+
+  25% {
+    content: '.';
+  }
+
+  50% {
+    content: '..';
+  }
+
+  75% {
+    content: '...';
+  }
+}

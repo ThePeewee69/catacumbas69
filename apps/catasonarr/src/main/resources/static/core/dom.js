@@ -1,0 +1,157 @@
+// Building the page: elements, buttons, form fields, tabs, dialogs and the messages at the bottom (toasts).
+
+/**
+ * Creates an element.
+ *
+ * @param {string} tag the tag
+ * @param {object} [props] properties, e.g. className, textContent, href; tip is the tooltip (orch.md decision 121)
+ * @param {Array<Node|string>} [children] what goes inside
+ * @returns {HTMLElement} the element
+ */
+function el(tag, props = {}, children = []) {
+  const node = document.createElement(tag);
+  Object.entries(props).forEach(([key, value]) => {
+    if (key === 'dataset') {
+      Object.assign(node.dataset, value);
+    } else if (key === 'tip') {
+      node.dataset.tip = value;
+    } else if (key.startsWith('on')) {
+      node.addEventListener(key.slice(2), value);
+    } else if (key.includes('-')) {
+      node.setAttribute(key, value);
+    } else {
+      node[key] = value;
+    }
+  });
+  children.filter((c) => c !== null && c !== undefined).forEach((c) => node.append(c));
+  return node;
+}
+
+/**
+ * Shows a short message at the bottom right, above any dialog.
+ *
+ * @param {string} text the message
+ * @param {boolean} [error] whether it is an error
+ */
+function toast(text, error = false) {
+  const box = document.getElementById('toast');
+  box.textContent = text;
+  box.classList.toggle('error', error);
+  // A popover, in the top layer: shown again, it comes above a dialog opened since (a test's result, say)
+  if (box.matches(':popover-open')) {
+    box.hidePopover();
+  }
+  box.showPopover();
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => {
+    if (box.matches(':popover-open')) {
+      box.hidePopover();
+    }
+  }, 6000);
+}
+
+/**
+ * A select with options.
+ *
+ * @param {Array<[string|number, string]>} options value and text of each option
+ * @param {string|number} [value] the one chosen
+ * @param {object} [props] more properties, e.g. aria-label
+ * @returns {HTMLSelectElement} the select
+ */
+function select(options, value, props = {}) {
+  const node = el(
+    'select',
+    props,
+    options.map(([v, t]) => el('option', { value: v, textContent: t })),
+  );
+  if (value !== undefined) {
+    node.value = String(value);
+  }
+  return node;
+}
+
+/**
+ * A button with its tooltip.
+ *
+ * @param {string} text what it says
+ * @param {string} tip what it does
+ * @param {() => void} onclick what happens on a click
+ * @param {string} [className] e.g. primary or danger
+ * @returns {HTMLElement} the button
+ */
+function button(text, tip, onclick, className = '') {
+  return el('button', { type: 'button', textContent: text, tip, onclick, className });
+}
+
+/**
+ * A label and its field, for a form's grid.
+ *
+ * @param {string} label the label
+ * @param {HTMLElement} control the field
+ * @returns {Array<HTMLElement>} the label and the field
+ */
+function formRow(label, control) {
+  if (!control.id) {
+    control.id = `f-${Math.random().toString(36).slice(2, 9)}`;
+  }
+  return [el('label', { htmlFor: control.id, textContent: label }), control];
+}
+
+/**
+ * A text field.
+ *
+ * @param {string|number} value its value
+ * @param {string} tip what it is for
+ * @param {object} [props] more properties, e.g. type or placeholder
+ * @returns {HTMLInputElement} the field
+ */
+function textField(value, tip, props = {}) {
+  return el('input', { value: value == null ? '' : value, tip, size: 40, autocomplete: 'off', ...props });
+}
+
+/**
+ * A tick box.
+ *
+ * @param {boolean} checked whether it is ticked
+ * @param {string} tip what it does
+ * @returns {HTMLInputElement} the box
+ */
+function tickBox(checked, tip) {
+  return el('input', { type: 'checkbox', checked: Boolean(checked), tip });
+}
+
+/**
+ * Tabs that are links to pages.
+ *
+ * @param {Array<[string, string, string, string]>} tabs key, label, address and tooltip of each
+ * @param {string} current the key shown
+ * @returns {HTMLElement} the tabs
+ */
+function tabBar(tabs, current) {
+  return el(
+    'nav',
+    { className: 'tabs', 'aria-label': 'Sections' },
+    tabs.map(([key, label, href, tip]) =>
+      el('a', { href, textContent: label, tip, className: key === current ? 'tab active' : 'tab' }),
+    ),
+  );
+}
+
+/**
+ * A modal dialog, removed when closed.
+ *
+ * @param {string} title its title
+ * @param {Array<Node>} content what is inside
+ * @param {string} [className] more classes, e.g. wide
+ * @returns {HTMLDialogElement} the dialog, shown
+ */
+function modal(title, content, className = '') {
+  const dialog = el('dialog', { className: `browser ${className}`, 'aria-label': title }, [
+    el('h2', { textContent: title }),
+    ...content,
+  ]);
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}

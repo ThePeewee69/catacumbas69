@@ -1,0 +1,40 @@
+/* Wanted (orch.md decisions 145, 149 and 158). */
+
+/* Wanted's series box (orch.md decision 158): narrower than the Series page's filter, with its count beside it */
+.wanted-series-box {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.toolbar input.wanted-series {
+  width: min(180px, 100%);
+  min-width: 0;
+}
+
+/* The Wanted while Catasonarr fills its lists in at the first start (orch.md decision 149) */
+.notice.calculating {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent-soft);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  animation: calculating 2s ease-in-out infinite;
+}
+
+@keyframes calculating {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(124 58 237 / 35%);
+  }
+
+  50% {
+    box-shadow: 0 0 0 6px rgb(124 58 237 / 0%);
+  }
+}
+
+/* Wanted: an unmonitored episode, shown when asked, reads quieter (orch.md decision 145) */
+table.wanted tr.unmonitored td {
+  color: var(--muted);
+}

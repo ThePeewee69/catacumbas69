@@ -1,0 +1,19 @@
+/* Catasonarr's pages (orch.md decisions 109, 112, 115 and 125): dark greys as Seerr's, with one indigo accent. */
+
+/* Each area's styles, in this order: the later win where two say the same (orch.md decision 165). */
+@import url('core/base.css');
+@import url('core/layout.css');
+@import url('core/tables.css');
+@import url('core/dialogs.css');
+@import url('core/tooltip.css');
+@import url('core/problem.css');
+@import url('core/scores.css');
+@import url('series/series.css');
+@import url('add/add.css');
+@import url('import/import.css');
+@import url('calendar/calendar.css');
+@import url('wanted/wanted.css');
+@import url('activity/activity.css');
+@import url('search/search.css');
+@import url('settings/settings.css');
+@import url('system/system.css');

@@ -1,0 +1,73 @@
+/* Custom formats' scores of files and series (orch.md decisions 151 and 152). */
+
+/* A score below 0 (orch.md decision 151) */
+.badge.off {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: transparent;
+}
+
+/* What a file's score is made of (orch.md decision 152) */
+button.score-button {
+  min-height: 0;
+  cursor: pointer;
+  border: 0;
+  transition: opacity 0.2s;
+}
+
+button.score-button:hover {
+  opacity: 0.8;
+}
+
+.check.yes {
+  color: var(--success);
+}
+
+.check.no {
+  color: var(--muted);
+}
+
+.score-line {
+  margin: 0.25rem 0;
+}
+
+.score-verdict {
+  margin: 0.5rem 0 1rem;
+  color: var(--warning);
+}
+
+.score-verdict.met {
+  color: var(--success);
+}
+
+.score-parts .part {
+  vertical-align: top;
+}
+
+.score-parts {
+  width: 100%;
+}
+
+.score-parts .mark-cell {
+  width: 1.5rem;
+}
+
+.score-parts .points {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-conditions {
+  margin: 0.25rem 0 0;
+  padding-left: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+/* The series of a profile or a quality, with their scores */
+.quality-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
