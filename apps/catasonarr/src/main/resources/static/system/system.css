@@ -376,3 +376,47 @@ dialog.backup-now {
 .backup-error {
   color: var(--danger);
 }
+
+/* A backup being loaded (decision 174): its phases, and each collection's counts so far */
+.backup-phases {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  font-size: 0.85rem;
+}
+
+.backup-part-skipped {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.backup-load-parts {
+  font-size: 0.85rem;
+}
+
+.backup-load-parts tr.backup-part-done .backup-part-mark {
+  color: var(--success);
+}
+
+.backup-load-parts tr.backup-part-writing {
+  font-weight: 600;
+}
+
+.backup-load-parts tr.backup-part-waiting {
+  opacity: 0.55;
+}
+
+.backup-load-scroll {
+  overflow-x: auto;
+}
+
+.backup-load-parts .nowrap {
+  white-space: nowrap;
+}
+
+dialog.backup-load {
+  width: min(56rem, 94vw);
+}

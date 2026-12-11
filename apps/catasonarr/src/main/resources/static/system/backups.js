@@ -1,6 +1,7 @@
 // System → Backups (orch.md decision 171): Catasonarr's own backups in the NAS folder, Backup now, a backup
 // downloaded, and a backup loaded from the folder or a file, merged or forced. While one is made, how far it is, read
-// again every 1.5 s, and Backup now's dialog follows it (decision 172).
+// again every 1.5 s, and Backup now's dialog follows it (decision 172); while one is loaded, the same: its phase, what it
+// loads and each collection's counts so far, in the Load dialog, here and in the tasks' badge (decision 174).
 
 /** How often the page reads again while a backup is made. */
 const BACKUP_MAKING_MS = 1500;
@@ -21,7 +22,7 @@ async function backupsView(tabs) {
     const chosen = file.files[0];
     file.value = '';
     if (chosen) {
-      loadBackupDialog(chosen.name, (force) => uploadBackup(chosen, force));
+      loadBackupDialog(chosen.name, (force, onSent) => uploadBackup(chosen, force, onSent));
     }
   });
   const now = button(
@@ -36,7 +37,7 @@ async function backupsView(tabs) {
     },
     'primary',
   );
-  now.disabled = !data.available || !!data.making;
+  now.disabled = !data.available || !!data.making || !!data.loading;
   const toolbar = el('div', { className: 'toolbar' }, [
     now,
     button('Refresh', 'Read the backups again', () => backupsView(tabs).catch((e) => toast(e.message, true))),
@@ -75,26 +76,29 @@ async function backupsView(tabs) {
     ]),
   );
   page.replaceChildren(
-    activityHead(tabs, toolbar),
-    data.making ? makingCard(data.making) : null,
-    list.length
-      ? el('table', { className: 'activity backups' }, [
-          el('thead', {}, [
-            el('tr', {}, [
-              el('th', { textContent: 'Made' }),
-              el('th', { textContent: 'Why' }),
-              el('th', { textContent: 'By' }),
-              el('th', { textContent: 'Size' }),
-              el('th', { textContent: 'Records' }),
-              el('th'),
+    ...[
+      activityHead(tabs, toolbar),
+      data.making ? makingCard(data.making) : null,
+      data.loading ? loadingCard(data.loading) : null,
+      list.length
+        ? el('table', { className: 'activity backups' }, [
+            el('thead', {}, [
+              el('tr', {}, [
+                el('th', { textContent: 'Made' }),
+                el('th', { textContent: 'Why' }),
+                el('th', { textContent: 'By' }),
+                el('th', { textContent: 'Size' }),
+                el('th', { textContent: 'Records' }),
+                el('th'),
+              ]),
             ]),
-          ]),
-          el('tbody', {}, rows),
-        ])
-      : el('p', {
-          className: 'empty',
-          textContent: data.available ? 'No backup yet: the first comes with the backup of meloes at 04:00.' : '',
-        }),
+            el('tbody', {}, rows),
+          ])
+        : el('p', {
+            className: 'empty',
+            textContent: data.available ? 'No backup yet: the first comes with the backup of meloes at 04:00.' : '',
+          }),
+    ].filter(Boolean),
   );
   onChange = (change) => {
     if (change.entity === 'backup') {
@@ -102,7 +106,7 @@ async function backupsView(tabs) {
     }
   };
   clearTimeout(backupsTimer);
-  if (data.making) {
+  if (data.making || data.loading) {
     const mine = generation;
     backupsTimer = setTimeout(() => mine === generation && backupsView(tabs).catch(() => {}), BACKUP_MAKING_MS);
   }
@@ -209,30 +213,73 @@ function loadBackupDialog(name, go) {
     sure,
     ' I understand: what is not in the backup is deleted',
   ]);
+  const progress = el('div', { className: 'backup-now-body', hidden: true, 'data-testid': 'load-progress' });
   const load = button(
     'Load',
     'Load it now; a backup of how things are is made first',
     async () => {
-      load.disabled = true;
-      load.textContent = 'Loading…';
+      choose.hidden = true;
+      progress.hidden = false;
+      progress.replaceChildren(progressBar(0, 'Starting'));
+      // While the file is sent, its bar; then what Catasonarr says, read every second (decision 174)
+      let sending = false;
+      let ended = false;
+      const follow = async () => {
+        if (ended) {
+          return;
+        }
+        try {
+          const data = await api('GET', '/api/v1/backups');
+          if (!ended && !sending && data.loading) {
+            progress.replaceChildren(loadingCard(data.loading), goesOn);
+          }
+        } catch {
+          // read again
+        }
+        setTimeout(follow, 1000);
+      };
+      const onSent = (sent, size, done) => {
+        sending = !done;
+        if (sending) {
+          const pct = size ? Math.floor((sent * 100) / size) : 0;
+          progress.replaceChildren(
+            el('h2', { textContent: 'Sending the file' }),
+            progressBar(pct, `${(sent / 1e6).toFixed(1)} of ${(size / 1e6).toFixed(1)} MB`),
+            goesOn,
+          );
+        }
+      };
+      follow();
       try {
-        const outcome = await go(force.checked);
-        dialog.close();
+        const outcome = await go(force.checked, onSent);
+        ended = true;
+        if (dialog.open) {
+          dialog.close();
+        }
         backupOutcomeDialog(outcome);
       } catch (e) {
-        toast(e.message, true);
-        load.disabled = false;
-        load.textContent = 'Load';
+        ended = true;
+        progress.replaceChildren(
+          el('p', { className: 'backup-error', textContent: `Not loaded: ${e.message}` }),
+          el('div', { className: 'browser-actions' }, [button('Close', 'Close', () => dialog.close())]),
+        );
       }
     },
     'primary',
   );
+  const goesOn = el('div', { className: 'browser-actions' }, [
+    el('span', {
+      className: 'muted small',
+      textContent: 'You can close this: the load goes on, and System → Backups and the tasks’ badge show it.',
+    }),
+    button('Close', 'Close; the load goes on, and what it did shows when it ends', () => dialog.close()),
+  ]);
   const refresh = () => {
     sureRow.hidden = !force.checked;
     load.disabled = force.checked && !sure.checked;
   };
   [merge, force, sure].forEach((b) => b.addEventListener('change', refresh));
-  const dialog = modal(`Load ${name}`, [
+  const choose = el('div', {}, [
     el('ul', { className: 'file-picks' }, [
       el('li', { className: 'file-pick' }, [
         el('label', { className: 'choice' }, [
@@ -258,7 +305,67 @@ function loadBackupDialog(name, go) {
       load,
     ]),
   ]);
+  const dialog = modal(`Load ${name}`, [choose, progress], 'backup-now backup-load');
   refresh();
+}
+
+/**
+ * A backup being loaded (decision 174): how far, what it loads now, its phases and each collection's counts so far.
+ *
+ * @param {object} l the load, as GET /api/v1/backups gives it
+ * @returns {HTMLElement} the card
+ */
+function loadingCard(l) {
+  const marks = { done: '✓', running: '▶', loading: '▶', waiting: '·', skipped: '–' };
+  const count = (v) => el('td', { className: v ? '' : 'muted', textContent: v.toLocaleString() });
+  return el('section', { className: 'backup-making', 'data-testid': 'backup-loading' }, [
+    el('h2', { textContent: `Loading ${l.source} (${l.force ? 'forced' : 'merged'}, by ${actorName(l.by)})` }),
+    progressBar(l.percent, l.now),
+    el(
+      'ol',
+      { className: 'backup-phases' },
+      l.phases.map((p) =>
+        el('li', { className: `backup-part backup-part-${p.state === 'running' ? 'writing' : p.state}` }, [
+          el('span', { className: 'backup-part-mark', textContent: marks[p.state] || '·' }),
+          el('span', { textContent: p.state === 'skipped' ? `${p.label} (no folder)` : p.label }),
+        ]),
+      ),
+    ),
+    l.parts.length
+      ? el('div', { className: 'backup-load-scroll' }, [
+          el('table', { className: 'activity backups-outcome backup-load-parts' }, [
+            el('thead', {}, [
+              el(
+                'tr',
+                {},
+                ['', 'Collection', 'Loaded', 'Created', 'Updated', 'Kept', 'Same', 'Deleted'].map((h) =>
+                  el('th', { textContent: h }),
+                ),
+              ),
+            ]),
+            el(
+              'tbody',
+              {},
+              l.parts.map((p) =>
+                el('tr', { className: `backup-part-${p.state === 'loading' ? 'writing' : p.state}` }, [
+                  el('td', { className: 'backup-part-mark', textContent: marks[p.state] || '·' }),
+                  el('td', { textContent: p.label }),
+                  el('td', {
+                    className: 'nowrap',
+                    textContent: `${p.done.toLocaleString()} / ${p.records.toLocaleString()}`,
+                  }),
+                  count(p.created),
+                  count(p.updated),
+                  count(p.kept),
+                  count(p.unchanged),
+                  count(p.deleted),
+                ]),
+              ),
+            ),
+          ]),
+        ])
+      : null,
+  ]);
 }
 
 /**
@@ -313,33 +420,46 @@ function backupOutcomeDialog(outcome) {
 }
 
 /**
- * Loads a backup from a file of this computer.
+ * Loads a backup from a file of this computer, saying how much of it is sent (decision 174).
  *
  * @param {File} file the file
  * @param {boolean} force exactly as the backup
+ * @param {function(number, number, boolean): void} [onSent] bytes sent, of how many, and whether all are
  * @returns {Promise<object>} what the load did
  */
-async function uploadBackup(file, force) {
-  const form = new FormData();
-  form.append('file', file);
-  const response = await fetch(`/api/v1/backups/upload?force=${force}`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken() },
-    body: form,
+function uploadBackup(file, force, onSent = () => {}) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/v1/backups/upload?force=${force}`);
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.setRequestHeader('X-XSRF-TOKEN', csrfToken());
+    xhr.upload.addEventListener('progress', (e) => onSent(e.loaded, e.lengthComputable ? e.total : file.size, false));
+    xhr.upload.addEventListener('load', () => onSent(file.size, file.size, true));
+    xhr.addEventListener('error', () => reject(new Error('The file was not sent: Catasonarr did not answer')));
+    xhr.addEventListener('load', () => {
+      let json;
+      try {
+        json = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        reject(new Error(`The load did not answer (${xhr.status})`));
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(json);
+        return;
+      }
+      reject(
+        new Error(
+          Array.isArray(json)
+            ? json.map((f) => f.errorMessage).join('; ')
+            : (json && json.message) || xhr.statusText || String(xhr.status),
+        ),
+      );
+    });
+    const form = new FormData();
+    form.append('file', file);
+    xhr.send(form);
   });
-  const text = await response.text();
-  let json;
-  try {
-    json = text ? JSON.parse(text) : null;
-  } catch {
-    throw new Error(`The load did not answer (${response.status})`);
-  }
-  if (!response.ok) {
-    throw new Error(
-      Array.isArray(json) ? json.map((f) => f.errorMessage).join('; ') : (json && json.message) || response.statusText,
-    );
-  }
-  return json;
 }
 
 /**

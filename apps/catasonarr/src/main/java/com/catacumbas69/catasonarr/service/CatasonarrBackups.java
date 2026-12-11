@@ -9,6 +9,7 @@ import com.mongodb.client.model.ReplaceOptions;
 import com.mongodb.client.model.Updates;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -20,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -70,7 +72,10 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>While one is made (decision 172) it says how far it is: each collection weighs as many records as it has, and
  * moves as they are written; the page shows it, and so does the badge of what runs, as a background task
- * ({@code backup}). One is made at a time: another waits for it.
+ * ({@code backup}). One is made at a time: another waits for it. A load says how far it is too, a background run
+ * ({@code backup-load}): reading and checking the file, the backup of how things are, then the records, each phase
+ * weighing as long as it took in the last load, and inside by the file read, that backup's progress and the records
+ * loaded, with what each collection has had created, updated, kept, left and deleted so far.
  */
 @Service
 public class CatasonarrBackups {
@@ -106,6 +111,17 @@ public class CatasonarrBackups {
     /** The part of the percentage counting the records, and writing them; the rest is checking and the retention. */
     private static final int COUNTING = 1;
     private static final int WRITING = 97;
+    /** Where how long each phase of the last load took is kept, to weigh them in the next one (decision 174). */
+    static final String LOAD_TIMES = "catasonarr_loadtimes";
+    /** A load's phases, in order. */
+    static final List<String> PHASES = List.of("check", "safety", "apply");
+    private static final List<String> PHASE_LABELS = List.of("Reading and checking the file",
+            "A backup of how things are", "Loading the records");
+    private static final int CHECK = 0;
+    private static final int SAFETY = 1;
+    private static final int APPLY = 2;
+    /** How often, in records or lines, a load says how far it is. */
+    private static final int LOAD_EVERY = 200;
 
     /**
      * One backup in the folder.
@@ -185,6 +201,54 @@ public class CatasonarrBackups {
     private final ReentrantLock loading = new ReentrantLock();
     private final ReentrantLock making = new ReentrantLock();
     private final AtomicReference<Making> current = new AtomicReference<>();
+    private final AtomicReference<LoadRun> load = new AtomicReference<>();
+
+    /**
+     * One collection of a backup being loaded (decision 174).
+     *
+     * @param collection its name
+     * @param label as the page names it
+     * @param records its records in the backup
+     * @param done those loaded so far
+     * @param created only in the backup, made
+     * @param updated older here, now the backup's
+     * @param kept changed here after the backup, left
+     * @param unchanged the same
+     * @param deleted not in the backup, deleted (forcing)
+     * @param state {@code waiting}, {@code loading} or {@code done}
+     */
+    public record LoadPart(String collection, String label, long records, long done, int created, int updated,
+                           int kept, int unchanged, int deleted, String state) {
+    }
+
+    /**
+     * A phase of a load.
+     *
+     * @param name {@code check}, {@code safety} or {@code apply}
+     * @param label what the page says
+     * @param state {@code waiting}, {@code running}, {@code done} or {@code skipped} (no backup without the folder)
+     * @param weight its share of the percentage, from how long it took in the last load
+     */
+    public record LoadPhase(String name, String label, String state, double weight) {
+    }
+
+    /**
+     * A backup being loaded.
+     *
+     * @param run its run in System → Tasks
+     * @param source the backup, or the file's name
+     * @param force whether it is forced
+     * @param by who asked
+     * @param startedAt when it began
+     * @param percent how far, 0 to 99
+     * @param phase the phase running
+     * @param now what it does, e.g. {@code episodes: 12,340 of 31,200 records}
+     * @param phases every phase
+     * @param parts each collection, once the file is checked
+     */
+    public record Loading(String run, String source, boolean force, String by, Instant startedAt, int percent,
+                          String phase, String now, List<LoadPhase> phases, List<LoadPart> parts) {
+    }
     /** What each file holds, read once: a backup never changes after it is made. */
     private final Map<String, Backup> described = new ConcurrentHashMap<>();
 
@@ -367,6 +431,11 @@ public class CatasonarrBackups {
     private void say(Making m) {
         current.set(m);
         tasks.progress(m.run(), m.percent(), m.now());
+        LoadRun run = load.get();
+        if (run != null && run.phase() == SAFETY) {
+            run.fraction(m.percent() / 100.0, "Backup of how things are: " + m.now());
+            publish(run);
+        }
     }
 
     private static Part withPart(Part p, long written, String state) {
@@ -426,30 +495,140 @@ public class CatasonarrBackups {
         if (!loading.tryLock()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A backup is being loaded; try again when it ends");
         }
+        String task = null;
         try {
+            task = tasks.begin("backup-load", "Load a backup", "internal", "manual", actor);
+            boolean safe = available();
+            LoadRun run = new LoadRun(task, source, force, actor, clock.instant(), loadWeights(safe), safe);
+            load.set(run);
             Path copy = Files.createTempFile("catasonarr-load", ".ndjson.gz");
             try {
+                long[] took = new long[PHASES.size()];
+                Instant from = clock.instant();
+                run.phase(CHECK, "Reading the file");
+                publish(run);
                 Files.copy(gzipped, copy, StandardCopyOption.REPLACE_EXISTING);
-                Instant createdAt = check(copy);
-                String safety = available() ? create("before loading " + source, "event", actor).name() : null;
-                Outcome outcome = apply(copy, source, createdAt, force, safety);
+                Checked checked = check(copy, run);
+                took[CHECK] = Duration.between(from, clock.instant()).toMillis();
+                from = clock.instant();
+                String safety = null;
+                if (safe) {
+                    run.phase(SAFETY, "Starting");
+                    publish(run);
+                    safety = create("before loading " + source, "event", actor).name();
+                }
+                took[SAFETY] = Duration.between(from, clock.instant()).toMillis();
+                from = clock.instant();
+                run.plan(checked.counts());
+                run.phase(APPLY, "Loading the records");
+                publish(run);
+                Outcome outcome = apply(copy, source, checked.createdAt(), force, safety, run);
+                took[APPLY] = Duration.between(from, clock.instant()).toMillis();
+                keepLoadTimes(took, safe);
                 told(outcome, actor);
+                Counts t = outcome.total();
+                tasks.complete(task, String.format("%s: %d created, %d updated, %d kept, %d the same, %d deleted",
+                        source, t.created(), t.updated(), t.kept(), t.unchanged(), t.deleted()));
                 return outcome;
             } finally {
                 deleteQuietly(copy);
             }
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            UncheckedIOException failed = new UncheckedIOException(e);
+            failTask(task, failed);
+            throw failed;
+        } catch (RuntimeException e) {
+            failTask(task, e);
+            throw e;
         } finally {
+            load.set(null);
             loading.unlock();
         }
     }
 
-    /** Reads the file through once: a Catasonarr backup, whole; when it was made. */
-    private Instant check(Path file) {
+    /**
+     * The backup being loaded now, with how far it is.
+     *
+     * @return it, or {@code null} when none is
+     */
+    public Loading loadingNow() {
+        LoadRun run = load.get();
+        return run == null ? null : run.snapshot();
+    }
+
+    private void failTask(String task, RuntimeException e) {
+        if (task != null) {
+            tasks.fail(task, String.valueOf(e.getMessage()));
+        }
+    }
+
+    private void publish(LoadRun run) {
+        tasks.progress(run.task, run.percent(), run.now());
+    }
+
+    /**
+     * Each phase's share: as long as it took in the last load; equal the first time, or when one was not timed; the
+     * backup of how things are counts nothing when there is no folder to make it in.
+     */
+    double[] loadWeights(boolean safe) {
+        double[] took = new double[PHASES.size()];
+        try {
+            Document last = collection(LOAD_TIMES).find(Filters.eq("_id", "last")).first();
+            for (int i = 0; last != null && i < took.length; i++) {
+                took[i] = last.get(PHASES.get(i)) instanceof Number n ? n.doubleValue() : 0;
+            }
+        } catch (RuntimeException e) {
+            LOG.debug("The last load's times not read: {}", e.getMessage());
+        }
+        return weights(took, safe);
+    }
+
+    /** The shares from the times taken: equal when one is missing; without the backup, it counts nothing. */
+    static double[] weights(double[] took, boolean safe) {
+        double[] w = new double[took.length];
+        boolean timed = true;
+        for (int i = 0; i < took.length; i++) {
+            if ((safe || i != SAFETY) && took[i] <= 0) {
+                timed = false;
+            }
+        }
+        double sum = 0;
+        for (int i = 0; i < took.length; i++) {
+            w[i] = !safe && i == SAFETY ? 0 : timed ? took[i] : 1;
+            sum += w[i];
+        }
+        for (int i = 0; i < w.length; i++) {
+            w[i] = w[i] / sum;
+        }
+        return w;
+    }
+
+    private void keepLoadTimes(long[] took, boolean safe) {
+        if (!safe) {
+            return; // without the backup the times say nothing of a load with one
+        }
+        Document times = new Document("_id", "last");
+        for (int i = 0; i < took.length; i++) {
+            times.append(PHASES.get(i), took[i]);
+        }
+        try {
+            collection(LOAD_TIMES).replaceOne(Filters.eq("_id", "last"), times, new ReplaceOptions().upsert(true));
+        } catch (RuntimeException e) {
+            LOG.debug("The load's times not kept: {}", e.getMessage());
+        }
+    }
+
+    /** What the check read: when the backup was made, and the records of each collection. */
+    record Checked(Instant createdAt, Map<String, Integer> counts) {
+    }
+
+    /** Reads the file through once: a Catasonarr backup, whole; when it was made and its counts. */
+    private Checked check(Path file, LoadRun run) {
         Instant createdAt = null;
-        boolean ended = false;
-        try (BufferedReader in = reader(file)) {
+        Document end = null;
+        long size = Math.max(1, size(file));
+        long[] read = new long[1];
+        try (BufferedReader in = reader(file, read)) {
             String first = in.readLine();
             Document head = first == null ? null : Document.parse(first);
             if (head == null || !head.containsKey(MARK) || !(head.get("createdAt") instanceof Date d)) {
@@ -457,21 +636,34 @@ public class CatasonarrBackups {
             }
             createdAt = d.toInstant();
             String line;
+            long lines = 0;
             while ((line = in.readLine()) != null) {
                 if (!line.isBlank()) {
-                    ended = Document.parse(line).containsKey("end");
+                    Document doc = Document.parse(line);
+                    end = doc.get("end") instanceof Document counts ? counts : null;
+                }
+                if (++lines % (LOAD_EVERY * 5) == 0) {
+                    run.fraction((double) read[0] / size, String.format("Checking the file: %.1f of %.1f MB",
+                            read[0] / 1e6, size / 1e6));
+                    publish(run);
                 }
             }
         } catch (IOException | JsonParseException e) {
             throw new BadRequestException("file", "Not a Catasonarr backup, or cut short: " + e.getMessage());
         }
-        if (!ended) {
+        if (end == null) {
             throw new BadRequestException("file", "The backup is cut short: its end is missing");
         }
-        return createdAt;
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String c : COLLECTIONS) {
+            if (end.get(c) instanceof Number n) {
+                counts.put(c, n.intValue());
+            }
+        }
+        return new Checked(createdAt, counts);
     }
 
-    private Outcome apply(Path file, String source, Instant createdAt, boolean force, String safety) {
+    private Outcome apply(Path file, String source, Instant createdAt, boolean force, String safety, LoadRun run) {
         Map<String, int[]> counts = new LinkedHashMap<>();
         Map<String, Set<Object>> ids = new HashMap<>();
         try (BufferedReader in = reader(file)) {
@@ -489,7 +681,11 @@ public class CatasonarrBackups {
                 }
                 ids.computeIfAbsent(c, k -> new HashSet<>()).add(d.get("_id"));
                 int[] n = counts.computeIfAbsent(c, k -> new int[5]);
-                n[Sequences.COLLECTION.equals(c) ? counter(d, force) : merge(c, d, createdAt, force)]++;
+                int what = Sequences.COLLECTION.equals(c) ? counter(d, force) : merge(c, d, createdAt, force);
+                n[what]++;
+                if (run.counted(c, what) % LOAD_EVERY == 0) {
+                    publish(run);
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -499,6 +695,7 @@ public class CatasonarrBackups {
                 Set<Object> keep = ids.getOrDefault(c, Set.of());
                 long deleted = collection(c).deleteMany(Filters.nin("_id", keep)).getDeletedCount();
                 counts.computeIfAbsent(c, k -> new int[5])[4] += (int) deleted;
+                run.deleted(c, deleted);
             }
         }
         Map<String, Counts> per = new LinkedHashMap<>();
@@ -656,6 +853,30 @@ public class CatasonarrBackups {
         return mongo.getCollection(name);
     }
 
+    /** A reader that counts in {@code read[0]} the bytes of the file read so far, before they are unzipped. */
+    private static BufferedReader reader(Path file, long[] read) throws IOException {
+        InputStream counted = new FilterInputStream(Files.newInputStream(file)) {
+            @Override
+            public int read() throws IOException {
+                int b = super.read();
+                if (b >= 0) {
+                    read[0]++;
+                }
+                return b;
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                int n = super.read(buffer, offset, length);
+                if (n > 0) {
+                    read[0] += n;
+                }
+                return n;
+            }
+        };
+        return new BufferedReader(new InputStreamReader(new GZIPInputStream(counted), StandardCharsets.UTF_8));
+    }
+
     private static BufferedReader reader(Path file) throws IOException {
         return new BufferedReader(new InputStreamReader(new GZIPInputStream(Files.newInputStream(file)),
                 StandardCharsets.UTF_8));
@@ -674,6 +895,114 @@ public class CatasonarrBackups {
             Files.deleteIfExists(p);
         } catch (IOException e) {
             LOG.debug("{} not deleted: {}", p, e.getMessage());
+        }
+    }
+
+    /** A load as it goes: changed by the thread loading, read by the page (decision 174). */
+    static final class LoadRun {
+
+        private final String task;
+        private final String source;
+        private final boolean force;
+        private final String by;
+        private final Instant startedAt;
+        private final double[] weights;
+        private final boolean safe;
+        private final Map<String, long[]> parts = new LinkedHashMap<>();
+        private int phase;
+        private double fraction;
+        private String now = "";
+        private String loadingNow;
+        private long records;
+        private long done;
+
+        LoadRun(String task, String source, boolean force, String by, Instant startedAt, double[] weights,
+                boolean safe) {
+            this.task = task;
+            this.source = source;
+            this.force = force;
+            this.by = by;
+            this.startedAt = startedAt;
+            this.weights = weights.clone();
+            this.safe = safe;
+        }
+
+        synchronized int phase() {
+            return phase;
+        }
+
+        synchronized String now() {
+            return now;
+        }
+
+        /** A phase begins. */
+        synchronized void phase(int p, String what) {
+            phase = p;
+            fraction = 0;
+            now = what;
+        }
+
+        /** How far the phase is, 0 to 1, and what it does. */
+        synchronized void fraction(double f, String what) {
+            fraction = Math.max(0, Math.min(1, f));
+            now = what;
+        }
+
+        /** The collections to load and their records, from the file's end. */
+        synchronized void plan(Map<String, Integer> counts) {
+            counts.forEach((c, n) -> parts.put(c, new long[] {n, 0, 0, 0, 0, 0, 0}));
+            records = counts.values().stream().mapToLong(Integer::longValue).sum();
+        }
+
+        /**
+         * One record loaded: 0 created, 1 updated, 2 kept, 3 unchanged.
+         *
+         * @return the records loaded so far
+         */
+        synchronized long counted(String c, int what) {
+            long[] p = parts.computeIfAbsent(c, k -> new long[7]);
+            p[1]++;
+            p[2 + what]++;
+            loadingNow = c;
+            done++;
+            fraction = records > 0 ? (double) done / records : 0;
+            now = String.format("%s: %,d of %,d records", label(c), p[1], p[0]);
+            return done;
+        }
+
+        /** Records deleted, forcing. */
+        synchronized void deleted(String c, long n) {
+            parts.computeIfAbsent(c, k -> new long[7])[6] += n;
+            now = "Deleting what is not in the backup: " + label(c);
+        }
+
+        /** 0 to 99: the phases done, and the share of the one running. */
+        synchronized int percent() {
+            double share = 0;
+            for (int i = 0; i < phase; i++) {
+                share += weights[i];
+            }
+            share += weights[phase] * Math.min(0.99, fraction);
+            return (int) Math.max(0, Math.min(99, Math.floor(share * 100)));
+        }
+
+        synchronized Loading snapshot() {
+            List<LoadPhase> phases = new ArrayList<>();
+            for (int i = 0; i < PHASES.size(); i++) {
+                String state = i == SAFETY && !safe ? "skipped" : i < phase ? "done" : i == phase ? "running"
+                        : "waiting";
+                phases.add(new LoadPhase(PHASES.get(i), PHASE_LABELS.get(i), state, weights[i]));
+            }
+            List<LoadPart> list = new ArrayList<>();
+            for (Map.Entry<String, long[]> e : parts.entrySet()) {
+                long[] p = e.getValue();
+                String state = p[1] >= p[0] && (p[0] > 0 || phase == APPLY) ? "done"
+                        : p[1] > 0 || e.getKey().equals(loadingNow) ? "loading" : "waiting";
+                list.add(new LoadPart(e.getKey(), label(e.getKey()), p[0], p[1], (int) p[2], (int) p[3], (int) p[4],
+                        (int) p[5], (int) p[6], state));
+            }
+            return new Loading(task, source, force, by, startedAt, percent(), PHASES.get(phase), now,
+                    List.copyOf(phases), List.copyOf(list));
         }
     }
 }

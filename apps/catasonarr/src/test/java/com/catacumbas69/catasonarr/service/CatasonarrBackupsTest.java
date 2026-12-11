@@ -6,11 +6,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -114,12 +116,15 @@ class CatasonarrBackupsTest {
 
     @Test
     void aFileThatIsNotABackup_orIsCutShort_isRefused_beforeAnythingChanges() throws Exception {
+        when(tasks.begin(eq("backup-load"), anyString(), anyString(), anyString(), anyString())).thenReturn("load-1");
         assertThatThrownBy(() -> backups.load(gz("{\"hello\": 1}\n"), "x", false, "peewee69"))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> backups.load(gz(head() + "{\"c\": \"catasonarr_series\", \"d\": {\"_id\": 1}}\n"),
                 "x", false, "peewee69")).isInstanceOf(BadRequestException.class).hasMessageContaining("cut short");
 
-        verify(mongo, never()).getCollection(any());
+        // Only the last load's times are read: no collection of Catasonarr's is touched
+        verify(mongo, never()).getCollection(argThat(c -> !CatasonarrBackups.LOAD_TIMES.equals(c)));
+        verify(tasks, times(2)).fail(eq("load-1"), anyString());
         verify(events, never()).change(any(), any(), any(), any(), any(), any());
     }
 
@@ -157,6 +162,38 @@ class CatasonarrBackupsTest {
         assertThat(now.now()).isEqualTo("episodes: 350 of 900 records");
         assertThat(over.percent()).isEqualTo(98);
         assertThat(CatasonarrBackups.label(Sequences.COLLECTION)).isEqualTo("sequences");
+    }
+
+    @Test
+    void aLoadsPhases_weighAsLongAsTheyTookLastTime_equalTheFirstTime_andNoBackupWithoutTheFolder() {
+        assertThat(CatasonarrBackups.weights(new double[] {1000, 3000, 6000}, true)).containsExactly(0.1, 0.3, 0.6);
+        assertThat(CatasonarrBackups.weights(new double[] {0, 0, 0}, true)).containsExactly(1 / 3.0, 1 / 3.0,
+                1 / 3.0);
+        assertThat(CatasonarrBackups.weights(new double[] {0, 0, 0}, false)).containsExactly(0.5, 0.0, 0.5);
+    }
+
+    @Test
+    void aLoad_saysItsPhase_whatItLoads_andEachCollectionsCountsSoFar() {
+        CatasonarrBackups.LoadRun run = new CatasonarrBackups.LoadRun("run-1", "x.ndjson.gz", false, "peewee69",
+                MADE, new double[] {0.1, 0.3, 0.6}, true);
+        run.phase(0, "Reading the file");
+        run.fraction(0.5, "Checking the file");
+        assertThat(run.percent()).isEqualTo(5);
+
+        run.plan(java.util.Map.of("catasonarr_series", 4));
+        run.phase(2, "Loading the records");
+        run.counted("catasonarr_series", 0);
+        run.counted("catasonarr_series", 3);
+        CatasonarrBackups.Loading now = run.snapshot();
+
+        assertThat(now.percent()).isEqualTo(70);
+        assertThat(now.now()).isEqualTo("series: 2 of 4 records");
+        assertThat(now.phases()).extracting(CatasonarrBackups.LoadPhase::state)
+                .containsExactly("done", "done", "running");
+        CatasonarrBackups.LoadPart series = now.parts().get(0);
+        assertThat(series.state()).isEqualTo("loading");
+        assertThat(series.created()).isEqualTo(1);
+        assertThat(series.unchanged()).isEqualTo(1);
     }
 
     @SuppressWarnings("unchecked")

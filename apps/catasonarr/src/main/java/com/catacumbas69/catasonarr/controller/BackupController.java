@@ -61,9 +61,10 @@ public class BackupController {
     }
 
     /**
-     * The backups, newest first, whether the folder is here, and the one being made with how far it is (decision 172).
+     * The backups, newest first, whether the folder is here, the one being made with how far it is (decision 172), and
+     * the one being loaded with how far it is (decision 174).
      *
-     * @return {@code available}, {@code backups} and {@code making} ({@code null} when none is)
+     * @return {@code available}, {@code backups}, {@code making} and {@code loading} ({@code null} when none is)
      */
     @Operation(summary = "Catasonarr's backups")
     @GetMapping("/api/v1/backups")
@@ -72,6 +73,7 @@ public class BackupController {
         out.put("available", backups.available());
         out.put("backups", backups.list());
         out.put("making", backups.making());
+        out.put("loading", backups.loadingNow());
         return out;
     }
 

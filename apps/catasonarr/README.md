@@ -29,7 +29,7 @@ profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: th
 158 (Wanted by series; *By task*; the pages' subscription non-durable), 160 (*Rescan all*; files found on disk),
 161 (automatic upgrades only for the series that say so), 163 (a monitor option applied to series already there;
 the Series page's filters), 164 (the search on one row, the actions on another), 165 (the page's code by area),
-171 (its own backups), 172 (how far a backup is) and 173 (the Series page's order).
+171 (its own backups), 172 (how far a backup is), 173 (the Series page's order) and 174 (how far a load is).
 
 ## Status
 
@@ -135,7 +135,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `PUT /api/v3/series/editor` | Sonarr's series editor: `seriesIds` with `qualityProfileId`, `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems` (decision 151) and Catasonarr's own `autoUpgrades` (decision 161) |
 | Catasonarr's own `GET /api/v1/series/upgrades` | Every series with `qualityProfileId`, `monitored`, `monitoring` and `autoUpgrades`: Wanted → Upgrading, the Series page's *Upgrades…* and *Monitoring…* (decisions 161 and 163) |
 | Catasonarr's own `POST /api/v1/series/monitoring` | `{seriesIds, monitor}`: applies a monitor option to series already there (decision 163) |
-| Catasonarr's own `GET /api/v1/backups`, `POST /api/v1/backups` (`{reason}`; also with the API key, decision 170) | The backups (`available`, `backups`: name, `createdAt`, bytes, reason, by, counts; `making`: the one being made, with `percent`, `now` and each collection, decision 172) / Backup now (`201` when made; `409` without the folder) (decision 171) |
+| Catasonarr's own `GET /api/v1/backups`, `POST /api/v1/backups` (`{reason}`; also with the API key, decision 170) | The backups (`available`, `backups`: name, `createdAt`, bytes, reason, by, counts; `making`: the one being made, with `percent`, `now` and each collection, decision 172; `loading`: the one being loaded, with `percent`, `phase`, `now`, `phases` and each collection's counts, decision 174) / Backup now (`201` when made; `409` without the folder) (decision 171) |
 | Catasonarr's own `GET /api/v1/backups/{name}/download`, `POST /api/v1/backups/{name}/load?force=`, `POST /api/v1/backups/upload?force=` (multipart `file`, up to 512 MB) | A backup as a file, with its secrets; load one of the folder or a file: what it did per collection (`created`, `updated`, `kept`, `unchanged`, `deleted`) and the backup made first (`safety`); `400` not a backup or cut short, `409` while another loads |
 | `GET/POST /api/v3/qualityprofile`, `GET/PUT/DELETE /qualityprofile/{id}`, `GET /qualityprofile/schema` | The quality profiles (cutoff, qualities and groups, custom formats' scores); delete refused while a series uses one; a change grades the files of its series again (decisions 149 and 150) |
 | `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`; Catasonarr's own `lightSeries=true`: the series as id and titles only, decision 142), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
@@ -289,6 +289,13 @@ collection weighs its records, counted first), the collection being written and 
 now** opens a dialog with the same, which can be closed while it goes on and says at the end what it made. A backup
 is a background run (`backup`): the badge of what runs and System → Tasks show it with its percentage. One is made at
 a time; another waits for it. **Refresh** reads the list again.
+
+A load says how far it is too (decision 174), in its dialog (after choosing merge or force; it can be closed while the
+load goes on), in System → Backups and in the tasks' badge (`backup-load`): three phases, reading and checking the
+file, the backup of how things are and loading the records, each weighing as long as it took in the last load (kept
+in `catasonarr_loadtimes`; equal the first time), moving inside by the file read, that backup's progress and the
+records loaded; the collection being loaded, and each one's records so far, created, updated, kept, the same and
+deleted. **Load a file…** shows first the file being sent (MB of MB).
 
 **Upgrades only where asked** (decision 161): a series upgrades its files below the cutoff by itself (the RSS sync,
 a search no one asked for) only when **Upgrade automatically** is on: off by default, for every series already

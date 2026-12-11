@@ -829,6 +829,8 @@ Closed on 2026-10-30:
   badge); Refresh in System → Backups.
 - **2026-12-11, the Series page's order** (decision 173): by title, year, genre (in sections), added, newest episode,
   next episode, size, episodes missing or rating, ↑/↓, kept in the browser.
+- **2026-12-11, how far a load is** (decision 174): loading a Catasonarr backup says its phase, what it loads and each
+  collection's counts so far, in the Load dialog, System → Backups and the tasks' badge; a file's sending first.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -2862,3 +2864,17 @@ Catasonarr (2026-11-21):
      genre from A); series without the value go last either way, and equal ones by title (my choice). On hover a card
      says what the order reads of it (my choice), e.g. *Added 3/12/2026*, *12.4 GB*, *★ 7.9*. The list kept in the
      browser is now `catasonarr.series.v3`, with what the orders read; v2 is taken away.
+
+174. **How far a load is.** Hugo: loading a backup should say how far it is and what it loads at each moment. With his
+     answers: (a) **where** (Hugo: all three): the Load dialog (after choosing merge or force it shows the progress,
+     can be closed while the load goes on, and ends with what it did), a card in System → Backups (read every 1.5 s
+     while it loads), and the tasks' badge: a load is a background run (`backup-load`), as the backup of how things
+     are made inside it is its own (`backup`). (b) **The percentage** (Hugo: by time): three phases, reading and
+     checking the file, the backup of how things are, and loading the records, each weighing as long as it took in
+     the last load (kept in `catasonarr_loadtimes`, not backed up; equal the first time; without the folder there is
+     no backup and it weighs nothing, and such a load's times are not kept: my choices); inside, by the file read
+     (its gzipped bytes), that backup's own percentage, and the records loaded against those the file's end counts.
+     Never 100 % before it ends. (c) **What it loads** (Hugo: counts live): the collection and its records so far,
+     and per collection what has been created, updated, kept, left and deleted. (d) **Load a file…** (Hugo: the
+     sending first): the browser's bar of the file sent to Catasonarr (MB of MB), before Catasonarr's phases; outside
+     the percentage, which only Catasonarr's phases make (my choice). `GET /api/v1/backups` gives `loading`.
