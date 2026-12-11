@@ -22,6 +22,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -53,6 +54,7 @@ public class BackupJobs {
      * @param json JSON
      * @param clock the time, for the Job's name
      */
+    @Autowired
     public BackupJobs(BackupProperties properties, ObjectMapper json, Clock clock) {
         this(properties, json, clock, ACCOUNT);
     }

@@ -59,7 +59,8 @@ class SecurityConfigTests {
     void sonarrApi_withTheKey_inTheHeaderOrTheQuery() throws Exception {
         mvc.perform(get("/api/v3/system/status").header("X-Api-Key", KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.appName").value("Catasonarr"));
+                .andExpect(jsonPath("$.appName").value("Sonarr"))
+                .andExpect(jsonPath("$.instanceName").value("Catasonarr"));
         mvc.perform(get("/api/v3/system/status").param("apikey", KEY)).andExpect(status().isOk());
     }
 
@@ -67,7 +68,8 @@ class SecurityConfigTests {
     void sonarrApi_pathsInAnyCase_asSonarrs() throws Exception {
         mvc.perform(get("/api/v3/System/Status").header("X-Api-Key", KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.appName").value("Catasonarr"));
+                .andExpect(jsonPath("$.appName").value("Sonarr"))
+                .andExpect(jsonPath("$.instanceName").value("Catasonarr"));
         mvc.perform(get("/API/V3/system/status")).andExpect(status().isUnauthorized());
     }
 

@@ -80,12 +80,18 @@ public class UpdatedAtConfig {
             return super.doUpdate(collectionName, query, stamped(update, clock), entityClass, upsert, multi);
         }
 
-        /** A copy of the update with {@code updatedAt} set; a pipeline update, or one that sets it, as it is. */
+        /**
+         * A copy of the update with {@code updatedAt} set; a pipeline update, or one that sets it, as it is. Each
+         * operator's fields are copied too: {@code getUpdateObject()} shares them, and {@code set} adds to them.
+         */
         static UpdateDefinition stamped(UpdateDefinition update, Clock clock) {
             if (!(update instanceof Update u) || u.modifies(FIELD) || u.hasArrayFilters()) {
                 return update;
             }
-            return Update.fromDocument(new Document(u.getUpdateObject())).set(FIELD, Date.from(clock.instant()));
+            Document copy = new Document();
+            u.getUpdateObject().forEach((operator, fields) ->
+                    copy.put(operator, fields instanceof Document d ? new Document(d) : fields));
+            return Update.fromDocument(copy).set(FIELD, Date.from(clock.instant()));
         }
     }
 }

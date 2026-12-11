@@ -43,7 +43,8 @@ class ProvisioningIT {
                 .isEqualTo("UP"));
 
         SystemStatusResponse status = http.getForObject("/api/v3/system/status", SystemStatusResponse.class);
-        assertThat(status.appName()).isEqualTo("Catasonarr");
+        assertThat(status.appName()).isEqualTo("Sonarr");
+        assertThat(status.instanceName()).isEqualTo("Catasonarr");
         assertThat(status.version()).isEqualTo("4.0.20.0");
     }
 }
