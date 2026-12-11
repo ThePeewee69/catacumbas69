@@ -837,6 +837,8 @@ Closed on 2026-10-30:
   or replacing it, files linked again in place; suspects marked and listed; System → Health.
 - **2026-12-11, files after a change** (decision 177): a new type, season folders or Fix match asks to move the files
   to their season folders and to rename them; original names kept and shown.
+- **2026-12-11, the Series filters on one row** (decision 178): the five filters in a *Filters ▾* panel with how many
+  are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -2928,3 +2930,10 @@ Catasonarr (2026-11-21):
      downloads already had it, a file found on the NAS now keeps the name it was found with, and the first rename of
      an older file keeps its name then. Shown in the file's details (*Original name*, and *Came from* with its path)
      and in the rename's preview (Hugo).
+
+178. **The Series filters on one row.** Hugo: the filters were taking a second line, which looks bad. With his
+     answers: (a) the five filters (Monitoring, Monitored, Upgrades, Profile, Folder) move into a **Filters ▾** button
+     whose panel holds them, with a badge of how many are on; the panel closes on a click outside or Escape. (b)
+     **Order** and ↑/↓ stay in the row (Hugo). (c) The filters on are shown in the row as **chips** (`Profile:
+     HD-1080p ×`); × turns that one off (Hugo). From 900 px wide the row never wraps: the search narrows and chips that
+     do not fit fade out at the end; narrower, it may wrap as before.

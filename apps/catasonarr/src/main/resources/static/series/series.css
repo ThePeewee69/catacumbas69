@@ -615,3 +615,110 @@ dialog.fix-match {
 .rename-original {
   display: block;
 }
+
+/* Orch.md decision 178: the Series page's filters in a panel, the active ones as chips; the row never wraps */
+@media (width >= 900px) {
+  .series-filters {
+    flex-wrap: nowrap;
+  }
+
+  .series-filters input[type='search'] {
+    flex: 0 1 15rem;
+    min-width: 8rem;
+  }
+}
+
+.filters-wrap {
+  position: relative;
+  flex: none;
+}
+
+.filters-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.filters-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.3rem;
+  height: 1.3rem;
+  padding: 0 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.filters-panel {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  z-index: 40;
+  min-width: 22rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+}
+
+.filters-panel select {
+  width: 100%;
+}
+
+.filter-chips {
+  display: flex;
+  gap: 0.4rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(90deg, #000 85%, transparent);
+}
+
+.filter-chips:empty {
+  flex: 1 1 0;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: none;
+  padding: 0.15rem 0.3rem 0.15rem 0.6rem;
+  font-size: 0.8rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.filter-chip-x {
+  padding: 0 0.35rem;
+  min-height: 0;
+  line-height: 1.2;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.series-filters .order-label,
+.series-filters select[data-testid='series-order'],
+.series-filters .order-way,
+.series-filters > button,
+.series-filters > .muted {
+  flex: none;
+  white-space: nowrap;
+}
+
+.series-filters select[data-testid='series-order'] {
+  width: auto;
+}
+
+.filters-panel .form {
+  margin: 0;
+}

@@ -30,8 +30,8 @@ profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: th
 161 (automatic upgrades only for the series that say so), 163 (a monitor option applied to series already there;
 the Series page's filters), 164 (the search on one row, the actions on another), 165 (the page's code by area),
 171 (its own backups), 172 (how far a backup is), 173 (the Series page's order), 174 (how far a load is), 175 (the
-folders' formats), 176 (Fix match; series in another's folder; System → Health) and 177 (files to their season
-folders after a change; original names kept).
+folders' formats), 176 (Fix match; series in another's folder; System → Health), 177 (files to their season
+folders after a change; original names kept) and 178 (the Series filters on one row).
 
 ## Status
 
@@ -256,6 +256,10 @@ are left there. The option is kept on the series (`monitoring`; until one is app
 *Not set* for those imported from Sonarr) and shown on its page; each application is a `series.updated` with how
 many episodes were monitored and unmonitored. The Series page filters by it, by Monitored, by Upgrade automatically
 and by quality profile, with *Show all*.
+
+**The Series filters on one row** (decision 178): the filters are in a **Filters ▾** panel (with how many are on),
+and each filter on shows in the row as a chip whose × turns it off; the search, *Filters*, the chips, Order, *Show
+all* and the count keep to one row from 900 px wide (chips that do not fit fade out).
 
 **The Series page's order** (decision 173): **Order** beside the filters: title, year, genre (a section per genre with
 its count, each series in its first; *No genre* last), added to Catasonarr, newest episode added (the newest file's

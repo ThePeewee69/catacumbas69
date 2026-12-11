@@ -26,13 +26,17 @@ async function seriesPage() {
   });
   // Orch.md decision 163: by how they are monitored, whether, their upgrades and their profile
   const profiles = await api('GET', '/api/v3/qualityprofile').catch(() => []);
-  const choice = (key, label, tip, options) => {
+  // Orch.md decision 178: the filters in a panel under Filters ▾, the active ones as chips, so the row never wraps
+  const named = new Map();
+  const choice = (key, label, tip, options, name) => {
     const select = el(
       'select',
       { 'aria-label': label, tip },
       [['', label], ...options].map(([v, t]) => el('option', { value: v, textContent: t })),
     );
     select.value = seriesFilters[key];
+    select.dataset.key = key;
+    named.set(key, name);
     select.addEventListener('change', () => {
       seriesFilters[key] = select.value;
       draw();
@@ -40,29 +44,96 @@ async function seriesPage() {
     return select;
   };
   const filters = [
-    choice('monitoring', 'Any monitoring', 'Only the series monitored this way', [
-      ...MONITOR_OPTIONS,
-      ['notSet', 'Not set'],
-    ]),
-    choice('monitored', 'Monitored or not', 'Only the series monitored, or not', [
-      ['yes', 'Monitored'],
-      ['no', 'Not monitored'],
-    ]),
-    choice('upgrades', 'Upgrades or not', 'Only the series that upgrade by themselves, or not', [
-      ['yes', 'Upgrade automatically'],
-      ['no', 'Upgrade on request'],
-    ]),
+    choice(
+      'monitoring',
+      'Any monitoring',
+      'Only the series monitored this way',
+      [...MONITOR_OPTIONS, ['notSet', 'Not set']],
+      'Monitoring',
+    ),
+    choice(
+      'monitored',
+      'Monitored or not',
+      'Only the series monitored, or not',
+      [
+        ['yes', 'Monitored'],
+        ['no', 'Not monitored'],
+      ],
+      'Monitored',
+    ),
+    choice(
+      'upgrades',
+      'Upgrades or not',
+      'Only the series that upgrade by themselves, or not',
+      [
+        ['yes', 'Upgrade automatically'],
+        ['no', 'Upgrade on request'],
+      ],
+      'Upgrades',
+    ),
     choice(
       'profile',
       'Any profile',
       'Only the series with this quality profile',
       profiles.map((p) => [String(p.id), p.name]),
+      'Profile',
     ),
     // Orch.md decision 176: those a rescan saw in what may be another series' folder
-    choice('match', 'Any folder', 'Only the series that may be in another series’ folder (Fix match puts them right)', [
-      ['suspect', '⚠ May be in another’s folder'],
-    ]),
+    choice(
+      'match',
+      'Any folder',
+      'Only the series that may be in another series’ folder (Fix match puts them right)',
+      [['suspect', '⚠ May be in another’s folder']],
+      'Folder',
+    ),
   ];
+  const panel = el('div', { className: 'filters-panel', hidden: true, 'data-testid': 'filters-panel' }, [
+    el(
+      'div',
+      { className: 'form' },
+      filters.flatMap((f) => formRow(named.get(f.dataset.key), f)),
+    ),
+  ]);
+  const filtersButton = el('button', {
+    type: 'button',
+    className: 'filters-button',
+    'aria-haspopup': 'true',
+    'aria-expanded': 'false',
+    'data-testid': 'filters-button',
+    tip: 'Filter by monitoring, upgrades, profile and folder',
+    onclick: (e) => {
+      e.stopPropagation();
+      panel.hidden = !panel.hidden;
+      filtersButton.setAttribute('aria-expanded', String(!panel.hidden));
+    },
+  });
+  const chips = el('div', { className: 'filter-chips', 'data-testid': 'filter-chips' });
+  const showFilters = () => {
+    const active = filters.filter((f) => f.value);
+    filtersButton.replaceChildren(
+      'Filters ▾',
+      active.length ? el('span', { className: 'filters-count', textContent: String(active.length) }) : '',
+    );
+    chips.replaceChildren(
+      ...active.map((f) =>
+        el('span', { className: 'filter-chip' }, [
+          `${named.get(f.dataset.key)}: ${f.selectedOptions[0].textContent}`,
+          el('button', {
+            type: 'button',
+            className: 'filter-chip-x',
+            textContent: '×',
+            'aria-label': `Clear ${named.get(f.dataset.key)}`,
+            onclick: () => {
+              f.value = '';
+              seriesFilters[f.dataset.key] = '';
+              draw();
+            },
+          }),
+        ]),
+      ),
+    );
+  };
+  panel.addEventListener('click', (e) => e.stopPropagation());
   const showAll = button('Show all', 'Clear the filters and show every series', () => {
     filter.value = '';
     seriesFilter = '';
@@ -81,6 +152,7 @@ async function seriesPage() {
     );
   };
   const draw = () => {
+    showFilters();
     const words = filter.value.trim().toLowerCase();
     const shown = orderedSeries(
       series.filter((s) => (!words || s.title.toLowerCase().includes(words)) && keeps(s)),
@@ -135,9 +207,10 @@ async function seriesPage() {
   // Orch.md decision 164: the search on one row, the actions on another, a thin line between them
   page.replaceChildren(
     el('div', { className: 'toolbar-rows sticky' }, [
-      el('div', { className: 'toolbar' }, [
+      el('div', { className: 'toolbar series-filters' }, [
         filter,
-        ...filters,
+        el('span', { className: 'filters-wrap' }, [filtersButton, panel]),
+        chips,
         ...seriesOrderControls(seriesOrder, draw),
         showAll,
         count,
@@ -336,3 +409,13 @@ async function forceRefreshAll() {
   }
   await command({ name: 'RefreshSeries', forceMediaCovers: true }, 'Force refresh of every series and picture');
 }
+
+// The filters' panel closes on a click elsewhere, or Escape (orch.md decision 178)
+document.addEventListener('click', () => {
+  document.querySelectorAll('.filters-panel:not([hidden])').forEach((p) => (p.hidden = true));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.filters-panel:not([hidden])').forEach((p) => (p.hidden = true));
+  }
+});
