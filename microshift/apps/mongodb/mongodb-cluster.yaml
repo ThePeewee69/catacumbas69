@@ -64,6 +64,18 @@ spec:
           db: admin
       scramCredentialsSecretName: grafana-audit-scram
       connectionStringSecretName: grafana-audit-connection
+    # The backup (orch.md decision 170): MongoDB's built-in role backup, to read every database with mongodump.
+    # Its password, mongodb/backup-mongodb-password, is made by microshift/apps/backup/backup-secret.sh BEFORE the
+    # push that adds this user (this Application syncs by itself, and the operator stops without the Secret).
+    - name: catacumbas69-backup
+      db: admin
+      passwordSecretRef:
+        name: backup-mongodb-password
+      roles:
+        - name: backup
+          db: admin
+      scramCredentialsSecretName: catacumbas69-backup-scram
+      connectionStringSecretName: catacumbas69-backup-connection
   additionalMongodConfig:
     storage.wiredTiger.engineConfig.journalCompressor: zlib
   statefulSet:

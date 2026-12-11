@@ -266,3 +266,10 @@ table.tasks .failed-count {
 .activity-head .stat-value {
   font-size: 1.25rem;
 }
+
+/* System → Backups (orch.md decision 171): forcing asks once more */
+.backup-force-sure {
+  display: block;
+  margin: 0.5rem 0;
+  color: var(--danger);
+}

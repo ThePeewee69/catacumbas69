@@ -89,3 +89,41 @@ spec:
   resources:
     requests:
       storage: 10Gi
+---
+# Catasonarr's own backups (orch.md decision 171): the NAS folder of the backups of meloes (decision 170), whose
+# catasonarr/ the deployment mounts at /backups (subPath, made by the kubelet the first time). A volume of its own, as
+# a volume binds to one claim. Retain: deleting these objects never touches the NAS.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: backup-meloes-catasonarr
+spec:
+  capacity:
+    storage: 1Ti
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: catacumbas69-apps
+    name: catasonarr-backups
+  nfs:
+    server: 192.168.86.50
+    path: /volume1/Backups/meloes
+  mountOptions:
+    - nfsvers=4.0
+    - hard
+    - noatime
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: catasonarr-backups
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: backup-meloes-catasonarr
+  resources:
+    requests:
+      storage: 1Ti

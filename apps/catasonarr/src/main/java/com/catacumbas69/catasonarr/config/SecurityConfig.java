@@ -49,11 +49,19 @@ public class SecurityConfig {
     static final String REGISTRATION_ID = "dex";
 
     /**
+     * Backup now with the key: how the backup of meloes asks Catasonarr for its own backup (orch.md decisions 170
+     * and 171). Only this one of Catasonarr's own calls takes the key.
+     */
+    private static final RequestMatcher BACKUP_NOW = request -> "POST".equalsIgnoreCase(request.getMethod())
+            && (request.getContextPath() + "/api/v1/backups").equalsIgnoreCase(request.getRequestURI());
+
+    /**
      * Sonarr's API v3 called with a key: the first chain. Without a key it is the page's, with its session. The path
      * in any case, as the controllers match it (WebConfig, decision 117).
      */
     private static final RequestMatcher API_KEY = request ->
-            startsWithIgnoreCase(request.getRequestURI(), request.getContextPath() + "/api/v3/")
+            (startsWithIgnoreCase(request.getRequestURI(), request.getContextPath() + "/api/v3/")
+                    || BACKUP_NOW.matches(request))
                     && (StringUtils.hasText(request.getHeader(ApiKeyAuthenticationFilter.HEADER))
                     || StringUtils.hasText(request.getParameter(ApiKeyAuthenticationFilter.PARAMETER)));
 

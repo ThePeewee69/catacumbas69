@@ -32,6 +32,7 @@ function consumersPart() {
     openConsumers(tab) {
       if (this.bridgesView) this.closeBridges();
       if (this.auditView) this.closeAudit();
+      this.backupsView = false;
       this.consumersView = true;
       if (tab) this.cons.tab = tab;
       this.loadConsumers();

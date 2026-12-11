@@ -91,6 +91,8 @@ function refreshPart() {
           work.push(this.loadConsumers(true));
           if (this.cons.tab === 'deadletters') work.push(this.loadDeadLetters(true));
           if (this.cons.tab === 'housekeeping') work.push(this.loadHousekeeping(true));
+        } else if (this.backupsView) {
+          work.push(this.loadBackups(true));
         } else if (this.sel.topic && this.tab === 'stats' && this.stats) {
           work.push(this.refreshStats());
           if (this.auto.tick % INTERVAL_RELOAD_TICKS === 0) work.push(this.refreshBridgeList());

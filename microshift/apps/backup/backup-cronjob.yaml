@@ -1,0 +1,185 @@
+# The backup of meloes (orch.md decision 170): every day at 04:00 in Lisbon, and by hand (backup-now.sh, ArgoCD's
+# Create Job on this CronJob, Catapulsar's Backup now). Each step is a container run after the one before, on the
+# same pod, sharing /work; a step that fails records it and lets the next run, and finish says at the end, so one
+# broken piece never leaves the rest without a backup. What each step copies: steps/*.sh and README.md.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: meloes-backup
+  namespace: backup
+  labels:
+    app.kubernetes.io/name: meloes-backup
+    app.kubernetes.io/part-of: catacumbas69
+spec:
+  schedule: "0 4 * * *"
+  timeZone: Europe/Lisbon
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: meloes-backup
+    spec:
+      backoffLimit: 0             # never again by itself: a second run would be a second backup
+      activeDeadlineSeconds: 7200
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: meloes-backup
+        spec:
+          serviceAccountName: backup
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 0          # the files on the NAS, and the host's /etc
+          initContainers:
+            - name: start
+              image: docker.io/alpine/k8s:1.34.4
+              command: ["/bin/bash", "/steps/start.sh"]
+              env:
+                - name: NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: JOB_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['job-name']
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: steps
+                  mountPath: /steps
+                - name: work
+                  mountPath: /work
+                - name: backups
+                  mountPath: /backups
+            - name: mongodb
+              image: docker.io/library/mongo:7.0
+              command: ["/bin/bash", "/steps/mongodb.sh"]
+              env:
+                - name: MONGO_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: backup-mongodb
+                      key: password
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
+              volumeMounts:
+                - name: steps
+                  mountPath: /steps
+                - name: work
+                  mountPath: /work
+                - name: backups
+                  mountPath: /backups
+            - name: cluster
+              image: docker.io/alpine/k8s:1.34.4
+              command: ["/bin/bash", "/steps/cluster.sh"]
+              env:
+                - name: NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: JOB_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['job-name']
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: steps
+                  mountPath: /steps
+                - name: work
+                  mountPath: /work
+                - name: backups
+                  mountPath: /backups
+            - name: host
+              image: docker.io/alpine/k8s:1.34.4
+              command: ["/bin/bash", "/steps/host.sh"]
+              env:
+                - name: NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: JOB_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['job-name']
+              securityContext:
+                privileged: true  # reads root-only files of meloes; the host is mounted read-only
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: steps
+                  mountPath: /steps
+                - name: work
+                  mountPath: /work
+                - name: backups
+                  mountPath: /backups
+                - name: host
+                  mountPath: /host
+                  readOnly: true
+          containers:
+            - name: finish
+              image: docker.io/alpine/k8s:1.34.4
+              command: ["/bin/bash", "/steps/finish.sh"]
+              env:
+                - name: NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: JOB_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['job-name']
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: steps
+                  mountPath: /steps
+                - name: work
+                  mountPath: /work
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: steps
+              configMap:
+                name: backup-steps
+                defaultMode: 0755
+            - name: work
+              emptyDir:
+                sizeLimit: 64Mi
+            - name: backups
+              persistentVolumeClaim:
+                claimName: backup-meloes
+            - name: host
+              hostPath:
+                path: /
+                type: Directory

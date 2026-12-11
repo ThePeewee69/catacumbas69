@@ -28,7 +28,8 @@ profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: th
 (the queue in batches; the torrents' events), 157 (metrics, alerts, dashboard; *Replace…*; torrent leftovers),
 158 (Wanted by series; *By task*; the pages' subscription non-durable), 160 (*Rescan all*; files found on disk),
 161 (automatic upgrades only for the series that say so), 163 (a monitor option applied to series already there;
-the Series page's filters), 164 (the search on one row, the actions on another) and 165 (the page's code by area).
+the Series page's filters), 164 (the search on one row, the actions on another), 165 (the page's code by area) and
+171 (its own backups).
 
 ## Status
 
@@ -128,12 +129,14 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | Catasonarr's own `GET/POST /api/v1/profiles/recyclarr.yml`, `/api/v1/profiles/catasonarr.yml` | Export (YAML) and import (YAML in the body; answers what changed and what was left out) of Recyclarr's file and Catasonarr's own (decision 152) |
 | Catasonarr's own `GET /api/v1/recyclarr/managed`, `PUT /api/v1/qualityprofile/{id}/recyclarr`, `PUT /api/v1/customformat/{id}/recyclarr` (`{"managed": true}`) | The profiles and custom formats that are Recyclarr's, which the export holds; marked by themselves when Recyclarr or an import of recyclarr.yml creates or changes them (decision 152) |
 | Catasonarr's own `GET /api/v1/profiles/changes` | The repository's recyclarr.yml and catasonarr.yml, as mounted, against what Catasonarr has: each that differs written again, with what differs (decision 152) and which of those are profiles Catasonarr does not have yet (`notYet`, decision 153) |
-| `/recyclarr/api/v3/**` | Sonarr's API for Recyclarr, with the same key: `system/status` says `appName` `Sonarr`, which Recyclarr requires (decision 152) |
+| `/recyclarr/api/v3/**` | Sonarr's API for Recyclarr, with the same key, so System → Tasks tells its syncs apart (decisions 152 and 153) |
 | Catasonarr's own `GET /api/v1/series/scores?seriesId=&profileId=&qualityId=` | Each series' files: lowest and average custom format score, files by score and by quality, below the cutoff (decision 151) |
 | Catasonarr's own `GET/PUT /api/v1/qualityprofile/default` | The profile new series get when none is chosen (decision 151) |
 | `PUT /api/v3/series/editor` | Sonarr's series editor: `seriesIds` with `qualityProfileId`, `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems` (decision 151) and Catasonarr's own `autoUpgrades` (decision 161) |
 | Catasonarr's own `GET /api/v1/series/upgrades` | Every series with `qualityProfileId`, `monitored`, `monitoring` and `autoUpgrades`: Wanted → Upgrading, the Series page's *Upgrades…* and *Monitoring…* (decisions 161 and 163) |
 | Catasonarr's own `POST /api/v1/series/monitoring` | `{seriesIds, monitor}`: applies a monitor option to series already there (decision 163) |
+| Catasonarr's own `GET /api/v1/backups`, `POST /api/v1/backups` (`{reason}`; also with the API key, decision 170) | The backups (`available`, `backups`: name, `createdAt`, bytes, reason, by, counts) / Backup now (`201`; `409` without the folder) (decision 171) |
+| Catasonarr's own `GET /api/v1/backups/{name}/download`, `POST /api/v1/backups/{name}/load?force=`, `POST /api/v1/backups/upload?force=` (multipart `file`, up to 512 MB) | A backup as a file, with its secrets; load one of the folder or a file: what it did per collection (`created`, `updated`, `kept`, `unchanged`, `deleted`) and the backup made first (`safety`); `400` not a backup or cut short, `409` while another loads |
 | `GET/POST /api/v3/qualityprofile`, `GET/PUT/DELETE /qualityprofile/{id}`, `GET /qualityprofile/schema` | The quality profiles (cutoff, qualities and groups, custom formats' scores); delete refused while a series uses one; a change grades the files of its series again (decisions 149 and 150) |
 | `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`; Catasonarr's own `lightSeries=true`: the series as id and titles only, decision 142), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
 | `GET /api/v3/blocklist` (paged), `DELETE /blocklist/{id}`, `/blocklist/bulk` | Releases never grabbed again |
@@ -256,6 +259,24 @@ scrolls. Series: the filter, its selects, *Show all* and the count; then *Refres
 all*, *Upgrades…*, *Monitoring…* and *Rename…*. Wanted: the **Series** box, *Unmonitored too* and the pages; then
 *This page*, *Search selected* and *Search all*.
 
+**Backups** (decision 171): **System → Backups** lists Catasonarr's own backups, in the NAS folder
+`/volume1/Backups/meloes/catasonarr` (mounted at `/backups`): its settings (quality definitions and profiles, custom
+formats, delay and release profiles, tags, root folders, remote path mappings, indexers, Jackett, download clients,
+Plex, the calendar's feed, naming and every setting), its library (series, episodes, files) and its history
+(history, blocklist, torrents), with the ids' counters; one gzipped line of MongoDB's extended JSON per record. Made
+every day by the backup of meloes (decision 170, with the API key), with **Backup now**, and before every load; the
+newest 20 and the first of each of the last 6 months are kept. **Download** saves one on the computer: it holds every
+password, API key and Plex's token as they are (Hugo's choice; it asks first, and it is audited). **Load…** (one of
+the folder) and **Load a file…** (one from the computer) **merge** by default: a record changed after the backup was
+made stays as it is, the others become the backup's, those only in the backup are created, nothing is deleted, and
+loading it again changes nothing more. When a record changed is `updatedAt`, which every write now sets (all at once,
+in the MongoDB template and its save events); a record written before that counts as older than any backup.
+**Force** (ticked once more) makes every collection exactly the backup's and deletes what it does not have. A backup
+of how things were is made first; then the lists kept in memory and the Wanted are made again. Each backup, load,
+force, download and removal is an event (`backup.created`, `backup.loaded`, `backup.forced`, `backup.downloaded`,
+`backup.pruned`), a load with what it created, updated, kept, left and deleted per collection. Not backed up: the
+queue of commands, the releases held, the indexers' health, the tasks' runs and TRaSH Guides' copy.
+
 **Upgrades only where asked** (decision 161): a series upgrades its files below the cutoff by itself (the RSS sync,
 a search no one asked for) only when **Upgrade automatically** is on: off by default, for every series already
 there and for those added (Seerr too). Off, a release that would replace a file is rejected with *The series
@@ -342,14 +363,15 @@ API key without showing it. `CATASONARR_URL=http://localhost:8086` sends it to t
 | Path | Login | Who |
 |---|---|---|
 | `/api/v3/**` with a key | Sonarr's API key, in `X-Api-Key` or `?apikey=` (the key of the Sonarr it replaces) | Prowlarr, Bazarr, Overseerr, Jellyseerr, Homarr, the import script |
+| `POST /api/v1/backups` with the key | The same key; only this one of Catasonarr's own calls (decision 171) | The backup of meloes (decision 170) |
 | `/api/v3/**` without a key | The Dex session, with CSRF (`X-XSRF-TOKEN`) | The page |
 | everything else | Dex (`https://auth.catacumbas69.com`), as Catapulsar (SEC-2): `/api/**` answers `401`, pages go to Dex | The browser |
 | `/actuator/health/**`, `/actuator/prometheus`, `/swagger-ui.html`, `/v3/api-docs` | none | Probes, Prometheus (Catasonarr's own metrics too, decision 157), API docs |
 
-`GET /api/v3/system/status` answers with Sonarr's field names, `appName` `Catasonarr` and, as `version`, the
+`GET /api/v3/system/status` answers with Sonarr's field names, `appName` `Sonarr` (Recyclarr and Ruddarr refuse
+any other, decision 169), `instanceName` `Catasonarr` and, as `version`, the
 version of the Sonarr it replaces (`CATASONARR_SONARR_VERSION`, default `4.0.20.0`), so the clients' version
-checks pass. Through `/recyclarr/api/v3/...` (Recyclarr, decision 152) the same API, with the same key, says
-`appName` `Sonarr`: Recyclarr syncs nothing else.
+checks pass. Recyclarr goes through `/recyclarr/api/v3/...` (decision 152), the same API with the same key.
 
 ## Configuration
 

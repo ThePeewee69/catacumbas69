@@ -1,0 +1,38 @@
+# The NAS folder of the backups of meloes (orch.md decision 170), read-only: Catapulsar reads each run's run.json to
+# show and audit them. The same folder the backup writes (microshift/apps/backup/backup-storage.yaml), as a volume of
+# its own, as a volume binds to one claim. Retain: deleting these objects never touches the NAS.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: backup-meloes-catapulsar
+spec:
+  capacity:
+    storage: 1Ti
+  accessModes:
+    - ReadOnlyMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: catacumbas69-apps
+    name: catapulsar-backups
+  nfs:
+    server: 192.168.86.50
+    path: /volume1/Backups/meloes
+    readOnly: true
+  mountOptions:
+    - nfsvers=4.0
+    - hard
+    - noatime
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: catapulsar-backups
+spec:
+  accessModes:
+    - ReadOnlyMany
+  storageClassName: ""
+  volumeName: backup-meloes-catapulsar
+  resources:
+    requests:
+      storage: 1Ti

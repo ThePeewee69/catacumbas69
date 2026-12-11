@@ -1,0 +1,40 @@
+# Where the backups go (orch.md decision 170): 192.168.86.50:/volume1/Backups/meloes, a static NFS volume as
+# Catasonarr's (catasonarr-storage.yaml). runs/<id>/ holds each run of the CronJob, catasonarr/ Catasonarr's own
+# backups (decision 171). The NAS must allow meloes in the share's NFS permissions, read/write, and map the users
+# (Squash: Map all users to admin), as the steps run as root and Catasonarr as 1000. Retain: deleting these objects
+# never touches the NAS.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: backup-meloes
+spec:
+  capacity:
+    storage: 1Ti
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: backup
+    name: backup-meloes
+  nfs:
+    server: 192.168.86.50
+    path: /volume1/Backups/meloes
+  mountOptions:
+    - nfsvers=4.0
+    - hard
+    - noatime
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backup-meloes
+  namespace: backup
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: backup-meloes
+  resources:
+    requests:
+      storage: 1Ti

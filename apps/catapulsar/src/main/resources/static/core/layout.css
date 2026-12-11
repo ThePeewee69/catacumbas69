@@ -230,3 +230,11 @@
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
 }
+
+/* Below 1440 px the panels' buttons show only their icon (their name stays in the tooltip and aria-label), so the
+   top bar fits beside the sidebar with Backups (orch.md decision 170) */
+@media (width < 1440px) {
+  .topbar-btn-label {
+    display: none;
+  }
+}

@@ -1,0 +1,20 @@
+# ArgoCD Application of the backup of meloes (orch.md decision 170): the CronJob, its steps and permissions, and the
+# NAS folder. Manual Sync in the UI, as the apps. Its CronJob has ArgoCD's Create Job, for a backup by hand.
+# Applied by the root Application microshift (microshift/bootstrap/microshift.yaml): commit and push.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: backup
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ThePeewee69/catacumbas69.git
+    targetRevision: main
+    path: microshift/apps/backup
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: backup
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

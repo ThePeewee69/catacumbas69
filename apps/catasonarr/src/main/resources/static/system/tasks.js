@@ -133,10 +133,21 @@ async function systemPage(tab) {
       ['scheduled', 'Scheduled', '#/system/scheduled', 'The tasks Catasonarr runs on its own: last and next run'],
       ['history', 'History', '#/system/history', 'Every run of the last 7 days'],
       ['dashboard', 'Dashboard', '#/system/dashboard', 'The runs in figures: by hour, by day, by task'],
+      [
+        'backups',
+        'Backups',
+        '#/system/backups',
+        'Catasonarr’s backups: make one, download it, load one (decision 171)',
+      ],
     ],
     tab,
   );
-  const views = { scheduled: tasksScheduledView, history: tasksHistoryView, dashboard: tasksDashboardView };
+  const views = {
+    scheduled: tasksScheduledView,
+    history: tasksHistoryView,
+    dashboard: tasksDashboardView,
+    backups: backupsView,
+  };
   await (views[tab] || tasksNowView)(tabs);
   tickRunTimes();
 }

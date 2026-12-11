@@ -117,6 +117,16 @@ class SecurityConfigTests {
     }
 
     @Test
+    void theKey_alsoMakesABackup_andNothingElseOfCatasonarrsOwn() throws Exception {
+        // Decisions 169 and 170: the backup of meloes asks with the key. No folder here, so 409, but past the login
+        mvc.perform(post("/api/v1/backups").header("X-Api-Key", KEY)).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/backups").header("X-Api-Key", "ffffffffffffffffffffffffffffffff"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/backups").header("X-Api-Key", KEY)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/backups/x/load").header("X-Api-Key", KEY)).andExpect(status().is4xxClientError());
+    }
+
+    @Test
     void apiKey_onlyWithTheDexSession_neverWithTheKeyItself() throws Exception {
         mvc.perform(get("/api/v1/apikey")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/apikey").header("X-Api-Key", KEY)).andExpect(status().isUnauthorized());

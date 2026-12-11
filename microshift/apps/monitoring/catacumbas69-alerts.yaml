@@ -178,3 +178,33 @@ spec:
               A rescan found {{ $value }} file(s) in the last hour that Catasonarr did not import: put there by
               someone else. See Catasonarr → Activity → History (File found on disk) and the audit
               (episodefile.added, source rescan).
+        # The backup of meloes (orch.md decision 170). Its newest run that ended failed: Catapulsar reads each run
+        # from the NAS and says so; by the schedule or by hand. Clears when a run completes.
+        - alert: BackupFailed
+          expr: max(catapulsar_backup_last_failed) == 1
+          for: 5m
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "The newest backup of meloes failed"
+            description: >-
+              A step of the newest backup failed, or it never ended. See Catapulsar → Backups (each step, and why)
+              and the audit (backup.failed); run it again with Backup now or microshift/apps/backup/backup-now.sh.
+        # No backup completed by the schedule in 26 hours (it runs at 04:00), or never since the CronJob exists.
+        # From the cluster itself (kube-state-metrics), so it fires even with Catapulsar down.
+        - alert: BackupTooOld
+          expr: >-
+            (time() - max(kube_cronjob_status_last_successful_time{namespace="backup", cronjob="meloes-backup"})
+              > 26 * 3600)
+            or
+            ((time() - max(kube_cronjob_created{namespace="backup", cronjob="meloes-backup"}) > 26 * 3600)
+              unless on() max(kube_cronjob_status_last_successful_time{namespace="backup", cronjob="meloes-backup"}))
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "No backup of meloes for over a day"
+            description: >-
+              The CronJob meloes-backup has not completed a run in 26 hours. oc -n backup get jobs,pods; the
+              steps' logs: oc -n backup logs job/<job> -c <step>. Catapulsar → Backups shows each run.

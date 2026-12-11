@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Errors as Sonarr answers them (orch.md decision 112): {@code 400} with a list of validation failures,
@@ -81,5 +82,17 @@ public class ApiExceptionHandler {
     public ResponseEntity<MessageResponse> mongo(DataAccessResourceFailureException e) {
         LOG.warn("MongoDB unavailable: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new MessageResponse("MongoDB unavailable"));
+    }
+
+    /**
+     * A request refused with its own status and reason, e.g. a backup loaded while another one loads (decision 171).
+     *
+     * @param e the status and reason
+     * @return its status, with {@code {"message": reason}}
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<MessageResponse> refused(ResponseStatusException e) {
+        return ResponseEntity.status(e.getStatusCode()).body(new MessageResponse(e.getReason() == null
+                ? e.getStatusCode().toString() : e.getReason()));
     }
 }

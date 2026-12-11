@@ -54,6 +54,7 @@ brackets is the one seen running on the date given.
 | MongoDB | 7.0.0 (ReplicaSet, 3 members) | `version` in `microshift/apps/mongodb/mongodb-cluster.yaml` | Every app's data |
 | MongoDB Community Operator | `*` | `microshift/argocd/mongodb.yaml` | Runs the ReplicaSet, its users and their connection strings |
 | mongo-express | 1.0.0-alpha.4 | `microshift/apps/mongodb/mongo-express.yaml` | MongoDB's web UI (decision 101) |
+| MongoDB Database Tools (`mongodump`, `mongorestore`) | of the image `mongo:7.0` | `microshift/apps/backup/backup-cronjob.yaml` | The daily backup of every database, and its restore (decision 170) |
 
 ## Platform (meloes)
 
@@ -64,6 +65,7 @@ brackets is the one seen running on the date given.
 | CRI-O | MicroShift's | the host | Container runtime |
 | Argo CD | v3.4.4 (`quay.io/argoproj/argocd`, seen on 2026-11-21) | installed by hand, not in git; its configuration is in `microshift/apps/argocd-config/` and the root Application in `microshift/bootstrap/microshift.yaml` | GitOps: every Application in `microshift/argocd/` |
 | Docker Registry | 2.8.3 | `microshift/apps/registry/registry-deployment.yaml` | The apps' images (`registry.catacumbas69.com`) |
+| alpine/k8s (kubectl, jq, curl, bash, busybox) | 1.34.4 | `microshift/apps/backup/backup-cronjob.yaml` | The backup's steps: Secrets, volumes through their pods, Catasonarr's backup, the host's files, run.json and the retention (decision 170) |
 | cert-manager | `*` | `microshift/argocd/cert-manager.yaml` | Our CA and the router's wildcard certificate (decision 97) |
 | trust-manager | `*` | `microshift/argocd/trust-manager.yaml` | The CA bundle (`catacumbas69-ca`) in the namespaces that need it |
 | Dex | `*` (2.46) | `microshift/argocd/dex.yaml` | OpenID Connect login for Catapulsar, Grafana and Argo CD (decision 98) |

@@ -21,6 +21,7 @@ function app() {
     auditPart(),
     consumersPart(),
     housekeepingPart(),
+    backupsPart(),
     alertsPart(),
     sessionPart(),
     messagesPart(),

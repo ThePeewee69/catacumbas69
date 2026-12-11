@@ -95,6 +95,7 @@
     :class="{'active': bridgesView}"
     @click="bridgesView ? closeBridges() : openBridges()"
     title="Cataponte Bridges"
+    aria-label="Bridges"
   >
     <svg class="topbar-bridges-icon" viewBox="0 0 32 32" aria-hidden="true">
       <rect x="1" y="9" width="9" height="14" rx="2.5" fill="#4f46e5" />
@@ -112,7 +113,7 @@
       />
       <rect x="22" y="9" width="9" height="14" rx="2.5" fill="#6366f1" />
     </svg>
-    Bridges
+    <span class="topbar-btn-label">Bridges</span>
   </button>
   <button
     type="button"
@@ -120,9 +121,10 @@
     :class="{'active': auditView}"
     @click="auditView ? closeAudit() : openAudit()"
     title="Audit trail (Cataudit)"
+    aria-label="Audit"
   >
     <span aria-hidden="true">🛡</span>
-    Audit
+    <span class="topbar-btn-label">Audit</span>
   </button>
   <button
     type="button"
@@ -130,18 +132,32 @@
     :class="{'active': consumersView}"
     @click="consumersView ? (consumersView = false) : openConsumers()"
     title="The apps' consumers (pause, resume, check) and the dead-letter topics"
+    aria-label="Consumers"
   >
     <span aria-hidden="true">⚙</span>
-    Consumers
+    <span class="topbar-btn-label">Consumers</span>
+  </button>
+  <button
+    type="button"
+    class="btn btn-ghost bridges-btn topbar-panel-btn"
+    data-testid="backups-open"
+    :class="{'active': backupsView}"
+    @click="backupsView ? (backupsView = false) : openBackups()"
+    title="The backups of meloes (orch.md decision 170), and Backup now"
+    aria-label="Backups"
+  >
+    <span aria-hidden="true">💾</span>
+    <span class="topbar-btn-label">Backups</span>
   </button>
   <button
     type="button"
     class="btn btn-ghost bridges-btn alerts-btn topbar-panel-btn"
     @click="openAlerts()"
     :title="alertBadgeTitle()"
+    aria-label="Alerts"
   >
     <span aria-hidden="true">🔔</span>
-    Alerts
+    <span class="topbar-btn-label">Alerts</span>
     <span class="alert-badge" :class="alertBadgeClass()" x-show="alertBadgeText()" x-text="alertBadgeText()"></span>
   </button>
   <button

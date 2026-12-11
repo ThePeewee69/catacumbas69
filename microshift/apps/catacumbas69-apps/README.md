@@ -260,6 +260,9 @@ before its first Sync:
    (if it is missing: `sudo dnf install nfs-utils`). On the Synology, in **Control Panel → Shared Folder**, edit **Media** and the USB
    share, **NFS Permissions → Create**: meloes' IP (`192.168.86.35`), *Read/Write*, the same *Squash* and *Security*
    as the K3s nodes already have. Without them the pod stays in `ContainerCreating` (`mount.nfs: access denied`).
+   Catasonarr (its own backups, decision 171) and Catapulsar (the Backups panel, decision 170) also mount
+   `192.168.86.50:/volume1/Backups/meloes`: the share **Backups** needs the same NFS permission for meloes, with
+   *Squash: Map all users to admin* (microshift/apps/backup/README.md); without it neither pod starts.
 5. **TMDB** (optional: without it, TVmaze's pictures and English summaries). Make the token at
    <https://www.themoviedb.org>: an account, then **Settings → API → Create → Developer**, fill in the form (personal
    use), and copy the **API Read Access Token** (the long one, `eyJ…`, not the short API Key). On the Mac:

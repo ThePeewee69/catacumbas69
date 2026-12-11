@@ -1,11 +1,9 @@
 package com.catacumbas69.catasonarr.controller;
 
 import com.catacumbas69.catasonarr.config.CatasonarrProperties;
-import com.catacumbas69.catasonarr.config.RecyclarrPathFilter;
 import com.catacumbas69.catasonarr.dto.SystemStatusResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
@@ -42,20 +40,17 @@ public class SystemController {
     }
 
     /**
-     * The status, with Sonarr's field names. Through {@code /recyclarr} the name is {@code Sonarr}, which Recyclarr
-     * requires (orch.md decision 152).
+     * The status, with Sonarr's field names. {@code appName} is always {@code Sonarr}, which Recyclarr and Ruddarr
+     * require (orch.md decisions 152 and 169); {@code instanceName} says Catasonarr.
      *
-     * @param request the request
      * @return the status
      */
     @Operation(summary = "Status, as Sonarr answers it (connection test of Sonarr's clients)")
     @GetMapping("/status")
-    public SystemStatusResponse status(HttpServletRequest request) {
+    public SystemStatusResponse status() {
         String os = System.getProperty("os.name", "");
         String lower = os.toLowerCase(Locale.ROOT);
-        String appName = Boolean.TRUE.equals(request.getAttribute(RecyclarrPathFilter.ATTRIBUTE)) ? "Sonarr"
-                : "Catasonarr";
-        return new SystemStatusResponse(appName, compat.instanceName(), compat.version(), buildTime,
+        return new SystemStatusResponse("Sonarr", compat.instanceName(), compat.version(), buildTime,
                 false, true, false, false,
                 System.getProperty("user.dir", ""), "mongodb",
                 os, System.getProperty("os.version", ""),

@@ -42,6 +42,7 @@ function bridgesPart() {
     openBridges() {
       if (this.auditView) this.closeAudit();
       this.consumersView = false;
+      this.backupsView = false;
       this.bridgesView = true;
       this.loadCataponteSettings();
       this.loadBridges();

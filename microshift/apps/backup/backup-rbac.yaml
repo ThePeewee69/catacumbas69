@@ -1,0 +1,145 @@
+# What the backup may do (orch.md decision 170), declared here with the namespace of each object, as some live in
+# other namespaces (so this folder's kustomization sets none).
+#   - read every Secret (to copy them), and its own Job (to know who asked for it);
+#   - exec into the pods of Seerr, Recyclarr and Pulsar Manager, only in media and pulsar, to read their volumes;
+#   - run privileged, for the step that reads meloes' own /etc (SCC privileged, only this service account).
+# Catapulsar may read the CronJob and make a Job from it (Backup now) in this namespace, nothing else.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: backup
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backup
+  namespace: backup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: catacumbas69-backup-secrets
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: catacumbas69-backup-secrets
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: catacumbas69-backup-secrets
+subjects:
+  - kind: ServiceAccount
+    name: backup
+    namespace: backup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: catacumbas69-backup-volumes
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: catacumbas69-backup-volumes
+  namespace: media
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: catacumbas69-backup-volumes
+subjects:
+  - kind: ServiceAccount
+    name: backup
+    namespace: backup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: catacumbas69-backup-volumes
+  namespace: pulsar
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: catacumbas69-backup-volumes
+subjects:
+  - kind: ServiceAccount
+    name: backup
+    namespace: backup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: backup-jobs
+  namespace: backup
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backup-jobs
+  namespace: backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: backup-jobs
+subjects:
+  - kind: ServiceAccount
+    name: backup
+    namespace: backup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backup-scc-privileged
+  namespace: backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:openshift:scc:privileged
+subjects:
+  - kind: ServiceAccount
+    name: backup
+    namespace: backup
+---
+# Catapulsar's Backup now (its own service account, catacumbas69-apps/catapulsar)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: catapulsar-backup-now
+  namespace: backup
+rules:
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    resourceNames: ["meloes-backup"]
+    verbs: ["get"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: catapulsar-backup-now
+  namespace: backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: catapulsar-backup-now
+subjects:
+  - kind: ServiceAccount
+    name: catapulsar
+    namespace: catacumbas69-apps

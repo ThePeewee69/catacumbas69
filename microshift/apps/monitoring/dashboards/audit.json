@@ -38,7 +38,7 @@
         "query": {
           "refId": "apps",
           "collection": "cataudit_events",
-          "queryText": "[{\"$group\": {\"_id\": \"$app\"}}, {\"$sort\": {\"_id\": 1}}, {\"$project\": {\"_id\": 0, \"value\": \"$_id\"}}]"
+          "queryText": "[{\"$match\": {\"time\": {\"$gte\": {\"$date\": {\"$numberLong\": \"$__from\"}}, \"$lt\": {\"$date\": {\"$numberLong\": \"$__to\"}}}}}, {\"$group\": {\"_id\": \"$app\"}}, {\"$sort\": {\"_id\": 1}}, {\"$project\": {\"_id\": 0, \"value\": \"$_id\"}}]"
         },
         "refresh": 2,
         "multi": true,
@@ -629,7 +629,8 @@
                 "value": [
                   {
                     "title": "Ver o fluxo",
-                    "url": "/d/catacumbas69-audit/catacumbas69-audit?${__url_time_range}&var-flow=${__value.raw}"
+                    "url": "/d/catacumbas69-audit/catacumbas69-audit?${__url_time_range}&var-flow=${__value.raw}",
+                    "targetBlank": true
                   }
                 ]
               }
@@ -751,7 +752,7 @@
     {
       "type": "table",
       "title": "Fluxos no período",
-      "description": "Os 200 fluxos mais recentes: quando começou e acabou, quanto durou, quantos passos, por que apps passou, o que o começou e o último passo. Clica no trackingId para ver os passos.",
+      "description": "Os 200 fluxos mais recentes: quando começou e acabou, quanto durou, quantos passos, por que apps passou, o que o começou e o último passo. Clica no trackingId para ver os passos num separador novo.",
       "id": 12,
       "datasource": {
         "type": "haohanyang-mongodb-datasource",
@@ -797,7 +798,8 @@
                 "value": [
                   {
                     "title": "Ver os passos deste fluxo",
-                    "url": "/d/catacumbas69-audit/catacumbas69-audit?${__url_time_range}&var-flow=${__value.raw}"
+                    "url": "/d/catacumbas69-audit/catacumbas69-audit?${__url_time_range}&var-flow=${__value.raw}",
+                    "targetBlank": true
                   }
                 ]
               }
@@ -899,7 +901,7 @@
     {
       "type": "table",
       "title": "Passos do fluxo ${flow}",
-      "description": "Cada evento do fluxo escolhido, pela ordem: a app, o que fez, sobre quê, quem e quantos segundos depois do início. Escolhe um fluxo na tabela acima ou escreve o trackingId no topo.",
+      "description": "Cada evento do fluxo escolhido, pela ordem: a app, o que fez, sobre quê, quem e quantos segundos depois do início. Clica num trackingId numa tabela (abre num separador novo) ou escreve-o no topo.",
       "id": 13,
       "datasource": {
         "type": "haohanyang-mongodb-datasource",
@@ -1344,7 +1346,8 @@
                 "value": [
                   {
                     "title": "Ver o fluxo",
-                    "url": "/d/catacumbas69-audit/catacumbas69-audit?${__url_time_range}&var-flow=${__value.raw}"
+                    "url": "/d/catacumbas69-audit/catacumbas69-audit?${__url_time_range}&var-flow=${__value.raw}",
+                    "targetBlank": true
                   }
                 ]
               }

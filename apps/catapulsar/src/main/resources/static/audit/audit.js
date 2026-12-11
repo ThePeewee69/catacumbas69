@@ -57,6 +57,7 @@ function auditPart() {
     openAudit() {
       if (this.bridgesView) this.closeBridges();
       this.consumersView = false;
+      this.backupsView = false;
       this.auditView = true;
       this.loadCatauditSettings();
       this.audit.page = 0;

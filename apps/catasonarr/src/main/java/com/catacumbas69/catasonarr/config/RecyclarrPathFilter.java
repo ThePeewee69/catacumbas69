@@ -15,9 +15,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Recyclarr's own way in (orch.md decision 152): {@code /recyclarr/api/v3/...} is Sonarr's API v3, with the same API
- * key, except that {@code system/status} says {@code appName: Sonarr}. Recyclarr refuses to sync a service whose
- * name is not Sonarr; every other client keeps seeing Catasonarr. Runs before Spring Security, which then sees the
- * path without {@code /recyclarr}.
+ * key, so System → Tasks can tell Recyclarr's syncs apart (decision 153). {@code system/status} says
+ * {@code appName: Sonarr} on every path since decision 169. Runs before Spring Security, which then sees the path
+ * without {@code /recyclarr}.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 2)

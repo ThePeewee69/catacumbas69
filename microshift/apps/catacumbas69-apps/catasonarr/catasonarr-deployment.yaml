@@ -208,6 +208,10 @@ spec:
             - name: profiles
               mountPath: /config/profiles
               readOnly: true
+            # Its own backups, in the NAS folder of the backups of meloes (catasonarr-storage.yaml, decision 171)
+            - name: backups
+              mountPath: /backups
+              subPath: catasonarr
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -229,6 +233,9 @@ spec:
         - name: mediacover
           persistentVolumeClaim:
             claimName: catasonarr-mediacover
+        - name: backups
+          persistentVolumeClaim:
+            claimName: catasonarr-backups
         # profiles/catasonarr.yml (kustomization.yaml's configMapGenerator)
         - name: profiles
           configMap:

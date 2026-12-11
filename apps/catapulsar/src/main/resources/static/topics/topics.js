@@ -160,6 +160,7 @@ function topicsPart() {
       if (this.bridgesView) this.closeBridges();
       if (this.auditView) this.closeAudit();
       this.consumersView = false;
+      this.backupsView = false;
     },
 
     /**
@@ -167,7 +168,7 @@ function topicsPart() {
      * @returns {boolean} whether Bridges, Audit or Consumers is open
      */
     panelOpen() {
-      return this.bridgesView || this.auditView || this.consumersView;
+      return this.bridgesView || this.auditView || this.consumersView || this.backupsView;
     },
 
     /**

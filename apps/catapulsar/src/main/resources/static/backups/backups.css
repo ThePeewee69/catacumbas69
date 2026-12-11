@@ -1,0 +1,54 @@
+/* The Backups panel (orch.md decision 170). */
+
+.backups-panel {
+  padding: 24px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.backups-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent2);
+}
+
+.backups-subtitle {
+  font-size: 12px;
+  max-width: 720px;
+}
+
+.backups-head-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.backups-loading {
+  text-align: center;
+  padding: 40px;
+}
+
+.backup-id,
+.backup-note {
+  font-size: 11px;
+}
+
+.backup-gone {
+  opacity: 0.55;
+}
+
+.backup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.backup-step {
+  font-size: 12px;
+  color: var(--success);
+  white-space: nowrap;
+}
+
+.backup-step-failed {
+  color: var(--danger);
+}

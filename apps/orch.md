@@ -818,6 +818,12 @@ Closed on 2026-10-30:
   *Sign out* had moved to the left of the top bar.
 - **2026-12-09, Catapulsar's page by area** (decision 167): `catapulsar.js`, `catapulsar.css` and `index.html`
   split by area as Catasonarr's; the markup's pieces put in place before Alpine starts.
+- **2026-12-10, the audit dashboard's flows** (decision 168): a trackingId opens its flow in a new tab; the App
+  filter lists only the apps with events in the period.
+- **2026-12-11, the backup of meloes** (decision 170): every day at 04:00 and by hand, MongoDB, the Secrets, the
+  settings' volumes, Catasonarr and the host's files to the NAS; Catapulsar's Backups view; how to make meloes again.
+- **2026-12-11, Catasonarr's backups** (decision 171): System → Backups; loading merges by `updatedAt` (what changed
+  after the backup stays) or forces; a backup before every load; downloads with the secrets.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -1717,7 +1723,7 @@ Catasonarr (2026-11-21):
      key (`X-Api-Key` or `?apikey=`), **the key of the Sonarr it replaces**, asked by `catasonarr-secret.sh` with
      `read -s`, so the clients only change the address; everything else logs in through **Dex** (client
      `catasonarr`, `dex-secret.sh clients`). `GET /api/v3/system/status` answers with Sonarr's fields, `appName`
-     `Catasonarr` and as `version` the replaced Sonarr's (`4.0.20.0`), so the clients' version checks pass. Its own
+     `Catasonarr` (`Sonarr` since decision 169) and as `version` the replaced Sonarr's (`4.0.20.0`), so the clients' version checks pass. Its own
      **UI in Catapulsar's style**. Series data from **TheTVDB and TMDB** (Sonarr's own metadata service is meant
      for Sonarr; decision 112 takes TVmaze instead of TheTVDB). **Torrents only** (Torznab through Prowlarr; qBittorrent and Transmission). Its release-name
      parser is **translated from Sonarr's**, so **the module is GPL-3.0** (`apps/catasonarr/LICENSE`); the rest of
@@ -2445,7 +2451,8 @@ Catasonarr (2026-11-21):
      Sunday at 04:17** (Lisbon) and by hand with `oc -n media exec deploy/recyclarr -- recyclarr sync`; its metrics
      through its own PodMonitor. Recyclarr refuses a
      service whose `system/status` does not say Sonarr, so it goes through **`/recyclarr/api/v3/...`**, Sonarr's
-     API with the same key, where `appName` is `Sonarr`; every other client still sees Catasonarr. (i) **After
+     API with the same key, where `appName` is `Sonarr`; every other client still sees Catasonarr (until decision
+     169: `Sonarr` everywhere; the path stays, for System → Tasks). (i) **After
      each change in Settings** that a mounted file holds (on meloes only catasonarr.yml: the cap, the default, delay
      profiles, own custom formats), the page asks `GET /api/v1/profiles/changes`: each mounted file is compared,
      as YAML (comments and quotes do not count; named entries by name, their order counting), with the same file
@@ -2755,3 +2762,66 @@ Catasonarr (2026-11-21):
      Every file keeps `?v=` (UI-2): the scripts' and `main.css`'s in `index.html`, the sheets' in `main.css`, the
      pieces' from the page's own. (d) Only moved, checked in a simulator with the UI test's data, on a computer and
      on a phone: the same pages, dialogs, computed styles and console messages, element by element.
+168. **The audit dashboard's flows.** Hugo: clicking a trackingId in the audit dashboard (decision 159) did nothing.
+     Grafana 11.5+ changes the address on a link to the same dashboard in the same tab but does not read its
+     variables again, so `flow` stayed as it was. With his answer, the links open in a new tab (`targetBlank`),
+     which loads the dashboard with the flow; the box at the top still takes a trackingId typed in. The App filter
+     lists only the apps with events in the period (Hugo's choice), so the retired ones (catavigia, catametricas)
+     leave it and come back for a period when they had events.
+169. **Ruddarr sees a Sonarr.** Hugo added Catasonarr to Ruddarr (the iPhone's client for Sonarr and Radarr), which
+     refused it: *Wrong Instance Type, URL identified itself as a Catasonarr instance*. Ruddarr, like Recyclarr
+     (decision 152), checks `appName` in `system/status`. With his answer (over a path of its own, `/sonarr` or
+     `/ruddarr`, as Recyclarr's), `system/status` now says `appName` `Sonarr` on every path, as a real Sonarr does;
+     `instanceName` still says `Catasonarr` (`CATASONARR_INSTANCE_NAME`). `/recyclarr/api/v3/...` stays, so System →
+     Tasks still tells Recyclarr's syncs apart (decision 153). Before this, the iPhone refused the router's
+     certificate: the catacumbas69 CA was not installed there (an app has no Safari exception);
+     `microshift/apps/tls/README.md` says so in its troubleshooting.
+170. **The backup of meloes.** Hugo: a way to put everything back with its configuration if meloes breaks. With his
+     answers: (a) **what**: MongoDB whole (`mongodump`, from a secondary, as the new user `catacumbas69-backup`, role
+     `backup`; its password made on meloes by `backup-secret.sh` before the push, never shown), every Secret of every
+     namespace (not encrypted: Hugo's choice; without service-account tokens and Helm releases), the volumes with
+     settings (Seerr, Recyclarr, Pulsar Manager; not Pulsar's broker nor the registry: Hugo), meloes' own files
+     (`/etc/microshift`, the pull secret, firewalld, NetworkManager, `dnf.conf`… read by a privileged step from the
+     host mounted read-only) and Catasonarr's own backup (decision 171). (b) **Where**: 192.168.86.50:
+     `/volume1/Backups/meloes` (Hugo), `runs/<start in UTC>/` with a `run.json`. (c) **How**: a CronJob in the new
+     namespace `backup`, in GitOps (Application `backup`, manual Sync), every day at **04:00** Lisbon (Hugo); its
+     steps are containers of one pod run one after the other (`steps/*.sh` in a ConfigMap): one that fails records it
+     and the next runs, and the last says the outcome, so one broken piece never leaves the rest without a backup.
+     The volumes are read through their running pods (`tar` by `exec`), as a pod cannot mount another namespace's
+     volume. (d) **Retention** (Hugo): the newest 20 runs and the first completed one of each of the last 6 months.
+     (e) **By hand** (Hugo: three ways): Catapulsar's **Backup now**, ArgoCD's *Create Job* on the CronJob, and
+     `backup-now.sh` from the Mac; each says who asked (`catacumbas69.com/requested-by`). (f) **Recorded by
+     Catapulsar** (Hugo's choice): it mounts the folder read-only and reads the `run.json`s every minute (so the
+     backup needs no credentials of Catapulsar, and runs made while it was down are seen later), keeps them in
+     `catapulsar_backups`, records `backup.completed`, `backup.failed` (also a run *running* for 3 h, whose Job
+     stopped), `backup.pruned` and `backup.requested`, and shows them in a **Backups** panel (💾, top bar and a
+     bottom tab on a phone). Backup now goes through Kubernetes' API with Catapulsar's own service account, allowed
+     only to read that CronJob and make Jobs in `backup`. With the new button the top bar no longer fitted beside the
+     sidebar at 1280 px: below 1440 px the panels' buttons show only their icon (the name in the tooltip and
+     aria-label). (g) **Alerts**: `BackupFailed` (the newest run failed, Catapulsar's metric) and `BackupTooOld` (no
+     scheduled run completed in 26 h, kube-state-metrics, so it fires with Catapulsar down). (h) **Restore** and
+     **meloes from scratch** (Hugo: both a copy and Git): `microshift/apps/backup/README.md` restores each piece;
+     `microshift/host/README.md` reinstalls RHEL, MicroShift and ArgoCD and puts the backup back in order;
+     `collect-host-config.sh` copies the host's files without secrets into `microshift/host/files` for Git.
+     Catapulsar and the backup depend on the NAS: without the share, their pods do not start.
+171. **Catasonarr's backups.** Hugo: a backups zone in Catasonarr, loading idempotent (loaded again it duplicates and
+     breaks nothing), keeping what is newer and making what is older the backup's, with a way to force it exactly as
+     the backup. With his answers: (a) **what**: the settings, the library and the history (Hugo: all three): 21
+     collections and the ids' counters; not the queue of commands, held releases, indexers' health, tasks' runs nor
+     TRaSH Guides' copy, which come again by themselves (my choice). One gzipped line of MongoDB's extended JSON per
+     document, a first line saying what the file is and a last one with the counts, so a file cut short is refused.
+     (b) **When a record changed**: `updatedAt` (Hugo's choice over asking Cataudit), set on every write in one place:
+     a MongoDB template that adds it to every update, and the save events for every save and insert; the records do
+     not carry it. Those written before have none and count as older than any backup. (c) **Merge** (the default):
+     only in the backup → created; the same → left; changed here after the backup → kept; older → the backup's;
+     only here → left (Hugo); the counters only grow, so no new record takes an old id. Loaded again, nothing more
+     changes. **Force** (asked twice): every collection exactly the backup's, the rest deleted, the counters as they
+     were. Before every load Catasonarr makes a backup of how things are (my choice: a way back), and after it the
+     lists kept in memory and the Wanted are made again. (d) **Where from** (Hugo: all four): the daily backup of
+     meloes asks for one with the API key (`POST /api/v1/backups` is the only one of Catasonarr's own calls the key
+     opens), **Backup now**, **Load a file…** from the computer (up to 512 MB), and **Download**, which keeps every
+     password, API key and Plex's token as they are (Hugo's choice, an exception to the rule that the API never
+     returns them; it asks first and is audited). (e) In **System → Backups** (my choice of place), in
+     `/volume1/Backups/meloes/catasonarr` (mounted with `subPath`, made the first time), with the retention of the
+     backup of meloes (newest 20, first of each of 6 months). Every backup, load, force, download and removal is an
+     event, a load with its counts per collection.

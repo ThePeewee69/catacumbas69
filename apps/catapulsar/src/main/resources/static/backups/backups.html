@@ -1,0 +1,94 @@
+<!-- ─ Backups panel: the backups of meloes, read from the NAS, and Backup now (orch.md decision 170) ─ -->
+<template x-if="backupsView">
+  <div class="backups-panel">
+    <div class="bridges-header">
+      <div>
+        <div class="backups-title">Backups of meloes</div>
+        <div class="muted backups-subtitle">
+          Every day at 04:00 and by hand: MongoDB, the Secrets, the volumes with settings, Catasonarr and the host's
+          configuration, in /volume1/Backups/meloes. The newest 20 and the first of each of 6 months are kept. Every
+          run, and every Backup now, is audited.
+        </div>
+      </div>
+      <div class="backups-head-actions">
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-testid="backup-now"
+          :disabled="bk.requesting || backupRunning() || !bk.available"
+          @click="backupNow()"
+          :title="backupRunning() ? 'A backup is running' : 'Back up meloes now, as the one at 04:00'"
+        >
+          Backup now
+        </button>
+        <button type="button" class="btn btn-ghost backups-refresh-btn" title="Refresh" @click="loadBackups()">
+          ↺
+        </button>
+      </div>
+    </div>
+
+    <template x-if="bk.loading">
+      <div class="backups-loading"><div class="spinner"></div></div>
+    </template>
+    <template x-if="!bk.loading && bk.error">
+      <div class="card empty"><p x-text="bk.error"></p></div>
+    </template>
+    <template x-if="!bk.loading && !bk.error && !bk.available">
+      <div class="card empty">
+        <p>The backups' folder is not here (/backups): Catapulsar reads them from the NAS on meloes.</p>
+      </div>
+    </template>
+    <template x-if="!bk.loading && !bk.error && bk.available && bk.runs.length === 0">
+      <div class="card empty"><p>No backup yet: the first runs at 04:00, or now with Backup now.</p></div>
+    </template>
+    <template x-if="!bk.loading && !bk.error && bk.runs.length > 0">
+      <div class="table-wrap">
+        <table class="card-table backups-table">
+          <thead>
+            <tr>
+              <th>Started</th>
+              <th>Status</th>
+              <th>Asked by</th>
+              <th>Took</th>
+              <th>Size</th>
+              <th>Steps</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="r in bk.runs" :key="r.id">
+              <tr :class="{ 'backup-gone': !r.onDisk }" data-testid="backup-row">
+                <td data-label="Started">
+                  <span x-text="fmtDate(r.started)"></span>
+                  <div class="muted mono backup-id" x-text="r.id"></div>
+                </td>
+                <td data-label="Status">
+                  <span
+                    class="tag"
+                    :class="{ 'tag-green': r.status === 'completed', 'tag-failed': r.status === 'failed', 'tag-blue': r.status === 'running' }"
+                    x-text="r.status"
+                  ></span>
+                  <template x-if="!r.onDisk"><div class="muted backup-note">removed by the retention</div></template>
+                </td>
+                <td data-label="Asked by" x-text="backupBy(r)"></td>
+                <td data-label="Took" x-text="backupDuration(r)"></td>
+                <td data-label="Size" class="mono" x-text="r.bytes ? fmtBytes(r.bytes) : '—'"></td>
+                <td data-label="Steps">
+                  <div class="backup-steps">
+                    <template x-for="s in r.steps" :key="s.name">
+                      <span
+                        class="backup-step"
+                        :class="{ 'backup-step-failed': s.status !== 'ok' }"
+                        :title="backupStepTitle(s)"
+                        x-text="backupStep(s)"
+                      ></span>
+                    </template>
+                  </div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </template>
+  </div>
+</template>

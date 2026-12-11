@@ -26,7 +26,7 @@ class SystemControllerTest {
     void status_answersWithSonarrsFieldNames() throws Exception {
         mvc.perform(get("/api/v3/system/status"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.appName").value("Catasonarr"))
+                .andExpect(jsonPath("$.appName").value("Sonarr"))
                 .andExpect(jsonPath("$.instanceName").value("Catasonarr"))
                 .andExpect(jsonPath("$.version").value("4.0.20.0"))
                 .andExpect(jsonPath("$.isProduction").value(true))

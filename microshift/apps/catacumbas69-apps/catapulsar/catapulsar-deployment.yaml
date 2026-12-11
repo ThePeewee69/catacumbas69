@@ -23,6 +23,7 @@ spec:
         app.kubernetes.io/part-of: catacumbas69
     spec:
       terminationGracePeriodSeconds: 40   # OPS-5: graceful shutdown takes up to 30 s
+      serviceAccountName: catapulsar      # Backup now (orch.md decision 170)
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -160,6 +161,10 @@ spec:
             - name: otel-agent
               mountPath: /otel
               readOnly: true
+            # The backups of meloes, read-only (orch.md decision 170)
+            - name: backups
+              mountPath: /backups
+              readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -172,3 +177,7 @@ spec:
         - name: catacumbas69-ca
           configMap:
             name: catacumbas69-ca
+        - name: backups
+          persistentVolumeClaim:
+            claimName: catapulsar-backups
+            readOnly: true

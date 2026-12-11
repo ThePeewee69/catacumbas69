@@ -78,6 +78,7 @@ from it. Then repeat step 2.
 
 | Symptom | Look at |
 |---|---|
+| An iPhone app (Ruddarr, …) says *The certificate for this server is invalid*, while Safari opens the page marked *Not Secure* | The CA is not installed on the iPhone (step 4): Safari only kept an exception for the site, and apps have none. It must be listed, and on, in *Certificate Trust Settings* |
 | The browser warns about the certificate | Step 2 done? `oc -n openshift-ingress get secret router-certs-custom`; the CA installed and trusted (steps 3–4)? |
 | A certificate stays `READY False` | `oc -n openshift-ingress describe certificate router-certs-custom`, then `oc -n cert-manager logs deploy/cert-manager` |
 | ConfigMap `catacumbas69-ca` missing in a namespace | `oc get bundle catacumbas69-ca -o yaml` (status), `oc -n cert-manager logs deploy/trust-manager`; add the namespace to `ca-bundle.yaml` |

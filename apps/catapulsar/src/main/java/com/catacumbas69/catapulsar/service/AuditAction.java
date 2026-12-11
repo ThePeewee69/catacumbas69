@@ -57,7 +57,15 @@ public enum AuditAction {
     /** An area change was requested. */
     UPDATE_AREA("area", "update-requested"),
     /** An area deletion was requested (details: what to do with its bridges). */
-    DELETE_AREA("area", "delete-requested");
+    DELETE_AREA("area", "delete-requested"),
+    /** A backup of meloes was asked for by hand, Backup now (orch.md decision 170; details: job). */
+    REQUEST_BACKUP("backup", "requested"),
+    /** A backup of meloes ended well (details: trigger, requestedBy, bytes, seconds). */
+    BACKUP_COMPLETED("backup", "completed"),
+    /** A backup of meloes ended with a step failed, or never ended (details: the steps that failed). */
+    BACKUP_FAILED("backup", "failed"),
+    /** A backup of meloes was removed by the retention (the newest 20 and the first of each of 6 months). */
+    BACKUP_PRUNED("backup", "pruned");
 
     private final String entity;
     private final String verb;
