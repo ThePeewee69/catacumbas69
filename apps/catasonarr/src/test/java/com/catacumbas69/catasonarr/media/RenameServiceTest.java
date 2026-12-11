@@ -116,6 +116,40 @@ class RenameServiceTest {
                 moved.toString())));
     }
 
+    @Test
+    void keepNames_onlyMovesEachFileToItsSeasonFolder_andSaysItsOriginalName() throws Exception {
+        Path folder = root.resolve("Money Heist");
+        Files.move(folder.resolve("Season 1/old name.mkv"), folder.resolve("old name.mkv"));
+        EpisodeFile loose = new EpisodeFile(3, 7, 1, List.of(9), "old name.mkv", 5, null, null, null,
+                new QualityModel(Qualities.WEBDL_1080P, null), List.of(), null, null, 0, 0, false, 0);
+        when(files.bySeries(7)).thenReturn(List.of(loose));
+        when(files.get(3)).thenReturn(loose);
+
+        RenameService.Preview p = rename.preview(7, null, null, true);
+
+        assertThat(p.folder()).isNull();
+        assertThat(p.files()).singleElement().satisfies(f -> {
+            assertThat(f.newPath()).isEqualTo("Season 1/old name.mkv");
+            assertThat(f.originalName()).isNull();
+        });
+
+        rename.rename(7, null, false, null, true, "peewee69");
+
+        assertThat(folder.resolve("Season 1/old name.mkv")).hasContent("video");
+        ArgumentCaptor<EpisodeFile> saved = ArgumentCaptor.forClass(EpisodeFile.class);
+        verify(files).save(saved.capture());
+        assertThat(saved.getValue().originalFilePath()).isEqualTo(folder.resolve("old name.mkv").toString());
+        assertThat(RenameService.originalName(saved.getValue())).isEqualTo("old name.mkv");
+    }
+
+    @Test
+    void theOriginalName_isTheFirstOne_elseTheRelease() {
+        assertThat(RenameService.originalName(file)).isEqualTo("La.Casa.de.Papel.S01E01.1080p.WEB.x264-GRP.mkv");
+        EpisodeFile release = new EpisodeFile(3, 7, 1, List.of(9), "a.mkv", 5, null, "Release.Name", null, null,
+                List.of(), null, null, 0, 0, false, 0);
+        assertThat(RenameService.originalName(release)).isEqualTo("Release.Name");
+    }
+
     private Series series(String path) {
         Series s = mock(Series.class);
         when(s.id()).thenReturn(7);

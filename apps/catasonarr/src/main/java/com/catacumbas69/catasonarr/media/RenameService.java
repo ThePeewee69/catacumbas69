@@ -20,6 +20,7 @@ import com.catacumbas69.catasonarr.service.NamingService;
 import com.catacumbas69.catasonarr.service.QualityService;
 import com.catacumbas69.catasonarr.service.SeriesNames;
 import com.catacumbas69.catasonarr.service.SeriesService;
+import com.catacumbas69.catasonarr.service.Titles;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -28,9 +29,11 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -83,9 +86,37 @@ public class RenameService {
      * @param episodeFileId the file
      * @param existingPath its path now
      * @param newPath its path after
+     * @param originalName the name it had before it was first renamed, or the release's, or {@code null}
+     *        (Catasonarr's own, decision 177)
      */
     public record FileMove(int seriesId, int seasonNumber, List<Integer> episodeNumbers, int episodeFileId,
-                           String existingPath, String newPath) {
+                           String existingPath, String newPath, String originalName) {
+    }
+
+    /**
+     * A series' folder now and with the formats being chosen (decision 175).
+     *
+     * @param seriesId the series
+     * @param title its title
+     * @param current its folder's name now
+     * @param next its folder's name with the formats
+     */
+    public record FolderExample(int seriesId, String title, String current, String next) {
+    }
+
+    /**
+     * What folder formats would make (decision 175): some series as examples (those that share a name first), the
+     * season and specials folders, how many series' folders would change, and the series that would share a folder.
+     *
+     * @param examples some series, now and after
+     * @param season a season's folder, e.g. {@code Season #01}
+     * @param specials the specials' folder
+     * @param changes how many series' folders would get another name
+     * @param clashes the folder names more than one series would get, with their series
+     * @param withoutTvdb how many series have no TheTVDB id (a format with it would say 0)
+     */
+    public record FolderPreview(List<FolderExample> examples, String season, String specials, int changes,
+                                Map<String, List<String>> clashes, int withoutTvdb) {
     }
 
     private final SeriesService series;
@@ -132,13 +163,27 @@ public class RenameService {
      * @return the preview
      */
     public Preview preview(int seriesId, Integer seasonNumber, String titleChoice) {
+        return preview(seriesId, seasonNumber, titleChoice, false);
+    }
+
+    /**
+     * What a rename would change, or with {@code keepNames} only where the files go (decision 177): each file in its
+     * season's folder, as the naming and the series' season folders say, keeping its name.
+     *
+     * @param seriesId the series
+     * @param seasonNumber only this season's files (and not the folder), or {@code null}
+     * @param titleChoice the name to go by, or {@code null} for the one it goes by
+     * @param keepNames move the files to their season folders without renaming them
+     * @return the preview
+     */
+    public Preview preview(int seriesId, Integer seasonNumber, String titleChoice, boolean keepNames) {
         Series s = series.get(seriesId);
         String choice = choice(s, titleChoice);
         String title = SeriesNames.title(s.titles(), choice, s.title());
         NamingConfig names = naming.get();
         FolderNames.Names seriesNames = names(s, title);
         Move folder = null;
-        if (seasonNumber == null && s.path() != null) {
+        if (seasonNumber == null && s.path() != null && !keepNames) {
             Path now = Path.of(s.path());
             Path after = now.resolveSibling(FolderNames.seriesFolder(names, seriesNames));
             if (!after.equals(now)) {
@@ -146,7 +191,7 @@ public class RenameService {
             }
         }
         List<FileMove> moves = new ArrayList<>();
-        if (names.renameEpisodes()) {
+        if (names.renameEpisodes() || keepNames) {
             for (EpisodeFile f : files.bySeries(seriesId)) {
                 if (seasonNumber != null && f.seasonNumber() != seasonNumber) {
                     continue;
@@ -154,15 +199,86 @@ public class RenameService {
                 List<Episode> episodes = library.episodes(f.episodeIds()).stream()
                         .sorted(Comparator.comparingInt(Episode::seasonNumber)
                                 .thenComparingInt(Episode::episodeNumber)).toList();
-                String wanted = relativePath(s, names, seriesNames, f, episodes);
+                String wanted = keepNames ? seasonPath(s, names, seriesNames, f) + ParserText.fileName(f.relativePath())
+                        : relativePath(s, names, seriesNames, f, episodes);
                 if (!wanted.equals(f.relativePath())) {
                     moves.add(new FileMove(seriesId, f.seasonNumber(), episodes.stream()
-                            .map(Episode::episodeNumber).toList(), f.id(), f.relativePath(), wanted));
+                            .map(Episode::episodeNumber).toList(), f.id(), f.relativePath(), wanted,
+                            originalName(f)));
                 }
             }
         }
         moves.sort(Comparator.comparing(FileMove::existingPath));
         return new Preview(seriesId, title, choice, s.titles(), warnings(s, choice, names), folder, moves);
+    }
+
+    /**
+     * What folder formats would make, without saving them (decision 175).
+     *
+     * @param seriesFormat the series folder format, or {@code null} for the one saved
+     * @param seasonFormat the season folder format, or {@code null} for the one saved
+     * @param specialsFormat the specials folder format, or {@code null} for the one saved
+     * @return the examples, the changes and the clashes
+     */
+    public FolderPreview folders(String seriesFormat, String seasonFormat, String specialsFormat) {
+        NamingConfig n = naming.get();
+        NamingConfig with = new NamingConfig(n.id(), orElse(seriesFormat, n.seriesFolderFormat()),
+                orElse(seasonFormat, n.seasonFolderFormat()), orElse(specialsFormat, n.specialsFolderFormat()),
+                n.replaceIllegalCharacters(), n.colonReplacementFormat(), n.customColonReplacementFormat(),
+                n.renameEpisodes(), n.standardEpisodeFormat(), n.dailyEpisodeFormat(), n.animeEpisodeFormat(),
+                n.multiEpisodeStyle());
+        List<Series> all = series.all().stream().sorted(Comparator.comparing(Series::title,
+                String.CASE_INSENSITIVE_ORDER)).toList();
+        Map<String, List<String>> byName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Map<String, Integer> titles = new HashMap<>();
+        List<FolderExample> every = new ArrayList<>();
+        int changes = 0;
+        int withoutTvdb = 0;
+        for (Series s : all) {
+            String title = SeriesNames.title(s.titles(), SeriesNames.choice(s), s.title());
+            String next;
+            try {
+                next = FolderNames.seriesFolder(with, names(s, title));
+            } catch (RuntimeException e) {
+                throw new BadRequestException("seriesFolderFormat", "Not a folder format: " + e.getMessage());
+            }
+            String current = s.path() == null ? "" : String.valueOf(Path.of(s.path()).getFileName());
+            if (!next.equals(current)) {
+                changes++;
+            }
+            if (s.tvdbId() <= 0) {
+                withoutTvdb++;
+            }
+            byName.computeIfAbsent(next, k -> new ArrayList<>()).add(s.title());
+            titles.merge(Titles.clean(title), 1, Integer::sum);
+            every.add(new FolderExample(s.id(), s.title(), current, next));
+        }
+        Map<String, List<String>> clashes = new LinkedHashMap<>();
+        byName.forEach((name, ss) -> {
+            if (ss.size() > 1) {
+                clashes.put(name, ss);
+            }
+        });
+        // Those sharing a name first (One Piece and One Piece (2023)), then some whose folder changes, then the rest
+        List<FolderExample> examples = new ArrayList<>();
+        for (int i = 0; i < all.size() && examples.size() < 4; i++) {
+            String title = SeriesNames.title(all.get(i).titles(), SeriesNames.choice(all.get(i)), all.get(i).title());
+            if (titles.getOrDefault(Titles.clean(title), 0) > 1) {
+                examples.add(every.get(i));
+            }
+        }
+        every.stream().filter(e -> !examples.contains(e) && !e.next().equals(e.current())).limit(3)
+                .forEach(examples::add);
+        every.stream().filter(e -> !examples.contains(e)).limit(Math.max(0, 6 - examples.size()))
+                .forEach(examples::add);
+        FolderNames.Names sample = all.isEmpty() ? new FolderNames.Names("Series", 2024, 0, 0, 0, null)
+                : names(all.get(0), all.get(0).title());
+        return new FolderPreview(examples, FolderNames.seasonFolder(with, sample, 1),
+                FolderNames.seasonFolder(with, sample, 0), changes, clashes, withoutTvdb);
+    }
+
+    private static String orElse(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
     }
 
     /**
@@ -177,18 +293,37 @@ public class RenameService {
      */
     public String rename(int seriesId, String titleChoice, boolean moveFolder, Collection<Integer> fileIds,
                          String actor) {
-        return Flow.with(Flow.newId(), () -> renameInFlow(seriesId, titleChoice, moveFolder, fileIds, actor));
+        return rename(seriesId, titleChoice, moveFolder, fileIds, false, actor);
+    }
+
+    /**
+     * Renames, or with {@code keepNames} only moves the files chosen to their season folders, keeping their names
+     * (decision 177).
+     *
+     * @param seriesId the series
+     * @param titleChoice the name to go by, or {@code null} to keep it
+     * @param moveFolder move the folder to its new name (never with {@code keepNames})
+     * @param fileIds the files, or {@code null} for every one that moves
+     * @param keepNames keep the files' names
+     * @param actor who asked
+     * @return what was done
+     */
+    public String rename(int seriesId, String titleChoice, boolean moveFolder, Collection<Integer> fileIds,
+                         boolean keepNames, String actor) {
+        return Flow.with(Flow.newId(), () -> renameInFlow(seriesId, titleChoice, moveFolder, fileIds, keepNames,
+                actor));
     }
 
     private String renameInFlow(int seriesId, String titleChoice, boolean moveFolder, Collection<Integer> fileIds,
-                                String actor) {
+                                boolean keepNames, String actor) {
         Series before = series.get(seriesId);
-        Preview preview = preview(seriesId, null, titleChoice);
+        Preview preview = preview(seriesId, null, titleChoice, keepNames);
         Map<String, Object> asked = new LinkedHashMap<>();
         asked.put("seriesId", seriesId);
         asked.put("titleChoice", preview.titleChoice());
         asked.put("moveFolder", moveFolder && preview.folder() != null);
         asked.put("files", fileIds == null ? preview.files().size() : fileIds.size());
+        asked.put("keepNames", keepNames);
         events.action("rename", "started", before.title(), actor, asked);
         Path folder = Path.of(before.path());
         boolean moved = false;
@@ -304,9 +439,11 @@ public class RenameService {
             }
         }
         EpisodeFile f = files.get(m.episodeFileId());
+        // The name before the first rename is kept for good (decision 177): a file found on the NAS has no other
+        String original = f.originalFilePath() != null ? f.originalFilePath() : from.toString();
         files.save(new EpisodeFile(f.id(), f.seriesId(), f.seasonNumber(), f.episodeIds(), m.newPath(), f.size(),
                 f.dateAdded(), f.sceneName(), f.releaseGroup(), f.quality(), f.languages(), f.mediaInfo(),
-                f.originalFilePath(), f.indexerFlags(), f.releaseType(), f.cutoffNotMet(), f.customFormatScore()));
+                original, f.indexerFlags(), f.releaseType(), f.cutoffNotMet(), f.customFormatScore()));
         removeIfEmpty(from.getParent(), folder);
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("seriesId", s.id());
@@ -315,6 +452,7 @@ public class RenameService {
         details.put("to", m.newPath());
         details.put("extras", extrasMoved);
         details.put("release", f.sceneName());
+        details.put("original", ParserText.fileName(original));
         events.action("episodefile", "renamed", Flow.subject(s.title(), library.episodes(f.episodeIds())), actor,
                 details);
     }
@@ -349,6 +487,19 @@ public class RenameService {
         String name = EpisodeFileNames.fileName(names, new EpisodeFileNames.Input(seriesNames, s.seriesType(),
                 episodes, f, qualityTitle(f.quality()), formats.forFile(f, s)), extension);
         return (s.seasonFolder() ? FolderNames.seasonFolder(names, seriesNames, f.seasonNumber()) + "/" : "") + name;
+    }
+
+    /** A file's season folder as the naming makes it, with its slash; empty without season folders. */
+    private static String seasonPath(Series s, NamingConfig names, FolderNames.Names seriesNames, EpisodeFile f) {
+        return s.seasonFolder() ? FolderNames.seasonFolder(names, seriesNames, f.seasonNumber()) + "/" : "";
+    }
+
+    /** The name a file had before its first rename, else its release's; {@code null} when neither is known. */
+    static String originalName(EpisodeFile f) {
+        if (f.originalFilePath() != null && !f.originalFilePath().isBlank()) {
+            return ParserText.fileName(f.originalFilePath());
+        }
+        return f.sceneName();
     }
 
     private String qualityTitle(QualityModel quality) {

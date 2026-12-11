@@ -5,7 +5,7 @@
 let seriesFilter = '';
 
 /** The series list's filters (orch.md decision 163): empty is any. */
-const seriesFilters = { monitoring: '', monitored: '', upgrades: '', profile: '' };
+const seriesFilters = { monitoring: '', monitored: '', upgrades: '', profile: '', match: '' };
 
 /** The series list's order (orch.md decision 173), as kept in the browser. */
 const seriesOrder = keptSeriesOrder();
@@ -58,6 +58,10 @@ async function seriesPage() {
       'Only the series with this quality profile',
       profiles.map((p) => [String(p.id), p.name]),
     ),
+    // Orch.md decision 176: those a rescan saw in what may be another series' folder
+    choice('match', 'Any folder', 'Only the series that may be in another series’ folder (Fix match puts them right)', [
+      ['suspect', '⚠ May be in another’s folder'],
+    ]),
   ];
   const showAll = button('Show all', 'Clear the filters and show every series', () => {
     filter.value = '';
@@ -72,7 +76,8 @@ async function seriesPage() {
       (!f.monitoring || (f.monitoring === 'notSet' ? !s.monitoring : s.monitoring === f.monitoring)) &&
       (!f.monitored || (f.monitored === 'yes') === Boolean(s.monitored)) &&
       (!f.upgrades || (f.upgrades === 'yes') === Boolean(s.autoUpgrades)) &&
-      (!f.profile || String(s.qualityProfileId) === f.profile)
+      (!f.profile || String(s.qualityProfileId) === f.profile) &&
+      (!f.match || matchSuspects.has(s.id))
     );
   };
   const draw = () => {
@@ -201,6 +206,7 @@ async function seriesPage() {
   } else {
     keepSeries(series);
   }
+  readSuspects().then(() => mine === generation && draw());
 }
 
 /** Where the browser keeps the last list of series (orch.md decision 128); v3 with what the orders read (173). */
@@ -291,6 +297,15 @@ function seriesCard(s, note = '') {
   return el('a', { className: 'card', href: `#/series/${s.id}`, tip }, [
     seriesPoster(s),
     el('span', { className: `card-status ${ended ? 'ended' : ''}`, textContent: ended ? 'Ended' : 'On air' }),
+    // Orch.md decision 176: the folder may be another series'
+    matchSuspects.has(s.id)
+      ? el('span', {
+          className: 'card-suspect',
+          textContent: '⚠',
+          tip: `This folder may be another series’: ${matchSuspects.get(s.id).why}. Its page has Fix match…`,
+          'aria-label': 'May be in another series’ folder',
+        })
+      : null,
     percent >= 100
       ? el('span', { className: 'card-state', textContent: '✓', 'aria-hidden': 'true' })
       : percent > 0

@@ -26,6 +26,10 @@ async function mediaSettings(tabs, sub) {
     await qualitiesSettings(tabs, subTabs);
     return;
   }
+  if (sub === 'folders') {
+    await foldersSettings(tabs, subTabs);
+    return;
+  }
   const forms = {
     naming: () =>
       settingsForm(
@@ -72,24 +76,6 @@ async function mediaSettings(tabs, sub) {
             ],
           },
           {
-            key: 'seriesFolderFormat',
-            label: 'Series folder format',
-            type: 'text',
-            tip: 'The name of a new series’ folder',
-          },
-          {
-            key: 'seasonFolderFormat',
-            label: 'Season folder format',
-            type: 'text',
-            tip: 'The name of a season’s folder',
-          },
-          {
-            key: 'specialsFolderFormat',
-            label: 'Specials folder format',
-            type: 'text',
-            tip: 'The name of the specials’ folder',
-          },
-          {
             key: 'replaceIllegalCharacters',
             label: 'Replace illegal characters',
             type: 'bool',
@@ -127,8 +113,8 @@ async function mediaSettings(tabs, sub) {
             'replaceIllegalCharacters',
             'colonReplacementFormat',
           ];
-          const folders = ['seriesFolderFormat', 'seasonFolderFormat', 'specialsFolderFormat'];
-          if ([...formats, ...folders].some((k) => before[k] !== after[k])) {
+          // The folders have their own sub-tab (decision 175)
+          if (formats.some((k) => before[k] !== after[k])) {
             Object.assign(before, after);
             namingChanged();
           }

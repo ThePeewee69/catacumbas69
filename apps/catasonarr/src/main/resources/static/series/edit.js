@@ -61,6 +61,17 @@ async function editSeriesDialog(s) {
           : `${s.title} saved: its files are graded again on the new profile`,
       );
       route();
+      // Orch.md decision 177: a new type or season folders may want the files moved or renamed; asks, never by itself
+      const typeChanged = change.seriesType !== (s.seriesType || 'standard');
+      const foldersChanged = change.seasonFolder !== Boolean(s.seasonFolder);
+      if (typeChanged || foldersChanged) {
+        filesPlaceDialog(
+          s,
+          typeChanged
+            ? `${s.title} is now ${change.seriesType}.`
+            : `${s.title} now ${change.seasonFolder ? 'keeps' : 'does not keep'} each season in its own folder.`,
+        );
+      }
     } catch (err) {
       toast(err.message, true);
       e.currentTarget.disabled = false;

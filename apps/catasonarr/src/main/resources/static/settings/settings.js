@@ -59,7 +59,8 @@ const PROFILE_SUBTABS = [
 
 /** Media management's sub-tabs (orch.md decision 150): key, label and what it holds. */
 const MEDIA_SUBTABS = [
-  ['naming', 'Episode naming', 'The names of the episode files and folders'],
+  ['naming', 'Episode naming', 'The names of the episode files'],
+  ['folders', 'Folders', 'The names of the series’, seasons’ and specials’ folders (orch.md decision 175)'],
   ['importing', 'Importing', 'The recycle bin, extras, free space and empty folders'],
   [
     'quality',

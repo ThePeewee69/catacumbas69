@@ -78,7 +78,12 @@ public class EpisodeImporter {
         /** Moved from the download into the series' folder, renamed. */
         MOVE,
         /** Already in the series' folder (a rescan): kept where and as it is. */
-        IN_PLACE
+        IN_PLACE,
+        /**
+         * Already in the folder a Fix match gave the series (decision 176): kept where and as it is, as a rescan, but
+         * not "found on disk": the files were there, only matched to another series.
+         */
+        FIX_MATCH
     }
 
     /**
@@ -253,8 +258,22 @@ public class EpisodeImporter {
      * @return what happened to each file
      */
     public List<Outcome> importInPlace(Series series, List<Path> found, String actor) {
-        List<Local> decided = decide(series, found, null, null, null, Mode.IN_PLACE);
-        return importApproved(series, decided, Path.of(series.path()), null, Mode.IN_PLACE, actor);
+        return importInPlace(series, found, Mode.IN_PLACE, actor);
+    }
+
+    /**
+     * Adds files already in a series' folder, where and as they are: a rescan's ({@code IN_PLACE}) or a Fix match's
+     * ({@code FIX_MATCH}), which is not recorded as found on disk.
+     *
+     * @param series the series
+     * @param found the files not yet known
+     * @param mode {@code IN_PLACE} or {@code FIX_MATCH}
+     * @param actor who asked
+     * @return what happened to each file
+     */
+    public List<Outcome> importInPlace(Series series, List<Path> found, Mode mode, String actor) {
+        List<Local> decided = decide(series, found, null, null, null, mode);
+        return importApproved(series, decided, Path.of(series.path()), null, mode, actor);
     }
 
     private List<Local> decide(Series series, List<Path> videos, ParsedEpisodeInfo downloadInfo,
@@ -547,7 +566,7 @@ public class EpisodeImporter {
             }
             try {
                 String imported = mode == Mode.MOVE ? move(series, l, from, download, s, actor)
-                        : keep(series, l, actor);
+                        : keep(series, l, mode, actor);
                 done.addAll(l.episodeIds());
                 importedEpisodes.addAll(l.episodes);
                 any = true;
@@ -563,13 +582,22 @@ public class EpisodeImporter {
         return outcomes;
     }
 
-    private String keep(Series series, Local l, String actor) {
+    private String keep(Series series, Local l, Mode mode, String actor) {
         Path root = Path.of(series.path());
+        // Its name as found is kept for good (decision 177): the release's name of a file found is not known
         EpisodeFile file = new EpisodeFile(files.nextId(), series.id(), l.episodes.get(0).seasonNumber(),
                 l.episodeIds(), root.relativize(l.path).toString().replace('\\', '/'), l.size, clock.instant(),
-                l.sceneName, l.releaseGroup, l.quality, l.languages, l.mediaInfo, null, 0,
+                l.sceneName, l.releaseGroup, l.quality, l.languages, l.mediaInfo, l.path.toString(), 0,
                 l.info.releaseType().value(), false, 0);
         files.save(file);
+        if (mode == Mode.FIX_MATCH) {
+            Map<String, Object> details = details(series, file, null);
+            details.put("source", "fixmatch");
+            details.put("relativePath", file.relativePath());
+            details.put("episodes", Flow.subject(series.title(), l.episodes));
+            events.action("episodefile", "added", file.relativePath(), actor, details);
+            return l.path.toString();
+        }
         // Not imported by Catasonarr: put there by someone else (orch.md decision 160), so the history says so
         Map<String, String> data = new LinkedHashMap<>();
         data.put("reason", "FoundOnDisk");

@@ -420,3 +420,23 @@ dialog.backup-now {
 dialog.backup-load {
   width: min(56rem, 94vw);
 }
+
+/* System → Health (decision 176) */
+.health-checks {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.health-checks li {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--warning);
+  background: rgb(245 158 11 / 10%);
+  border-radius: 0.25rem;
+  margin-bottom: 0.4rem;
+}
+
+.health-checks .health-error {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}

@@ -50,6 +50,22 @@ public class RenameController {
     }
 
     /**
+     * What folder formats would make, without saving them (decision 175): examples, the changes and the clashes.
+     *
+     * @param seriesFolderFormat the series folder format, or none for the one saved
+     * @param seasonFolderFormat the season folder format, or none for the one saved
+     * @param specialsFolderFormat the specials folder format, or none for the one saved
+     * @return the preview
+     */
+    @Operation(summary = "What folder formats would make, without saving them (Catasonarr's own)")
+    @GetMapping("/api/v1/rename/folders")
+    public RenameService.FolderPreview folders(@RequestParam(required = false) String seriesFolderFormat,
+                                               @RequestParam(required = false) String seasonFolderFormat,
+                                               @RequestParam(required = false) String specialsFolderFormat) {
+        return rename.folders(seriesFolderFormat, seasonFolderFormat, specialsFolderFormat);
+    }
+
+    /**
      * Catasonarr's preview: for each series, the name it would go by, its folder and its files.
      *
      * @param seriesIds the series; none with {@code all}
@@ -57,6 +73,7 @@ public class RenameController {
      * @param seasonNumber only this season (one series), or none
      * @param titleChoice the name to go by ({@code original}, {@code portuguese}, {@code english}, {@code tvmaze}),
      *                    or none for the one each goes by
+     * @param keepNames only where the files go: their season folders, names kept (decision 177)
      * @return the previews
      */
     @Operation(summary = "What a rename would do: names, folders and files (Catasonarr's own)")
@@ -64,11 +81,12 @@ public class RenameController {
     public List<RenameService.Preview> preview(@RequestParam(required = false) List<Integer> seriesIds,
                                                @RequestParam(defaultValue = "false") boolean all,
                                                @RequestParam(required = false) Integer seasonNumber,
-                                               @RequestParam(required = false) String titleChoice) {
+                                               @RequestParam(required = false) String titleChoice,
+                                               @RequestParam(defaultValue = "false") boolean keepNames) {
         List<RenameService.Preview> previews = new ArrayList<>();
         if (all) {
             for (Series s : series.all()) {
-                RenameService.Preview p = rename.preview(s.id(), null, titleChoice);
+                RenameService.Preview p = rename.preview(s.id(), null, titleChoice, keepNames);
                 if (p.folder() != null || !p.files().isEmpty()) {
                     previews.add(p);
                 }
@@ -76,7 +94,7 @@ public class RenameController {
             return previews;
         }
         for (int id : seriesIds == null ? List.<Integer>of() : seriesIds) {
-            previews.add(rename.preview(id, seriesIds.size() == 1 ? seasonNumber : null, titleChoice));
+            previews.add(rename.preview(id, seriesIds.size() == 1 ? seasonNumber : null, titleChoice, keepNames));
         }
         return previews;
     }

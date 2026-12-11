@@ -6,13 +6,16 @@
  * @param {number} id the series
  */
 async function detailPage(id) {
-  const [s, episodes, profiles, files, queue] = await Promise.all([
+  const [s, episodes, profiles, files, queue, suspects] = await Promise.all([
     api('GET', `/api/v3/series/${id}`),
     api('GET', `/api/v3/episode?seriesId=${id}`),
     api('GET', '/api/v3/qualityprofile'),
     api('GET', `/api/v3/episodefile?seriesId=${id}`),
     queueByEpisode(`?seriesId=${id}`),
+    readSuspects(),
   ]);
+  // Orch.md decision 176: the folder may be another series'
+  const suspect = suspects.get(s.id);
   // The episodes in the download queue show where they are, not Missing (orch.md decision 137)
   episodeQueue = queue;
   queueBadges.clear();
@@ -64,6 +67,7 @@ async function detailPage(id) {
       el('div', { className: 'facts' }, facts),
       el('p', { className: 'overview', textContent: s.overview || '' }),
       el('div', { textContent: `Path: ${s.path}` }),
+      suspect ? suspectBanner(s, suspect) : null,
       el('div', {
         textContent: `Quality profile: ${profile ? profileSummary(profile) : s.qualityProfileId}`,
         tip: 'Its cutoff: with upgrades, a file is replaced by better releases until it has this quality',
@@ -108,6 +112,9 @@ async function detailPage(id) {
         ),
         button('Rename…', 'See what a rename would change (its name, folder and files) and choose what to rename', () =>
           renameDialog(s),
+        ),
+        button('Fix match…', 'This folder is another series’: choose which, from TVmaze (decision 176)', () =>
+          fixMatchDialog(s),
         ),
         el('label', {}, [deleteFiles, ' and its folder on the NAS']),
         el('button', {

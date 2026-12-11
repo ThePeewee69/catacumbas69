@@ -3,6 +3,7 @@ package com.catacumbas69.catasonarr.service;
 import com.catacumbas69.catasonarr.download.TrackedDownloadService;
 import com.catacumbas69.catasonarr.indexers.AutomaticSearch;
 import com.catacumbas69.catasonarr.media.DiskScan;
+import com.catacumbas69.catasonarr.media.FixMatch;
 import com.catacumbas69.catasonarr.media.MediaCoverService;
 import com.catacumbas69.catasonarr.media.RenameService;
 import com.catacumbas69.catasonarr.model.AddOptions;
@@ -47,7 +48,7 @@ public class CommandService implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(CommandService.class);
     /** What touches the NAS, one at a time: the rescans and the renames (decision 147), never next to an import. */
     private static final Set<String> DISK = Set.of("refreshseries", "rescanseries", "renamefiles", "renameseries",
-            "rename");
+            "rename", "fixmatch");
     private static final Set<String> SEARCHES = Set.of("seriessearch", "seasonsearch", "episodesearch",
             "missingepisodesearch", "cutoffunmetepisodesearch", "rsssync", "refreshmonitoreddownloads");
     /**
@@ -69,6 +70,7 @@ public class CommandService implements AutoCloseable {
     private final MediaCoverService covers;
     private final RenameService rename;
     private final TaskTracker tracker;
+    private final FixMatch fixMatch;
     /** Each command's run in System → Tasks (orch.md decision 153), until it starts. */
     private final Map<Integer, String> runs = new ConcurrentHashMap<>();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual()
@@ -91,12 +93,13 @@ public class CommandService implements AutoCloseable {
      * @param covers the pictures kept, for Force refresh all (orch.md decision 128)
      * @param rename the renames (orch.md decision 147)
      * @param tracker the runs System → Tasks shows (orch.md decision 153)
+     * @param fixMatch a folder given to its series (decision 176)
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public CommandService(MongoTemplate mongo, Sequences sequences, SeriesService series, SeriesRefresher refresher,
                           DiskScan disk, @Lazy AutomaticSearch search, @Lazy TrackedDownloadService downloads,
                           CatasonarrEvents events, Clock clock, MediaCoverService covers, RenameService rename,
-                          TaskTracker tracker) {
+                          TaskTracker tracker, FixMatch fixMatch) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.series = series;
@@ -109,6 +112,7 @@ public class CommandService implements AutoCloseable {
         this.covers = covers;
         this.rename = rename;
         this.tracker = tracker;
+        this.fixMatch = fixMatch;
     }
 
     /**
@@ -342,11 +346,21 @@ public class CommandService implements AutoCloseable {
                 return ids.stream().map(id -> rename.rename(id, null, false, null, actor))
                         .collect(Collectors.joining("; "));
             case "rename":
-                // Catasonarr's own (decision 147): the name to go by, the folder and the files chosen
+                // Catasonarr's own (decision 147): the name to go by, the folder and the files chosen; with
+                // keepNames only the files' season folders (decision 177)
                 Object choice = body.get("titleChoice");
                 return rename.rename(required(seriesId, "seriesId"), choice == null ? null : choice.toString(),
                         Boolean.TRUE.equals(body.get("moveFolder")),
-                        body.containsKey("files") ? numbers(body.get("files")) : null, actor);
+                        body.containsKey("files") ? numbers(body.get("files")) : null,
+                        Boolean.TRUE.equals(body.get("keepNames")), actor);
+            case "fixmatch":
+                // Catasonarr's own (decision 176): the series' folder is another series' (tvdbId); or, with path, a
+                // folder no series has yet is a series' of the library (Import library)
+                int tvdb = required(number(body.get("tvdbId")), "tvdbId");
+                List<FixMatch.Outcome> fixed = body.get("path") != null
+                        ? fixMatch.fixFolder(body.get("path").toString(), tvdb, actor)
+                        : fixMatch.fix(required(seriesId, "seriesId"), tvdb, actor);
+                return fixed.stream().map(FixMatch::message).collect(Collectors.joining("; "));
             default:
                 throw new BadRequestException("name", "Unknown command: " + key);
         }

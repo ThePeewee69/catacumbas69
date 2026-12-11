@@ -182,7 +182,9 @@ async function episodeInfo(s, e, f) {
         ['Languages', (f.languages || []).map((l) => l.name).join(', ')],
         ['Release group', f.releaseGroup || ''],
         ['Release', f.sceneName || ''],
-        ['Original name', f.originalFilePath || ''],
+        // Its name before it was first renamed, kept for good (orch.md decision 177), and where it came from
+        ['Original name', (f.originalFilePath || '').split(/[\\/]/).pop()],
+        ['Came from', f.originalFilePath && /[\\/]/.test(f.originalFilePath) ? f.originalFilePath : ''],
         ['Custom formats', formats ? `${formats} (score ${f.customFormatScore})` : ''],
         ['Release type', f.releaseType && f.releaseType !== 'unknown' ? f.releaseType : ''],
         ['Episodes in it', (f.episodeIds || []).length > 1 ? `${f.episodeIds.length} episodes` : ''],

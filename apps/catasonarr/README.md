@@ -29,7 +29,9 @@ profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: th
 158 (Wanted by series; *By task*; the pages' subscription non-durable), 160 (*Rescan all*; files found on disk),
 161 (automatic upgrades only for the series that say so), 163 (a monitor option applied to series already there;
 the Series page's filters), 164 (the search on one row, the actions on another), 165 (the page's code by area),
-171 (its own backups), 172 (how far a backup is), 173 (the Series page's order) and 174 (how far a load is).
+171 (its own backups), 172 (how far a backup is), 173 (the Series page's order), 174 (how far a load is), 175 (the
+folders' formats), 176 (Fix match; series in another's folder; System → Health) and 177 (files to their season
+folders after a change; original names kept).
 
 ## Status
 
@@ -119,7 +121,9 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/indexerstatus` | Each indexer's health (decisions 131 and 134): until when it is left out and why, and its last test (when, passed, why not) |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now; `/bulk` takes `{"ids": [...]}` (decision 156) |
 | `GET /api/v3/episodefile/sources?episodeFileIds=`; `DELETE /api/v3/episodefile/{id}`, `/bulk` with `removeTorrents`; `GET /api/v3/series/{id}/torrents`; `DELETE /api/v3/series/{id}` with `removeTorrents` | Catasonarr's own (decision 157): the torrent each file came from and whether it is still in its client; a series' torrents in the clients; delete them with the files or the series |
-| `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147). The rename is a command: `Rename`, `RenameFiles`, `RenameSeries` |
+| `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=&keepNames=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147), each file with its `originalName`; with `keepNames`, only each file to its season folder (decision 177). The rename is a command: `Rename` (with `keepNames`), `RenameFiles`, `RenameSeries` |
+| Catasonarr's own `GET /api/v1/rename/folders?seriesFolderFormat=&seasonFolderFormat=&specialsFolderFormat=` | What folder formats would make, unsaved (decision 175): `examples` (folder now and after), `season`, `specials`, `changes`, `clashes`, `withoutTvdb` |
+| Catasonarr's own `GET /api/v1/fixmatch/candidates?term=`, `GET /api/v1/series/suspects`; Sonarr's `GET /api/v3/health`; the command `FixMatch` (`seriesId`, `tvdbId`; or `path`, `tvdbId` from Import library) | Fix match (decision 176): the series TVmaze finds, each with its `seriesId` and `path` in the library; the series that may be in another's folder, with `why`; the health checks |
 | `GET /api/v3/wanted/missing`, `GET /api/v3/wanted/cutoff` (paged by MongoDB; `sortKey` = `episodes.airDateUtc`, `series.sortTitle`, `episode`, `title`, `quality`; `monitored`, `includeSeries`; Catasonarr's own `lightSeries` and `seriesIds`) | The episodes missing, and those below their cutoff with their file (decisions 145 and 149) |
 | Catasonarr's own `GET /api/v3/wanted/count?monitored=&seriesIds=` | How many are missing and below the cutoff, and whether the start's backfill is still running (series done and in all), for the badges (decision 149) |
 | `GET/POST /api/v3/customformat`, `GET/PUT/DELETE /customformat/{id}`, `GET /customformat/schema` | The custom formats and their conditions, with Sonarr's choices for each select (decision 151); Catasonarr's own `trashId`, the TRaSH Guides' id (decision 152) |
@@ -259,6 +263,32 @@ date, `statistics.lastFileAdded`, Catasonarr's own field), next episode, size on
 the counted episodes without a file) and rating; **↑/↓** turns it round, each order starting the natural way (the
 newest, the biggest, the soonest; title and genre from A). Series without the value go last, equal ones by title. On
 hover a card says what the order reads of it. Title A-Z at first; the choice is kept in the browser.
+
+**Folders** (decision 175): Settings → Media management → **Folders** (out of Episode naming): the series' folder from
+*Title*, *Title (Year)*, *Title (Year) {tvdb-id}* or *Custom…* (Sonarr's tokens), the season and specials folders, and
+how they look with series of the library (those sharing a name first): each folder now and with the format, how many
+would change, the names more than one series would get, and the series without a TheTVDB id when the format has it.
+The formats name the series added from now on; after a save that would change folders, **See the folders…** opens the
+rename with only those series and only their folder, to choose (nothing is renamed by itself).
+
+**Fix match** (decision 176), as Plex's: on a series' page (and on each suspect, and per folder in Import library),
+the series its folder belongs to is chosen from TVmaze, each with where it is in the library. When it is in the
+library with another folder, the two **swap folders**; when it is not, it is added with this folder, the profile and
+the monitoring of the one that had it, which leaves the library (its files stay on the NAS). Nothing moves on the NAS:
+the files are linked again to the episodes of the series that now has their folder (by their names, keeping what was
+read of them), those not linked before are added (not as *found on disk*: no history, no alert), and what fits none
+stays where it is, unlinked, listed. It runs as the command `FixMatch` (System → Tasks), each series a
+`series.matchfixed` event; then each series offers to put its files in their season folders or rename them. In Import
+library, a folder given to a series of the library takes it from its old folder, whose files stay there to import.
+**Suspects**: each rescan looks at the series' folder; season folders the series has no season for, or at least 3
+files fitting none of its episodes and a fifth of them, mark the series ⚠ (card, its page with *Fix match…*, the
+filter *May be in another's folder*) and **System → Health** lists them, with why, *Fix match…* and *Rescan*; Sonarr's
+`GET /api/v3/health` says how many.
+
+**After a change, the files** (decision 177): a new series type, season folders on or off, or a Fix match asks whether
+to **move the files to their season folders** (names kept) and whether to **rename** them; each shows first what it
+would change, file by file. Every file keeps its **original name**: the name it had before it was first renamed (a
+file found on the NAS keeps the name it was found with), shown in the file's details and in the rename's preview.
 
 **Search and actions apart** (decision 164): on the Series page and in Wanted → Missing and Cutoff unmet, the search
 is on one row and the actions on another, a thin line between them; both stay under the top bar while the page
@@ -447,14 +477,14 @@ folder per area of the page with its scripts and its styles side by side:
 | Folder | What it holds |
 |---|---|
 | `core/` | What every page uses: calls to Catasonarr (`api.js`), building elements and dialogs (`dom.js`), formats, sorted lists, the folder browser, tooltips, loading and errors, live updates, the session, scores; the base styles, the bars and tabs, tables, dialogs |
-| `series/` | The Series page (`list.js`, its order in `order.js`), a series' page and its episodes, posters, names, renames, monitoring and upgrades, editing and deleting |
+| `series/` | The Series page (`list.js`, its order in `order.js`), a series' page and its episodes, posters, names, renames, Fix match and the suspects (`match.js`), monitoring and upgrades, editing and deleting |
 | `add/`, `import/` | Add series, Import library |
 | `calendar/` | The calendar (`calendar.js`) and its month, week and agenda (`views.js`) |
 | `wanted/` | Missing and Cutoff unmet (`wanted.js`), Upgrading (`upgrading.js`) |
 | `activity/` | The queue, the history and the blocklist |
 | `search/` | Interactive search |
-| `settings/` | Each settings tab in its file; `settings.js` has the tabs and what they share |
-| `system/` | System → Tasks, its dashboard, and the badge of what runs |
+| `settings/` | Each settings tab in its file (`folders.js`: Media management → Folders); `settings.js` has the tabs and what they share |
+| `system/` | System → Tasks, its dashboard, the badge of what runs, Backups and Health (`health.js`) |
 
 The scripts are classic scripts, listed in `index.html` in order: each only declares (functions, constants, the
 state it keeps) and `main.js`, last, starts the page. A name is declared once across all of them; ESLint is told

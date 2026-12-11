@@ -125,6 +125,31 @@ async function importPage() {
     };
     choice.addEventListener('change', show);
     tick.addEventListener('change', count);
+    // Orch.md decision 176: Fix match, with the series' posters and where each is in the library
+    const fix = button('Fix match…', 'Choose the series this folder is, among all TVmaze finds, the library too', () =>
+      fixFolderDialog(folder, (c) => {
+        item.results = [
+          {
+            tvdbId: c.tvdbId,
+            title: c.title,
+            year: c.year,
+            network: c.network,
+            remotePoster: c.poster,
+          },
+          ...item.results.filter((r) => r.tvdbId !== c.tvdbId),
+        ];
+        choice.replaceChildren(
+          ...item.results.map((r, i) =>
+            el('option', { value: i, textContent: `${r.title}${r.year ? ` (${r.year})` : ''} · ${r.network || ''}` }),
+          ),
+        );
+        choice.value = '0';
+        choice.hidden = false;
+        state.textContent = '';
+        tick.checked = true;
+        show();
+      }),
+    );
     again.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && again.value.trim()) {
         tick.checked = true;
@@ -136,7 +161,7 @@ async function importPage() {
       el('td', {}, [tick]),
       el('td', {}, [el('div', { className: 'folder-name', textContent: folder.name })]),
       el('td', {}, [
-        el('div', { className: 'match' }, [thumb, el('div', { className: 'match-pick' }, [choice, state, again])]),
+        el('div', { className: 'match' }, [thumb, el('div', { className: 'match-pick' }, [choice, state, again, fix])]),
       ]),
       el('td', {}, [monitor]),
       el('td', {}, [profile]),

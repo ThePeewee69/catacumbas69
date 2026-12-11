@@ -139,6 +139,7 @@ async function systemPage(tab) {
         '#/system/backups',
         'Catasonarr’s backups: make one, download it, load one (decision 171)',
       ],
+      ['health', 'Health', '#/system/health', 'What may be wrong: series that may be in another series’ folder'],
     ],
     tab,
   );
@@ -147,6 +148,7 @@ async function systemPage(tab) {
     history: tasksHistoryView,
     dashboard: tasksDashboardView,
     backups: backupsView,
+    health: healthView,
   };
   await (views[tab] || tasksNowView)(tabs);
   tickRunTimes();

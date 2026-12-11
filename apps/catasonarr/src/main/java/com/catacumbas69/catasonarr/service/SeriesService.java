@@ -427,6 +427,47 @@ public class SeriesService {
     }
 
     /**
+     * Adds the series a Fix match chose (decision 176) with the folder of the one that had it, that one's profile,
+     * season folders, monitoring and tags; that one keeps a placeholder folder until it leaves the library.
+     *
+     * @param had the series that had the folder
+     * @param tvdbId the series to add
+     * @param actor who asked
+     * @return the series added
+     */
+    public Series addInPlaceOf(Series had, int tvdbId, String actor) {
+        String folder = had.path();
+        String mode = had.monitoring() != null && Series.MONITOR_MODES.contains(had.monitoring())
+                ? had.monitoring() : "all";
+        repoint(had.id(), folder + "#fixmatch", actor);
+        try {
+            return add(new AddRequest(tvdbId, had.qualityProfileId(), folder, null, had.seasonFolder(),
+                    had.monitored(), had.monitorNewItems(), "standard", had.tags(), List.of(),
+                    new AddOptions(false, false, mode, false, false)), actor);
+        } catch (RuntimeException e) {
+            repoint(had.id(), folder, actor);
+            throw e;
+        }
+    }
+
+    /**
+     * Gives a series another folder, without moving anything on the NAS: a Fix match's (decision 176), which may
+     * swap the folders of two series, so the folder may still be another's for a moment.
+     *
+     * @param id the series
+     * @param path its folder now
+     * @param actor who asked
+     * @return the series
+     */
+    public Series repoint(int id, String path, String actor) {
+        Series before = get(id);
+        mongo.updateFirst(Query.query(Criteria.where("id").is(id)), Update.update("path", path), Series.class);
+        Series after = get(id);
+        events.change("series", "updated", subject(after), actor, describe(before), describe(after));
+        return after;
+    }
+
+    /**
      * Deletes a series, its episodes, files, history, blocklist and held-back releases (orch.md decision 122); with
      * {@code deleteFiles}, its folder too, as Sonarr does (orch.md decision
      * 112: the user chose to). The folder must be inside a root folder and not be one.

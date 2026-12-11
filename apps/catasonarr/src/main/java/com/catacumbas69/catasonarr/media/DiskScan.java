@@ -12,6 +12,7 @@ import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.EpisodeService;
 import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.HistoryService;
+import com.catacumbas69.catasonarr.service.MatchSuspects;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -24,6 +25,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +40,9 @@ import org.springframework.stereotype.Component;
  * <p>A file found here was put there by someone else (orch.md decision 160): each is told with all that is known of
  * it, and recorded in the history (Sonarr's {@code seriesFolderImported}). It goes in the flow of the torrent it came
  * from, when Catasonarr saw that torrent (same name and size); the others of a rescan share a flow of their own.
+ *
+ * <p>What it sees of the folder tells whether the series may be in another series' folder (decision 176): season
+ * folders it has no season for, or many files fitting none of its episodes ({@link MatchSuspects}).
  */
 @Component
 public class DiskScan {
@@ -68,6 +73,9 @@ public class DiskScan {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(DiskScan.class);
+    /** The import's rejections that say a file is no episode of the series (decision 176). */
+    private static final Set<String> NOT_ITS_EPISODE = Set.of("Invalid season or episode",
+            "Unable to parse file");
 
     private final EpisodeFileService files;
     private final EpisodeService episodes;
@@ -78,6 +86,7 @@ public class DiskScan {
     private final RecycleBin recycleBin;
     private final CatasonarrEvents events;
     private final TorrentLedger ledger;
+    private final MatchSuspects suspects;
 
     /**
      * Creates the scanner.
@@ -91,11 +100,12 @@ public class DiskScan {
      * @param recycleBin the recycle bin (never scanned)
      * @param events events
      * @param ledger the torrents Catasonarr saw, to find the flow of a file found on disk
+     * @param suspects the series that may be in another series' folder (decision 176)
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public DiskScan(EpisodeFileService files, EpisodeService episodes, EpisodeImporter importer,
                     MediaInfoReader reader, HistoryService history, SettingsService settings, RecycleBin recycleBin,
-                    CatasonarrEvents events, TorrentLedger ledger) {
+                    CatasonarrEvents events, TorrentLedger ledger, MatchSuspects suspects) {
         this.files = files;
         this.episodes = episodes;
         this.importer = importer;
@@ -105,6 +115,7 @@ public class DiskScan {
         this.recycleBin = recycleBin;
         this.events = events;
         this.ledger = ledger;
+        this.suspects = suspects;
     }
 
     /**
@@ -174,6 +185,9 @@ public class DiskScan {
         if (s.deleteEmptyFolders() && Files.isDirectory(folder)) {
             deleteEmptyFolders(folder);
         }
+        // The files that are no episode of this series: a hint it may be in another series' folder (decision 176)
+        suspects.seen(series, onDisk.size(), rejected.entrySet().stream()
+                .filter(e -> NOT_ITS_EPISODE.contains(e.getValue())).map(Map.Entry::getKey).toList());
         Result result = new Result(added, removed, updated, rejected, null);
         if (added + removed + updated > 0) {
             Map<String, Object> details = new LinkedHashMap<>();

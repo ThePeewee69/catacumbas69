@@ -1,5 +1,6 @@
 // Renames (orch.md decision 147): what the naming would change, for a series, a season or the library, and
-// choosing.
+// choosing; only the folders (decision 175); only the files' season folders, names kept, and each file's original
+// name (decision 177).
 
 /**
  * A rename's preview for one series or one of its seasons: the name it goes by (the series only), its folder, its
@@ -7,21 +8,29 @@
  *
  * @param {object} s the series
  * @param {number} [seasonNumber] only this season's files
+ * @param {{keepNames: boolean}} [options] keepNames: only move the files to their season folders, keeping their names
  */
-async function renameDialog(s, seasonNumber) {
-  const season = seasonNumber !== undefined && seasonNumber !== null;
+async function renameDialog(s, seasonNumber, options = {}) {
+  const keepNames = Boolean(options.keepNames);
+  const season = (seasonNumber !== undefined && seasonNumber !== null) || keepNames;
   let choice = null;
   const body = el('div', { className: 'rename' });
   const go = button('Rename', 'Rename what is chosen, in the background', () => {}, 'primary');
   const dialog = modal(
-    season ? `Rename ${s.title}, season ${seasonNumber}` : `Rename ${s.title}`,
+    keepNames
+      ? `Move the files of ${s.title} to their season folders`
+      : season
+        ? `Rename ${s.title}, season ${seasonNumber}`
+        : `Rename ${s.title}`,
     [body, el('div', { className: 'browser-actions' }, [button('Cancel', 'Close', () => dialog.close()), go])],
     'rename-dialog',
   );
   const draw = async () => {
     body.replaceChildren(el('p', { className: 'muted', textContent: 'Reading what a rename would change…' }));
     go.disabled = true;
-    const query = `seriesIds=${s.id}${season ? `&seasonNumber=${seasonNumber}` : ''}${choice ? `&titleChoice=${choice}` : ''}`;
+    const query =
+      `seriesIds=${s.id}${season && !keepNames ? `&seasonNumber=${seasonNumber}` : ''}` +
+      `${choice ? `&titleChoice=${choice}` : ''}${keepNames ? '&keepNames=true' : ''}`;
     let p;
     try {
       [p] = await api('GET', `/api/v1/rename?${query}`);
@@ -106,6 +115,10 @@ async function renameDialog(s, seasonNumber) {
             el('label', { className: 'rename-file' }, [
               box,
               el('span', {}, [
+                // Its original name, kept for good (decision 177)
+                f.originalName
+                  ? el('span', { className: 'muted small rename-original', textContent: `Original: ${f.originalName}` })
+                  : null,
                 el('code', { className: 'rename-old', textContent: f.existingPath }),
                 el('code', { textContent: f.newPath }),
               ]),
@@ -114,14 +127,23 @@ async function renameDialog(s, seasonNumber) {
         ),
       );
     } else {
-      parts.push(el('p', { className: 'muted', textContent: 'Every file already has the name the naming gives.' }));
+      parts.push(
+        el('p', {
+          className: 'muted',
+          textContent: keepNames
+            ? 'Every file is already in its season folder.'
+            : 'Every file already has the name the naming gives.',
+        }),
+      );
     }
     const newName = !season && choice !== (s.titleChoice || 'tvmaze');
     const count = () => {
       const files = boxes.filter((b) => b.box.checked).length;
       const folder = folderBox && folderBox.checked;
       go.disabled = !files && !folder && !newName;
-      go.textContent = `Rename${files ? ` ${files} file${files === 1 ? '' : 's'}` : ''}${folder ? `${files ? ' and' : ''} the folder` : ''}${!files && !folder && newName ? ': only the name' : ''}`;
+      go.textContent = keepNames
+        ? `Move ${files} file${files === 1 ? '' : 's'}`
+        : `Rename${files ? ` ${files} file${files === 1 ? '' : 's'}` : ''}${folder ? `${files ? ' and' : ''} the folder` : ''}${!files && !folder && newName ? ': only the name' : ''}`;
     };
     boxes.forEach((b) => b.box.addEventListener('change', count));
     if (folderBox) {
@@ -134,8 +156,11 @@ async function renameDialog(s, seasonNumber) {
       if (!season) {
         asked.titleChoice = choice;
       }
+      if (keepNames) {
+        asked.keepNames = true;
+      }
       dialog.close();
-      await command(asked, `Rename of ${s.title}`);
+      await command(asked, keepNames ? `Moving the files of ${s.title}` : `Rename of ${s.title}`);
     };
     body.replaceChildren(...parts);
   };
@@ -147,8 +172,11 @@ async function renameDialog(s, seasonNumber) {
  * folder and its files, chosen or not; Rename runs one rename per series chosen. Never by itself.
  *
  * @param {string} [why] what to say first, e.g. that the naming changed
+ * @param {{foldersOnly: boolean}} [options] foldersOnly: only the series whose folder changes, and only their folder
+ *   (decision 175)
  */
-async function renameLibraryDialog(why) {
+async function renameLibraryDialog(why, options = {}) {
+  const foldersOnly = Boolean(options.foldersOnly);
   let choice = '';
   const body = el('div', { className: 'rename' });
   const go = button('Rename', 'Rename the series chosen, one after the other, in the background', () => {}, 'primary');
@@ -165,6 +193,9 @@ async function renameLibraryDialog(why) {
     let previews;
     try {
       previews = await api('GET', `/api/v1/rename?all=true${choice ? `&titleChoice=${choice}` : ''}`);
+      if (foldersOnly) {
+        previews = previews.filter((p) => p.folder).map((p) => ({ ...p, files: [] }));
+      }
     } catch (e) {
       body.replaceChildren(el('p', { className: 'error', textContent: e.message }));
       return;

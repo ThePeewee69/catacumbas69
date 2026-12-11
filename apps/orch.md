@@ -831,6 +831,12 @@ Closed on 2026-10-30:
   next episode, size, episodes missing or rating, ↑/↓, kept in the browser.
 - **2026-12-11, how far a load is** (decision 174): loading a Catasonarr backup says its phase, what it loads and each
   collection's counts so far, in the Load dialog, System → Backups and the tasks' badge; a file's sending first.
+- **2026-12-11, the folders' formats** (decision 175): Media management → Folders, *Title* or *Title (Year)* (and
+  more), how they look with series of the library, and the rename of only the folders that change.
+- **2026-12-11, Fix match** (decision 176): a folder's series chosen from TVmaze, swapping with the series that had it
+  or replacing it, files linked again in place; suspects marked and listed; System → Health.
+- **2026-12-11, files after a change** (decision 177): a new type, season folders or Fix match asks to move the files
+  to their season folders and to rename them; original names kept and shown.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -2878,3 +2884,47 @@ Catasonarr (2026-11-21):
      and per collection what has been created, updated, kept, left and deleted. (d) **Load a file…** (Hugo: the
      sending first): the browser's bar of the file sent to Catasonarr (MB of MB), before Catasonarr's phases; outside
      the percentage, which only Catasonarr's phases make (my choice). `GET /api/v1/backups` gives `loading`.
+
+175. **The folders' formats.** Hugo, putting the three One Pieces apart (1999's anime, 2023's live action, 2027's new
+     anime), did not find the series folder format, a text among the episode formats, and wanted to choose with the
+     year or not. With his answers: (a) a sub-tab **Folders** in Media management (Hugo), with the series, season and
+     specials folders, out of Episode naming. (b) The series folder chosen from a list, *Title*, *Title (Year)*,
+     *Title (Year) {tvdb-id}*, or *Custom…* with the tokens (Hugo: option A), each with an example, and the note that
+     the formats name the series added from now on (Hugo). (c) A preview with series of the library (Hugo): those
+     sharing a name first, then some whose folder would change; how many would change, the names two series would
+     share (the rename refuses those) and, with `{tvdb-…}`, the series without TheTVDB's id, whose folder would say 0
+     (my choice: TVmaze gives no id to a new series such as 2027's). (d) After a save that changes folders, the
+     rename with only those series and only their folder (Hugo: Rename… filtered), chosen; nothing by itself.
+     `GET /api/v1/rename/folders`.
+
+176. **Fix match.** Hugo: the 2023 One Piece had the anime's folder and the anime the live action's: a way to fix
+     the match. With his answers: (a) **as Plex's** (Hugo): for a folder, the series is chosen from TVmaze, each with
+     where it is in the library (poster, year, network); on the series' page, on each suspect and per folder in
+     Import library (Hugo: the three). (b) **The series chosen is in the library** with another folder: the two swap
+     folders (Hugo). **It is not**: it is added with this folder, the profile, season folders, tags and monitoring of
+     the one that had it, which leaves the library without its files being deleted (Hugo); a series TVmaze knows no
+     TheTVDB id for cannot be added. In Import library, a series of the library chosen for a folder no series has
+     takes it, its old folder left unlinked, to import (my choice). (c) **The files** (Hugo: linked again, not
+     moved): nothing moves on the NAS; each file of the folder is linked to the episodes its name says of the series
+     that now has it, keeping its quality, date, MediaInfo and original name; those of the folder not linked before
+     are added as a rescan adds them but not as *found on disk* (no history, no alert, an event with
+     `source: fixmatch`: my choice, they were always there); what fits none stays unlinked and is listed (in the
+     event, up to 50). Its history stays with each series (my choice). It is the command `FixMatch`, so it runs in the
+     background and in System → Tasks; each series is a `series.matchfixed`. Afterwards each series offers its files
+     (decision 177). (d) **Suspects** (Hugo: on the card and the series' page, a list, and System → Health): each
+     rescan looks at the folder, a season folder (Season #22, Season 01, Temporada 2, S03, Specials) the series has
+     no season for, or files fitting none of its episodes (at least 3, and a fifth of the folder's: my thresholds),
+     keep it in `catasonarr_matchsuspects` until a rescan finds it right; the card has ⚠, the series' page a banner
+     with *Fix match…*, the Series page a filter, and **System → Health** (new) the list with why, *Fix match…* and
+     *Rescan*; Sonarr's `GET /api/v3/health` says how many (Homarr and Ruddarr show it).
+
+177. **Files after a change, and their original names.** Hugo: when a series gets another type (anime), ask whether
+     to move its files to the right folders and whether to rename them; the original name must be kept and shown.
+     With his answers: (a) **when** (Hugo: the three): a new series type, season folders on or off, and after a Fix
+     match. (b) **Move** means only the season folders (Hugo): each file to its season's folder by the season folder
+     format, its name kept (`keepNames` in the rename's preview and command; the series' folder is not moved). Rename
+     is asked apart; each shows first what it would change and is chosen file by file; never by itself. (c) **The
+     original name** (Hugo: the name before the first rename): kept once in `originalFilePath` and never changed;
+     downloads already had it, a file found on the NAS now keeps the name it was found with, and the first rename of
+     an older file keeps its name then. Shown in the file's details (*Original name*, and *Came from* with its path)
+     and in the rename's preview (Hugo).
