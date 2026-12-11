@@ -366,8 +366,8 @@ function seriesCard(s, note = '') {
   const ended = s.status === 'ended';
   // The original name, when the series goes by another (orch.md decision 146)
   const original = s.originalTitle && s.originalTitle !== s.title ? s.originalTitle : '';
-  const tip = `${s.title}${original ? ` (original: ${original})` : ''}: its seasons and episodes`;
-  return el('a', { className: 'card', href: `#/series/${s.id}`, tip }, [
+  // No tooltip on the card: its title and the rest are on it (orch.md decision 179)
+  return el('a', { className: 'card', href: `#/series/${s.id}` }, [
     seriesPoster(s),
     el('span', { className: `card-status ${ended ? 'ended' : ''}`, textContent: ended ? 'Ended' : 'On air' }),
     // Orch.md decision 176: the folder may be another series'

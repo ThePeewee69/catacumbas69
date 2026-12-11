@@ -839,6 +839,8 @@ Closed on 2026-10-30:
   to their season folders and to rename them; original names kept and shown.
 - **2026-12-11, the Series filters on one row** (decision 178): the five filters in a *Filters ▾* panel with how many
   are on; those on shown as removable chips; Order stays in the row.
+- **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
+  the ⚠ keeps its tooltip.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -2937,3 +2939,8 @@ Catasonarr (2026-11-21):
      **Order** and ↑/↓ stay in the row (Hugo). (c) The filters on are shown in the row as **chips** (`Profile:
      HD-1080p ×`); × turns that one off (Hugo). From 900 px wide the row never wraps: the search narrows and chips that
      do not fit fade out at the end; narrower, it may wrap as before.
+
+179. **No tooltip on the series' cards.** Hugo: the series do not need a tooltip. The Series page's cards lose theirs
+     (the title, the original name and "its seasons and episodes", from decisions 121 and 146): the card already
+     shows the title, the original name and the rest, and on hover what the order reads of it (decision 173). The ⚠
+     of a folder that may be another series' keeps its tooltip with why (Hugo).
