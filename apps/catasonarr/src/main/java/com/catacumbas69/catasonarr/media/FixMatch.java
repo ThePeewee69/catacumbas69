@@ -252,26 +252,10 @@ public class FixMatch {
                     f.customFormatScore()));
             relinked++;
         }
-        int added = 0;
-        int total = known.size();
-        if (Files.isDirectory(folder)) {
-            List<Path> found = EpisodeImporter.videoFiles(folder).stream().filter(p -> !recycleBin.contains(p))
-                    .filter(p -> !known.contains(p.normalize().toString())).toList();
-            total += found.size();
-            if (!found.isEmpty()) {
-                for (EpisodeImporter.Outcome o : importer.importInPlace(now, found, EpisodeImporter.Mode.FIX_MATCH,
-                        actor)) {
-                    if (o.imported()) {
-                        added++;
-                    } else {
-                        String relative = folder.relativize(o.path()).toString().replace('\\', '/');
-                        if (!notLinked.contains(relative)) {
-                            notLinked.add(relative);
-                        }
-                    }
-                }
-            }
-        }
+        List<Path> found = !Files.isDirectory(folder) ? List.of() : EpisodeImporter.videoFiles(folder).stream()
+                .filter(p -> !recycleBin.contains(p)).filter(p -> !known.contains(p.normalize().toString())).toList();
+        int total = known.size() + found.size();
+        int added = addFound(now, folder, found, notLinked, actor);
         Outcome outcome = new Outcome(now.id(), now.title(), now.path(), relinked, added, notLinked, false);
         suspects.seen(now, total, notLinked);
         Map<String, Object> details = new LinkedHashMap<>();
@@ -287,6 +271,28 @@ public class FixMatch {
         LOG.info("Fix match: {} now has {} ({} linked again, {} added, {} not linked)", now.title(), now.path(),
                 relinked, added, notLinked.size());
         return outcome;
+    }
+
+    /**
+     * Adds the files of the folder not linked before, as a rescan adds them but not as found on disk; those that fit
+     * none of its episodes join the files not linked.
+     *
+     * @return how many were added
+     */
+    private int addFound(Series now, Path folder, List<Path> found, List<String> notLinked, String actor) {
+        if (found.isEmpty()) {
+            return 0;
+        }
+        int added = 0;
+        for (EpisodeImporter.Outcome o : importer.importInPlace(now, found, EpisodeImporter.Mode.FIX_MATCH, actor)) {
+            String relative = folder.relativize(o.path()).toString().replace('\\', '/');
+            if (o.imported()) {
+                added++;
+            } else if (!notLinked.contains(relative)) {
+                notLinked.add(relative);
+            }
+        }
+        return added;
     }
 
     /** The series that left the library for the one added with its folder: its own event. */
