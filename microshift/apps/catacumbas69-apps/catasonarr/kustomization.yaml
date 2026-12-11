@@ -19,4 +19,4 @@ configMapGenerator:
       - profiles/catasonarr.yml
 images:
   - name: registry.catacumbas69.com/catasonarr
-    newTag: "0.1.0-SNAPSHOT-0695035"
+    newTag: "0.1.0-SNAPSHOT-77d4a4a"
