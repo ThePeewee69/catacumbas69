@@ -96,7 +96,8 @@ public final class SonarrResources {
                 path == null || path.getFileName() == null ? null : path.getFileName().toString(), s.certification(),
                 s.genres(), s.tags(), s.added(), null, s.ratings(),
                 new SeriesStatisticsResource(seasonCount, total.episodeFileCount(), total.episodeCount(),
-                        total.totalEpisodeCount(), total.sizeOnDisk(), List.of(), total.percentOfEpisodes()),
+                        total.totalEpisodeCount(), total.sizeOnDisk(), List.of(), total.percentOfEpisodes(),
+                        total.lastFileAdded()),
                 null, 1, s.titles() == null ? null : s.titles().original(), s.titles(), SeriesNames.choice(s),
                 s.upgradesAutomatically(), s.monitoringMode());
     }

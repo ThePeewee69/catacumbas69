@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.security.Principal;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -60,18 +61,22 @@ public class BackupController {
     }
 
     /**
-     * The backups, newest first, and whether the folder is here.
+     * The backups, newest first, whether the folder is here, and the one being made with how far it is (decision 172).
      *
-     * @return {@code available} and {@code backups}
+     * @return {@code available}, {@code backups} and {@code making} ({@code null} when none is)
      */
     @Operation(summary = "Catasonarr's backups")
     @GetMapping("/api/v1/backups")
     public Map<String, Object> list() {
-        return Map.of("available", backups.available(), "backups", backups.list());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("available", backups.available());
+        out.put("backups", backups.list());
+        out.put("making", backups.making());
+        return out;
     }
 
     /**
-     * Makes a backup now.
+     * Makes a backup now; after the one being made, if one is. The page reads how far it is from the list.
      *
      * @param body {@code reason}, optional
      * @param principal who asked
@@ -84,7 +89,7 @@ public class BackupController {
     public CatasonarrBackups.Backup create(@RequestBody(required = false) BackupRequest body, Principal principal,
                                            HttpServletRequest request) {
         String reason = body == null || body.reason() == null || body.reason().isBlank() ? "by hand" : body.reason();
-        return backups.create(reason, RequestActor.of(principal, request));
+        return backups.create(reason, "manual", RequestActor.of(principal, request));
     }
 
     /**

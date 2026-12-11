@@ -93,6 +93,18 @@ class TaskTrackerTest {
     }
 
     @Test
+    void progress_isWhatTheRunSays_cappedAt100_andForgottenWhenItEnds() {
+        String id = tracker.begin("backup", "Backup", "internal", "manual", "peewee69");
+
+        tracker.progress(id, 140, "episodes: 500 of 900 records");
+        assertThat(tracker.progressOf(id)).isEqualTo(new TaskTracker.Progress(100, "episodes: 500 of 900 records"));
+
+        tracker.complete(id, "made");
+        assertThat(tracker.progressOf(id)).isNull();
+        assertThat(tracker.progressOf(null)).isNull();
+    }
+
+    @Test
     void run_withNothingToSay_saysNothingToDo() {
         tracker.run("indexer-tests", "Test indexers", "scheduled", "schedule", "catasonarr", () -> null);
 

@@ -139,9 +139,10 @@ public class BackupRuns {
 
     /**
      * Reads the NAS folder: keeps every run, records for the audit those that ended or went, and updates the
-     * metrics. Without the folder, nothing.
+     * metrics. Without the folder, nothing. One at a time: every minute, and when the progress sees a run end
+     * ({@link BackupProgress}), so an end is never recorded twice.
      */
-    public void scan() {
+    public synchronized void scan() {
         Path runs = runsDir();
         if (!Files.isDirectory(runs)) {
             return;

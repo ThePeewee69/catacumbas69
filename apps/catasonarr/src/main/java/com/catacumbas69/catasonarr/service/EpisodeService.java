@@ -126,10 +126,15 @@ public class EpisodeService {
         Bson ofSeries = seriesIds == null ? new Document() : Filters.in("seriesId", seriesIds);
         Set<Integer> withFiles = new HashSet<>();
         Map<Integer, Map<Integer, Long>> sizes = new HashMap<>();
+        Map<Integer, Map<Integer, Date>> added = new HashMap<>();
         for (Document f : mongo.getCollection(mongo.getCollectionName(EpisodeFile.class)).find(ofSeries)
-                .projection(Projections.include("seriesId", "seasonNumber", "size", "episodeIds"))) {
+                .projection(Projections.include("seriesId", "seasonNumber", "size", "episodeIds", "dateAdded"))) {
             sizes.computeIfAbsent(f.getInteger("seriesId"), k -> new HashMap<>())
                     .merge(f.getInteger("seasonNumber"), number(f.get("size")), Long::sum);
+            if (f.get("dateAdded") instanceof Date when) {
+                added.computeIfAbsent(f.getInteger("seriesId"), k -> new HashMap<>())
+                        .merge(f.getInteger("seasonNumber"), when, (a, b) -> a.after(b) ? a : b);
+            }
             List<?> ids = f.get("episodeIds", List.class);
             if (ids != null) {
                 ids.forEach(id -> withFiles.add(((Number) id).intValue()));
@@ -162,7 +167,7 @@ public class EpisodeService {
         counts.forEach((series, seasons) -> seasons.forEach((season, c) -> result
                 .computeIfAbsent(series, k -> new HashMap<>()).put(season, new Statistics(season, c.total, c.aired,
                         c.files, sizes.getOrDefault(series, Map.of()).getOrDefault(season, 0L), instant(c.next),
-                        instant(c.previous)))));
+                        instant(c.previous), instant(added.getOrDefault(series, Map.of()).get(season))))));
         return result;
     }
 

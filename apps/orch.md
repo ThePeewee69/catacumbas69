@@ -824,6 +824,11 @@ Closed on 2026-10-30:
   settings' volumes, Catasonarr and the host's files to the NAS; Catapulsar's Backups view; how to make meloes again.
 - **2026-12-11, Catasonarr's backups** (decision 171): System → Backups; loading merges by `updatedAt` (what changed
   after the backup stays) or forces; a backup before every load; downloads with the secrets.
+- **2026-12-11, how far a backup is** (decision 172): a percentage and what it does now, for the backup of meloes
+  (its row in Catapulsar, and a dialog after Backup now) and Catasonarr's (System → Backups, a dialog, the tasks'
+  badge); Refresh in System → Backups.
+- **2026-12-11, the Series page's order** (decision 173): by title, year, genre (in sections), added, newest episode,
+  next episode, size, episodes missing or rating, ↑/↓, kept in the browser.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -2825,3 +2830,35 @@ Catasonarr (2026-11-21):
      `/volume1/Backups/meloes/catasonarr` (mounted with `subPath`, made the first time), with the retention of the
      backup of meloes (newest 20, first of each of 6 months). Every backup, load, force, download and removal is an
      event, a load with its counts per collection.
+
+172. **How far a backup is.** Hugo, after trying the backups: no Refresh in Catasonarr's System → Backups, and after a
+     backup by hand he wanted to see what it is doing, with a percentage. With his answers: (a) **both backups**:
+     the backup of meloes and Catasonarr's own. (b) **The percentage** (Hugo: parts and size): each part weighs as
+     much as it did before and moves inside by what it has written. For meloes, each step writes
+     `runs/<id>/progress.json` (the part running, the file it writes and its size, every 2 s, and the results of the
+     parts done; `steps/common.sh`): nine parts (preparing, MongoDB, the Secrets, the three volumes, Catasonarr's
+     backup, the host's files, the end), weighed by their sizes in the last completed run, with 1 % for preparing and
+     for the end, none below 1 %, equal when no run completed before (my choices); a part never reaches its whole
+     before it ends, nor the run 100 %. Catapulsar reads it (`GET /api/v1/backups/progress`), lists a run as soon as
+     it begins and audits it as soon as it ends, without waiting for the minute; between Backup now and the first
+     step it says that the Job starts. Its NAS volume is mounted with `actimeo=2`, so it sees what is written within
+     2 s (my choice). For Catasonarr, each collection weighs its records (MongoDB's estimate, counted first): 1 %
+     counting, 97 % writing, the rest checking the file and the retention. (c) **Where** (Hugo: all three): in the
+     run's row (Catapulsar's Backups, with each part done, failed, running or waiting; above the list while it has no
+     row) and in Catasonarr's System → Backups; in a dialog that Backup now opens, which can be closed while the
+     backup goes on and says at the end how it went; and, in Catasonarr, in the badge of what runs: a backup is now a
+     background run (`backup`, in System → Tasks too), and a run may say how far it is (`TaskTracker.progress`,
+     `percent` and `detail` in `GET /api/v1/tasks/now`). (d) **Refresh** (Hugo: the button, and by itself while a
+     backup is made): every 1.5 s then. One Catasonarr backup is made at a time: another waits for it (my choice).
+
+173. **The Series page's order.** Hugo: order the series by year, category, date added to Catasonarr and date of the
+     newest episodes, and others that make sense. With his answers: (a) **the orders**: title, year, genre, added to
+     Catasonarr, newest episode added (the newest episode file's date, `statistics.lastFileAdded`, Catasonarr's own
+     field in Sonarr's series resource, left out without a file), next episode, size on disk, episodes missing (the
+     share of the counted episodes without a file) and rating (Hugo chose the last four from my list). (b) **Genre**:
+     a section per genre with its count, each series in its first genre (Hugo); without one, *No genre*, last.
+     (c) Title A-Z at first, and the choice **kept in this browser** (Hugo). (d) **↑/↓** beside it (Hugo): each order
+     starts the natural way (dates and sizes from the newest or biggest, the next episode from the soonest, title and
+     genre from A); series without the value go last either way, and equal ones by title (my choice). On hover a card
+     says what the order reads of it (my choice), e.g. *Added 3/12/2026*, *12.4 GB*, *★ 7.9*. The list kept in the
+     browser is now `catasonarr.series.v3`, with what the orders read; v2 is taken away.

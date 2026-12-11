@@ -3,6 +3,9 @@
 /** When the badge reads again: once a burst of task events is over. */
 let tasksBadgeTimer = null;
 
+/** While a run says how far it is, the badge reads again every 2 s (orch.md decision 172). */
+let tasksProgressTimer = null;
+
 /** Reads what runs and waits, and shows the badge; hidden when nothing does. */
 async function refreshTasksBadge() {
   const box = document.querySelector('[data-testid="tasks"]');
@@ -16,6 +19,10 @@ async function refreshTasksBadge() {
     return;
   }
   const running = runs.filter((r) => r.status === 'running');
+  clearTimeout(tasksProgressTimer);
+  if (running.some((r) => r.percent !== null && r.percent !== undefined)) {
+    tasksProgressTimer = setTimeout(refreshTasksBadge, 2000);
+  }
   if (!runs.length) {
     box.replaceChildren();
     return;

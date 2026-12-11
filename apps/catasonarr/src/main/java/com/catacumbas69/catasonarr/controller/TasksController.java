@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,8 +54,37 @@ public class TasksController {
      */
     @Operation(summary = "What runs in the background now, and what waits")
     @GetMapping("/now")
-    public List<TaskRun> now() {
-        return tracker.open();
+    public List<OpenRun> now() {
+        return tracker.open().stream().map(r -> OpenRun.of(r, tracker.progressOf(r.id()))).toList();
+    }
+
+    /**
+     * A run that has not ended, with how far it is when it says (orch.md decision 172): {@link TaskRun}'s fields, and
+     * {@code percent} and {@code detail}, {@code null} for a run that does not say.
+     *
+     * @param id the run
+     * @param task what runs
+     * @param name its name
+     * @param kind its kind
+     * @param trigger why
+     * @param actor who asked
+     * @param status {@code queued} or {@code running}
+     * @param queuedAt when it was asked for
+     * @param startedAt when it started
+     * @param commandId the command's id, for a command
+     * @param percent how far, 0 to 100
+     * @param detail what it does now
+     */
+    public record OpenRun(String id, String task, String name, String kind, String trigger, String actor,
+                          String status, Instant queuedAt, Instant startedAt, Integer commandId, Integer percent,
+                          String detail) {
+
+        /** A run, with how far it is when it says. */
+        static OpenRun of(TaskRun r, TaskTracker.Progress p) {
+            return new OpenRun(r.id(), r.task(), r.name(), r.kind(), r.trigger(), r.actor(), r.status(),
+                    r.queuedAt(), r.startedAt(), r.commandId(), p == null ? null : p.percent(),
+                    p == null ? null : p.detail());
+        }
     }
 
     /**

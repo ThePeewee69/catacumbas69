@@ -8,7 +8,7 @@
     <!-- Safari does not use the SVG: the PNGs, as Catasonarr's -->
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/main.css?v=34" />
+    <link rel="stylesheet" href="/main.css?v=35" />
     <!-- Alpine, started by main.js once the page's pieces are in place (orch.md decision 167); fetched meanwhile -->
     <link
       rel="preload"
@@ -18,28 +18,28 @@
     />
     <!-- Each area's script, in this order; main.js, last, puts the pieces in place and starts the page. ?v= is the
          page's version: change it in every line here and in main.css when the page changes. -->
-    <script src="/core/storage.js?v=34" defer></script>
-    <script src="/core/names.js?v=34" defer></script>
-    <script src="/core/api.js?v=34" defer></script>
-    <script src="/core/format.js?v=34" defer></script>
-    <script src="/core/state.js?v=34" defer></script>
-    <script src="/core/session.js?v=34" defer></script>
-    <script src="/core/refresh.js?v=34" defer></script>
-    <script src="/tree/tree.js?v=34" defer></script>
-    <script src="/overview/overview.js?v=34" defer></script>
-    <script src="/topics/topics.js?v=34" defer></script>
-    <script src="/topics/messages.js?v=34" defer></script>
-    <script src="/settings/settings.js?v=34" defer></script>
-    <script src="/alerts/alerts.js?v=34" defer></script>
-    <script src="/consumers/consumers.js?v=34" defer></script>
-    <script src="/consumers/housekeeping.js?v=34" defer></script>
-    <script src="/backups/backups.js?v=34" defer></script>
-    <script src="/audit/audit.js?v=34" defer></script>
-    <script src="/bridges/bridges.js?v=34" defer></script>
-    <script src="/bridges/areas.js?v=34" defer></script>
-    <script src="/bridges/form.js?v=34" defer></script>
-    <script src="/core/include.js?v=34" defer></script>
-    <script src="/main.js?v=34" defer></script>
+    <script src="/core/storage.js?v=35" defer></script>
+    <script src="/core/names.js?v=35" defer></script>
+    <script src="/core/api.js?v=35" defer></script>
+    <script src="/core/format.js?v=35" defer></script>
+    <script src="/core/state.js?v=35" defer></script>
+    <script src="/core/session.js?v=35" defer></script>
+    <script src="/core/refresh.js?v=35" defer></script>
+    <script src="/tree/tree.js?v=35" defer></script>
+    <script src="/overview/overview.js?v=35" defer></script>
+    <script src="/topics/topics.js?v=35" defer></script>
+    <script src="/topics/messages.js?v=35" defer></script>
+    <script src="/settings/settings.js?v=35" defer></script>
+    <script src="/alerts/alerts.js?v=35" defer></script>
+    <script src="/consumers/consumers.js?v=35" defer></script>
+    <script src="/consumers/housekeeping.js?v=35" defer></script>
+    <script src="/backups/backups.js?v=35" defer></script>
+    <script src="/audit/audit.js?v=35" defer></script>
+    <script src="/bridges/bridges.js?v=35" defer></script>
+    <script src="/bridges/areas.js?v=35" defer></script>
+    <script src="/bridges/form.js?v=35" defer></script>
+    <script src="/core/include.js?v=35" defer></script>
+    <script src="/main.js?v=35" defer></script>
   </head>
   <body x-data="app()">
     <div data-include="settings/settings.html"></div>
@@ -51,6 +51,9 @@
     <div data-include="bridges/area-form.html"></div>
 
     <div data-include="bridges/area-delete.html"></div>
+
+    <!-- Backup now's dialog (decision 172) -->
+    <div data-include="backups/backup-dialog.html"></div>
 
     <div data-include="tree/sidebar.html"></div>
 

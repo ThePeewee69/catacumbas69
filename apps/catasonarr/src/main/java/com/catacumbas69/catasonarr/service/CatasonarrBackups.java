@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.service;
 
 import com.catacumbas69.catasonarr.config.UpdatedAtConfig;
+import com.catacumbas69.catasonarr.tasks.TaskTracker;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoCursor;
 import com.mongodb.client.model.Filters;
@@ -35,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -65,6 +67,10 @@ import org.springframework.web.server.ResponseStatusException;
  * are created, and nothing is deleted; loading it again changes nothing more. Forcing makes every collection exactly
  * the backup's, deleting what it does not have. The ids' counters only grow, so no new record takes an old id. Every
  * backup, load and removal is an event for the audit, with what it did.
+ *
+ * <p>While one is made (decision 172) it says how far it is: each collection weighs as many records as it has, and
+ * moves as they are written; the page shows it, and so does the badge of what runs, as a background task
+ * ({@code backup}). One is made at a time: another waits for it.
  */
 @Service
 public class CatasonarrBackups {
@@ -95,6 +101,11 @@ public class CatasonarrBackups {
             .build();
     private static final int NEWEST = 20;
     private static final int MONTHS = 6;
+    /** How often, in records, the progress is said again. */
+    private static final int EVERY = 500;
+    /** The part of the percentage counting the records, and writing them; the rest is checking and the retention. */
+    private static final int COUNTING = 1;
+    private static final int WRITING = 97;
 
     /**
      * One backup in the folder.
@@ -136,12 +147,44 @@ public class CatasonarrBackups {
                          Map<String, Counts> collections, Counts total) {
     }
 
+    /**
+     * One collection of a backup being made.
+     *
+     * @param collection its name
+     * @param label as the page names it, e.g. {@code episodes}
+     * @param records how many it had when the backup began
+     * @param written how many are written
+     * @param state {@code waiting}, {@code writing} or {@code done}
+     */
+    public record Part(String collection, String label, long records, long written, String state) {
+    }
+
+    /**
+     * A backup being made.
+     *
+     * @param run its run in System → Tasks
+     * @param reason why
+     * @param by who asked
+     * @param startedAt when it began
+     * @param percent how far, 0 to 99
+     * @param now what it does, e.g. {@code episodes: 12 340 of 20 000 records}
+     * @param written the records written
+     * @param records the records to write
+     * @param parts each collection
+     */
+    public record Making(String run, String reason, String by, Instant startedAt, int percent, String now,
+                         long written, long records, List<Part> parts) {
+    }
+
     private final MongoTemplate mongo;
     private final CatasonarrEvents events;
     private final ApplicationEventPublisher local;
+    private final TaskTracker tasks;
     private final Clock clock;
     private final Path dir;
     private final ReentrantLock loading = new ReentrantLock();
+    private final ReentrantLock making = new ReentrantLock();
+    private final AtomicReference<Making> current = new AtomicReference<>();
     /** What each file holds, read once: a backup never changes after it is made. */
     private final Map<String, Backup> described = new ConcurrentHashMap<>();
 
@@ -151,14 +194,16 @@ public class CatasonarrBackups {
      * @param mongo Catasonarr's MongoDB
      * @param events the events, for the audit
      * @param local Spring's events, so what is kept in memory is made again after a load
+     * @param tasks the background runs, where a backup being made shows with its progress
      * @param clock the time
      * @param dir the folder, {@code catasonarr.backups.dir}
      */
     public CatasonarrBackups(MongoTemplate mongo, CatasonarrEvents events, ApplicationEventPublisher local,
-                             Clock clock, @Value("${catasonarr.backups.dir:/backups}") String dir) {
+                             TaskTracker tasks, Clock clock, @Value("${catasonarr.backups.dir:/backups}") String dir) {
         this.mongo = mongo;
         this.events = events;
         this.local = local;
+        this.tasks = tasks;
         this.clock = clock;
         this.dir = Path.of(dir);
     }
@@ -198,20 +243,57 @@ public class CatasonarrBackups {
     }
 
     /**
-     * Makes a backup now, then applies the retention.
+     * The backup being made now, with how far it is.
+     *
+     * @return it, or {@code null} when none is
+     */
+    public Making making() {
+        return current.get();
+    }
+
+    /**
+     * Makes a backup now, then applies the retention; after the one being made, if one is. It is a background run
+     * ({@code backup}) while it is made.
      *
      * @param reason why
+     * @param trigger {@code manual}, or {@code event} before a load
      * @param actor who asked
      * @return the backup
      */
-    public Backup create(String reason, String actor) {
+    public Backup create(String reason, String trigger, String actor) {
         if (!available()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The backups' folder is not here (" + dir + ")");
         }
+        making.lock();
+        try {
+            String run = tasks.begin("backup", "Backup", "internal", trigger, actor);
+            try {
+                Backup made = write(reason, actor, run);
+                tasks.complete(run, made.name() + ": " + made.counts().values().stream().mapToInt(Integer::intValue)
+                        .sum() + " records, " + made.bytes() + " bytes");
+                return made;
+            } catch (RuntimeException e) {
+                tasks.fail(run, String.valueOf(e.getMessage()));
+                throw e;
+            }
+        } finally {
+            current.set(null);
+            making.unlock();
+        }
+    }
+
+    private Backup write(String reason, String actor, String run) {
         Instant now = clock.instant();
         String name = freeName(now);
         Path target = dir.resolve(name);
         Path part = dir.resolve(name + ".part");
+        List<Part> parts = new ArrayList<>();
+        for (String c : COLLECTIONS) {
+            parts.add(new Part(c, label(c), collection(c).estimatedDocumentCount(), 0, "waiting"));
+        }
+        long records = parts.stream().mapToLong(Part::records).sum();
+        Making base = new Making(run, reason, actor, now, COUNTING, "Counting the records", 0, records, parts);
+        say(base);
         Map<String, Integer> counts = new LinkedHashMap<>();
         try (Writer out = new BufferedWriter(new OutputStreamWriter(new GZIPOutputStream(Files.newOutputStream(part)),
                 StandardCharsets.UTF_8))) {
@@ -219,20 +301,32 @@ public class CatasonarrBackups {
                     .append("by", actor).append("collections", COLLECTIONS);
             out.write(head.toJson(EXTENDED));
             out.write('\n');
-            for (String c : COLLECTIONS) {
+            long written = 0;
+            for (int i = 0; i < COLLECTIONS.size(); i++) {
+                String c = COLLECTIONS.get(i);
                 int n = 0;
+                parts.set(i, withPart(parts.get(i), 0, "writing"));
+                say(progress(base, parts, written));
                 try (MongoCursor<Document> docs = collection(c).find().iterator()) {
                     while (docs.hasNext()) {
                         out.write(new Document("c", c).append("d", docs.next()).toJson(EXTENDED));
                         out.write('\n');
                         n++;
+                        if (n % EVERY == 0) {
+                            parts.set(i, withPart(parts.get(i), n, "writing"));
+                            say(progress(base, parts, written + n));
+                        }
                     }
                 }
+                written += n;
+                parts.set(i, withPart(parts.get(i), n, "done"));
                 counts.put(c, n);
             }
             // The counts at the end too, so a file cut short is seen when it is read
             out.write(new Document("end", counts).toJson(EXTENDED));
             out.write('\n');
+            say(new Making(run, reason, actor, now, COUNTING + WRITING, "Checking the file and the retention", written,
+                    records, List.copyOf(parts)));
         } catch (IOException e) {
             deleteQuietly(part);
             throw new UncheckedIOException("Backup not written: " + e.getMessage(), e);
@@ -253,6 +347,35 @@ public class CatasonarrBackups {
         LOG.info("Backup {} made ({}, {} bytes)", name, reason, bytes);
         prune();
         return new Backup(name, now, bytes, reason, actor, counts);
+    }
+
+    /**
+     * How far a backup is: counting 1 %, then the records written against those counted (each collection weighs
+     * its records), up to 98 %; never 100 % before it ends. The count is MongoDB's estimate, so the written may pass
+     * it.
+     */
+    static Making progress(Making base, List<Part> parts, long written) {
+        double share = base.records() > 0 ? Math.min(1.0, (double) written / base.records()) : 0;
+        int percent = Math.min(COUNTING + WRITING, COUNTING + (int) Math.floor(WRITING * share));
+        Part now = parts.stream().filter(p -> "writing".equals(p.state())).findFirst().orElse(null);
+        String what = now == null ? "Writing"
+                : String.format("%s: %,d of %,d records", now.label(), now.written(), now.records());
+        return new Making(base.run(), base.reason(), base.by(), base.startedAt(), percent, what, written,
+                base.records(), List.copyOf(parts));
+    }
+
+    private void say(Making m) {
+        current.set(m);
+        tasks.progress(m.run(), m.percent(), m.now());
+    }
+
+    private static Part withPart(Part p, long written, String state) {
+        return new Part(p.collection(), p.label(), p.records(), written, state);
+    }
+
+    /** A collection as the page names it: {@code catasonarr_episodes} → {@code episodes}. */
+    static String label(String collection) {
+        return collection.startsWith("catasonarr_") ? collection.substring("catasonarr_".length()) : collection;
     }
 
     /**
@@ -308,7 +431,7 @@ public class CatasonarrBackups {
             try {
                 Files.copy(gzipped, copy, StandardCopyOption.REPLACE_EXISTING);
                 Instant createdAt = check(copy);
-                String safety = available() ? create("before loading " + source, actor).name() : null;
+                String safety = available() ? create("before loading " + source, "event", actor).name() : null;
                 Outcome outcome = apply(copy, source, createdAt, force, safety);
                 told(outcome, actor);
                 return outcome;

@@ -1,11 +1,14 @@
-// The Series page (orch.md decisions 109, 128 and 163): every series in the library, filtered, with the actions on
-// all of them.
+// The Series page (orch.md decisions 109, 128, 163 and 173): every series in the library, filtered and in the order
+// chosen, with the actions on all of them.
 
 /** The series page's filter, kept when the page is drawn again. */
 let seriesFilter = '';
 
 /** The series list's filters (orch.md decision 163): empty is any. */
 const seriesFilters = { monitoring: '', monitored: '', upgrades: '', profile: '' };
+
+/** The series list's order (orch.md decision 173), as kept in the browser. */
+const seriesOrder = keptSeriesOrder();
 
 /** The series in the library, as posters, with a filter. */
 async function seriesPage() {
@@ -74,10 +77,13 @@ async function seriesPage() {
   };
   const draw = () => {
     const words = filter.value.trim().toLowerCase();
-    const shown = series.filter((s) => (!words || s.title.toLowerCase().includes(words)) && keeps(s));
+    const shown = orderedSeries(
+      series.filter((s) => (!words || s.title.toLowerCase().includes(words)) && keeps(s)),
+      seriesOrder,
+    );
     count.textContent =
       shown.length === series.length ? `${series.length} series` : `${shown.length} of ${series.length} series`;
-    grid.replaceChildren(...shown.map(seriesCard));
+    grid.replaceChildren(...orderedCards(shown, seriesOrder));
   };
   const replace = (list) => {
     if (mine !== generation) {
@@ -124,7 +130,13 @@ async function seriesPage() {
   // Orch.md decision 164: the search on one row, the actions on another, a thin line between them
   page.replaceChildren(
     el('div', { className: 'toolbar-rows sticky' }, [
-      el('div', { className: 'toolbar' }, [filter, ...filters, showAll, count]),
+      el('div', { className: 'toolbar' }, [
+        filter,
+        ...filters,
+        ...seriesOrderControls(seriesOrder, draw),
+        showAll,
+        count,
+      ]),
       el('div', { className: 'toolbar actions' }, [
         el('button', {
           type: 'button',
@@ -191,26 +203,41 @@ async function seriesPage() {
   }
 }
 
-/** Where the browser keeps the last list of series (orch.md decision 128). */
-const SERIES_KEPT = 'catasonarr.series.v2';
+/** Where the browser keeps the last list of series (orch.md decision 128); v3 with what the orders read (173). */
+const SERIES_KEPT = 'catasonarr.series.v3';
+
+/** The list kept before the orders: no longer read, so taken away. */
+const SERIES_KEPT_BEFORE = 'catasonarr.series.v2';
 
 /**
  * The fields of a series the page's cards need, so the list kept in the browser stays small.
  *
  * @param {object} s a series, as /api/v3/series answers
- * @returns {object} its id, title, year, network, status, poster, episode counts and what the filters read
+ * @returns {object} its id, title, year, network, status, poster, episode counts and what the filters and the orders
+ *   read
  */
 function slimSeries(s) {
   const stats = s.statistics || {};
   return {
     id: s.id,
     title: s.title,
+    sortTitle: s.sortTitle,
     originalTitle: s.originalTitle,
     year: s.year,
     network: s.network,
     status: s.status,
     remotePoster: s.remotePoster,
-    statistics: { episodeFileCount: stats.episodeFileCount || 0, episodeCount: stats.episodeCount || 0 },
+    statistics: {
+      episodeFileCount: stats.episodeFileCount || 0,
+      episodeCount: stats.episodeCount || 0,
+      sizeOnDisk: stats.sizeOnDisk || 0,
+      lastFileAdded: stats.lastFileAdded || null,
+    },
+    // For the orders (orch.md decision 173)
+    genres: s.genres || [],
+    added: s.added || null,
+    nextAiring: s.nextAiring || null,
+    rating: (s.ratings && s.ratings.value) || null,
     // For the list's filters (orch.md decision 163)
     monitored: s.monitored,
     monitoring: s.monitoring || null,
@@ -240,6 +267,7 @@ function keptSeries() {
  */
 function keepSeries(list) {
   try {
+    localStorage.removeItem(SERIES_KEPT_BEFORE);
     localStorage.setItem(SERIES_KEPT, JSON.stringify(list));
   } catch {
     // private browsing or full: the page just reads the list each time
@@ -250,9 +278,10 @@ function keepSeries(list) {
  * A series' card: its poster, whether it is on air, whether its episodes are on the NAS, and on hover its details.
  *
  * @param {object} s the series, as slimSeries keeps it
+ * @param {string} [note] what the order chosen reads of it, shown on hover (orch.md decision 173)
  * @returns {HTMLElement} the card
  */
-function seriesCard(s) {
+function seriesCard(s, note = '') {
   const stats = s.statistics || {};
   const percent = stats.episodeCount ? (stats.episodeFileCount * 100) / stats.episodeCount : 0;
   const ended = s.status === 'ended';
@@ -275,6 +304,7 @@ function seriesCard(s) {
         className: 'muted',
         textContent: `${stats.episodeFileCount || 0}/${stats.episodeCount || 0} episodes`,
       }),
+      note ? el('div', { className: 'card-note', textContent: note }) : null,
     ]),
     el('div', { className: 'progress card-progress' }, [el('span', { style: `width: ${percent}%` })]),
   ]);

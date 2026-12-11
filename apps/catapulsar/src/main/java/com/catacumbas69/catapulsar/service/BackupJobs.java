@@ -87,6 +87,33 @@ public class BackupJobs {
         return made.path("metadata").path("name").asText();
     }
 
+    /**
+     * The backup's Job running now, if one is: between Backup now and the run's first step, the progress says that it
+     * starts (decision 172).
+     *
+     * @return the Job's name, or {@code null} when none runs
+     * @throws ResponseStatusException 503 when Kubernetes' API cannot be used
+     */
+    public String active() {
+        JsonNode jobs = call(client(), get("/apis/batch/v1/namespaces/" + properties.namespace()
+                + "/jobs?labelSelector=app.kubernetes.io%2Fname%3D" + properties.cronJob()));
+        return activeName(jobs);
+    }
+
+    /** The name of the running Job, the newest when more; {@code null} when none. */
+    static String activeName(JsonNode jobs) {
+        String name = null;
+        String newest = "";
+        for (JsonNode j : jobs.path("items")) {
+            String created = j.path("metadata").path("creationTimestamp").asText("");
+            if (j.path("status").path("active").asInt(0) > 0 && created.compareTo(newest) >= 0) {
+                newest = created;
+                name = j.path("metadata").path("name").asText();
+            }
+        }
+        return name;
+    }
+
     /** Whether one of the Jobs is running. */
     static boolean running(JsonNode jobs) {
         for (JsonNode j : jobs.path("items")) {

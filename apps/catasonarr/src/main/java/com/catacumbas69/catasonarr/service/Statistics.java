@@ -16,9 +16,11 @@ import java.util.Objects;
  * @param sizeOnDisk bytes of their files
  * @param nextAiring the next monitored episode's air time, or {@code null}
  * @param previousAiring the last monitored episode that aired, or {@code null}
+ * @param lastFileAdded when its newest episode file was imported or found, or {@code null} (Catasonarr's own, for the
+ *        Series page's order, orch.md decision 173)
  */
 public record Statistics(int seasonNumber, int totalEpisodeCount, int episodeCount, int episodeFileCount,
-                         long sizeOnDisk, Instant nextAiring, Instant previousAiring) {
+                         long sizeOnDisk, Instant nextAiring, Instant previousAiring, Instant lastFileAdded) {
 
     /**
      * Statistics of a season with no episodes.
@@ -27,7 +29,7 @@ public record Statistics(int seasonNumber, int totalEpisodeCount, int episodeCou
      * @return zeros
      */
     public static Statistics empty(int seasonNumber) {
-        return new Statistics(seasonNumber, 0, 0, 0, 0, null, null);
+        return new Statistics(seasonNumber, 0, 0, 0, 0, null, null, null);
     }
 
     /**
@@ -54,6 +56,8 @@ public record Statistics(int seasonNumber, int totalEpisodeCount, int episodeCou
                 seasons.stream().map(Statistics::nextAiring).filter(Objects::nonNull)
                         .min(Comparator.naturalOrder()).orElse(null),
                 seasons.stream().map(Statistics::previousAiring).filter(Objects::nonNull)
+                        .max(Comparator.naturalOrder()).orElse(null),
+                seasons.stream().map(Statistics::lastFileAdded).filter(Objects::nonNull)
                         .max(Comparator.naturalOrder()).orElse(null));
     }
 }

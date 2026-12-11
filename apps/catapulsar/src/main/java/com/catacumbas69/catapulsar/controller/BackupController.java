@@ -1,5 +1,6 @@
 package com.catacumbas69.catapulsar.controller;
 
+import com.catacumbas69.catapulsar.service.BackupProgress;
 import com.catacumbas69.catapulsar.service.BackupRuns;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,14 +23,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class BackupController {
 
     private final BackupRuns backups;
+    private final BackupProgress progress;
 
     /**
      * Creates the controller.
      *
      * @param backups the backups
+     * @param progress what the backup is doing now
      */
-    public BackupController(BackupRuns backups) {
+    public BackupController(BackupRuns backups, BackupProgress progress) {
         this.backups = backups;
+        this.progress = progress;
     }
 
     /**
@@ -41,6 +45,18 @@ public class BackupController {
     @GetMapping
     public BackupRuns.Listing list() {
         return backups.list();
+    }
+
+    /**
+     * What the backup is doing now, with a percentage (decision 172): the run and each of its parts, the Job that
+     * starts, or nothing, with the newest run as it ended.
+     *
+     * @return the progress
+     */
+    @Operation(summary = "What the backup of meloes is doing now")
+    @GetMapping("/progress")
+    public BackupProgress.Progress progress() {
+        return progress.now();
     }
 
     /**

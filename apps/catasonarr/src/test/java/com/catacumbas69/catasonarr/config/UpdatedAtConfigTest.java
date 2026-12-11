@@ -13,7 +13,7 @@ import org.springframework.data.mongodb.core.aggregation.AggregationUpdate;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.data.mongodb.core.query.UpdateDefinition;
 
-/** Decision 170: every update says when it changed the record, so a backup's load keeps what is newer. */
+/** Decision 171: every update says when it changed the record, so a backup's load keeps what is newer. */
 class UpdatedAtConfigTest {
 
     private static final Instant NOW = Instant.parse("2026-12-11T10:00:00Z");

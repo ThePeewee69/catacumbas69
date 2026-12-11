@@ -24,4 +24,5 @@ jq -n --arg id "$ID" --arg job "$JOB_NAME" --arg trigger "$trigger" --arg by "$b
   '{id: $id, job: $job, trigger: $trigger, requestedBy: $by, started: $started, status: "running", steps: []}' \
   >"$DIR/run.json"
 jq -n --arg trigger "$trigger" --arg by "$by" '{trigger: $trigger, requestedBy: $by}' >/work/trigger.json
+progress start
 echo "Backup $ID started ($trigger, by $by)"

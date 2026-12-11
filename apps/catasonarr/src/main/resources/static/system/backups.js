@@ -1,5 +1,12 @@
 // System → Backups (orch.md decision 171): Catasonarr's own backups in the NAS folder, Backup now, a backup
-// downloaded, and a backup loaded from the folder or a file, merged or forced.
+// downloaded, and a backup loaded from the folder or a file, merged or forced. While one is made, how far it is, read
+// again every 1.5 s, and Backup now's dialog follows it (decision 172).
+
+/** How often the page reads again while a backup is made. */
+const BACKUP_MAKING_MS = 1500;
+
+/** System → Backups drawn again while a backup is made: one timer, however the page was drawn. */
+let backupsTimer = null;
 
 /**
  * Backups: each one with why, who and its size; Backup now; Load a file…; per backup Load… and Download.
@@ -20,22 +27,19 @@ async function backupsView(tabs) {
   const now = button(
     'Backup now',
     'Back up Catasonarr now: its settings, its library and its history, to the NAS',
-    async () => {
+    () => {
       now.disabled = true;
-      try {
-        const made = await api('POST', '/api/v1/backups', { reason: 'by hand' });
-        toast(`Backup ${made.name} made`);
-        redraw(() => backupsView(tabs));
-      } catch (e) {
-        toast(e.message, true);
-        now.disabled = false;
-      }
+      const mine = generation;
+      const again = () => (mine === generation ? backupsView(tabs) : Promise.resolve());
+      backupNowDialog(again);
+      setTimeout(() => again().catch(() => {}), 400);
     },
     'primary',
   );
-  now.disabled = !data.available;
+  now.disabled = !data.available || !!data.making;
   const toolbar = el('div', { className: 'toolbar' }, [
     now,
+    button('Refresh', 'Read the backups again', () => backupsView(tabs).catch((e) => toast(e.message, true))),
     button('Load a file…', 'Load a backup from this computer: merged with what is here, or forced', () => file.click()),
     file,
     el('span', {
@@ -72,6 +76,7 @@ async function backupsView(tabs) {
   );
   page.replaceChildren(
     activityHead(tabs, toolbar),
+    data.making ? makingCard(data.making) : null,
     list.length
       ? el('table', { className: 'activity backups' }, [
           el('thead', {}, [
@@ -96,6 +101,97 @@ async function backupsView(tabs) {
       redraw(() => backupsView(tabs));
     }
   };
+  clearTimeout(backupsTimer);
+  if (data.making) {
+    const mine = generation;
+    backupsTimer = setTimeout(() => mine === generation && backupsView(tabs).catch(() => {}), BACKUP_MAKING_MS);
+  }
+}
+
+/**
+ * A backup being made: how far, what it writes now, and each collection, done, being written or waiting.
+ *
+ * @param {object} m the backup being made, as GET /api/v1/backups gives it
+ * @returns {HTMLElement} the card
+ */
+function makingCard(m) {
+  const marks = { done: '✓', writing: '▶', waiting: '·' };
+  return el('section', { className: 'backup-making', 'data-testid': 'backup-making' }, [
+    el('h2', { textContent: `Making a backup (${m.reason}, by ${actorName(m.by)})` }),
+    progressBar(m.percent, m.now),
+    el(
+      'ol',
+      { className: 'backup-parts' },
+      m.parts.map((p) =>
+        el('li', { className: `backup-part backup-part-${p.state}` }, [
+          el('span', { className: 'backup-part-mark', textContent: marks[p.state] || '·' }),
+          el('span', { textContent: p.label }),
+          el('span', { className: 'muted', textContent: partCount(p) }),
+        ]),
+      ),
+    ),
+  ]);
+}
+
+/**
+ * A collection's records as the card counts them.
+ *
+ * @param {object} p the collection
+ * @returns {string} e.g. "12,340 of 20,000 records"
+ */
+function partCount(p) {
+  if (p.state === 'writing') {
+    return `${p.written.toLocaleString()} of ${p.records.toLocaleString()} records`;
+  }
+  return `${(p.state === 'done' ? p.written : p.records).toLocaleString()} records`;
+}
+
+/**
+ * Backup now: makes one and follows it in a dialog, which can be closed while it goes on; then says what it made.
+ *
+ * @param {() => Promise<void>} done draws the page again when it ends
+ */
+function backupNowDialog(done) {
+  const body = el('div', { className: 'backup-now-body' }, [progressBar(0, 'Starting')]);
+  const note = el('p', {
+    className: 'muted',
+    textContent: 'You can close this: the backup goes on, and System → Backups and the tasks’ badge show it.',
+  });
+  const close = button('Close', 'Close; the backup goes on', () => dialog.close());
+  const dialog = modal('Backup now', [body, note, el('div', { className: 'browser-actions' }, [close])], 'backup-now');
+  dialog.dataset.testid = 'backup-now-dialog';
+  let ended = false;
+  const follow = async () => {
+    if (ended || !dialog.isConnected) {
+      return;
+    }
+    try {
+      const data = await api('GET', '/api/v1/backups');
+      if (!ended && data.making) {
+        body.replaceChildren(makingCard(data.making));
+      }
+    } catch {
+      // read again
+    }
+    setTimeout(follow, 1000);
+  };
+  follow();
+  api('POST', '/api/v1/backups', { reason: 'by hand' })
+    .then((made) => {
+      ended = true;
+      const records = Object.values(made.counts || {}).reduce((a, n) => a + n, 0);
+      body.replaceChildren(
+        el('p', { className: 'backup-made', textContent: `✓ Backup ${made.name} made` }),
+        el('p', { className: 'muted', textContent: `${records.toLocaleString()} records, ${bytes(made.bytes)}` }),
+      );
+      note.remove();
+    })
+    .catch((e) => {
+      ended = true;
+      body.replaceChildren(el('p', { className: 'backup-error', textContent: `Not made: ${e.message}` }));
+      note.remove();
+    })
+    .finally(() => done().catch(() => {}));
 }
 
 /**

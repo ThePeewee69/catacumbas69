@@ -90,7 +90,7 @@ function openRows(runs) {
     el('tr', {}, [
       el('td', {}, [runStatus(r.status)]),
       el('td', {}, [kindBadge(r.kind)]),
-      el('td', { textContent: r.name }),
+      el('td', {}, [r.name, r.percent === null || r.percent === undefined ? null : progressBar(r.percent, r.detail)]),
       el('td', { className: 'muted', textContent: runCause(r) }),
       el('td', {
         className: 'muted run-since',
@@ -152,6 +152,9 @@ async function systemPage(tab) {
   tickRunTimes();
 }
 
+/** Tasks → Now drawn again while a run says how far it is. */
+let tasksNowTimer = null;
+
 /**
  * Now: what runs, what waits, and the next scheduled runs.
  *
@@ -201,6 +204,12 @@ async function tasksNowView(tabs) {
       redraw(() => tasksNowView(tabs));
     }
   };
+  // A run that says how far it is is read again every 2 s while it runs (decision 172); one timer, however drawn
+  clearTimeout(tasksNowTimer);
+  if (runs.some((r) => r.percent !== null && r.percent !== undefined)) {
+    const mine = generation;
+    tasksNowTimer = setTimeout(() => mine === generation && tasksNowView(tabs).catch(() => {}), 2000);
+  }
 }
 
 /**

@@ -5,6 +5,7 @@
 # Retention (Hugo): the newest 20 runs, and the first completed run of each of the last 6 months. Catapulsar sees a
 # run go and records it (backup.pruned). Catasonarr keeps its own folder the same way (decision 171).
 source /steps/common.sh
+progress finish
 
 # The MongoDB step's result (its image has no jq)
 if [[ -f /work/mongodb.result ]]; then
@@ -43,5 +44,9 @@ for r in "${runs[@]}"; do
     rm -rf "${RUNS:?}/$r" && echo "Retention: $r removed"
   fi
 done
+
+# What it was doing is over: run.json says how it ended (decision 172)
+progressStop
+rm -f "$DIR/progress.json" "$DIR/.progress.json"
 
 [[ "$status" == completed ]]

@@ -28,6 +28,7 @@ present=()
 for p in "${PATHS[@]}"; do
   [[ -e "/host/$p" ]] && present+=("$p")
 done
+progress host host.tar.gz
 if tar czf "$DIR/host.tar.gz" -C /host "${present[@]}" 2>/work/host.log; then
   result host ok host.tar.gz "${#present[@]} of ${#PATHS[@]} paths"
 else

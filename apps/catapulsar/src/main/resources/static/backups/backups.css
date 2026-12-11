@@ -52,3 +52,193 @@
 .backup-step-failed {
   color: var(--danger);
 }
+
+/* What a running backup is doing (decision 172): in its row, above the list before it has one, and in Backup now's
+   dialog */
+.backup-progress-card {
+  margin-bottom: 16px;
+  padding: 16px;
+}
+
+.backup-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 260px;
+}
+
+.backup-progress-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.backup-progress-pct {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent2);
+  font-variant-numeric: tabular-nums;
+}
+
+.backup-progress-label {
+  font-weight: 600;
+}
+
+.backup-bar {
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.backup-bar::-webkit-progress-bar {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+.backup-bar::-webkit-progress-value {
+  background: var(--accent2);
+  border-radius: 4px;
+  transition: width 0.6s ease;
+}
+
+.backup-bar::-moz-progress-bar {
+  background: var(--accent2);
+  border-radius: 4px;
+}
+
+/* Without a value (the Job starts): a light that goes by */
+.backup-bar:indeterminate {
+  background: linear-gradient(90deg, var(--border) 0%, var(--accent2) 50%, var(--border) 100%) var(--border);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: backup-waiting 1.4s ease-in-out infinite;
+}
+
+.backup-bar:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+
+.backup-bar:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+
+@keyframes backup-waiting {
+  from {
+    background-position: -40% 0;
+  }
+
+  to {
+    background-position: 140% 0;
+  }
+}
+
+.backup-progress-bytes {
+  font-size: 12px;
+  display: flex;
+  gap: 10px;
+}
+
+.backup-quiet {
+  color: var(--warning);
+}
+
+.backup-parts {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.backup-part {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.backup-part-mark {
+  width: 1em;
+  text-align: center;
+}
+
+.backup-part-done .backup-part-mark {
+  color: var(--success);
+}
+
+.backup-part-running {
+  font-weight: 600;
+}
+
+.backup-part-running .backup-part-mark {
+  color: var(--accent2);
+}
+
+.backup-part-waiting {
+  opacity: 0.55;
+}
+
+.backup-part-failed,
+.backup-part-failed .backup-part-mark {
+  color: var(--danger);
+}
+
+.backup-part-note {
+  font-size: 11px;
+}
+
+.backup-dialog-box {
+  max-width: 560px;
+}
+
+.backup-dialog-job {
+  font-size: 11px;
+  margin: -6px 0 14px;
+}
+
+.backup-outcome-head {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.backup-outcome-ok {
+  color: var(--success);
+}
+
+.backup-outcome-failed {
+  color: var(--danger);
+}
+
+.backup-dialog-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.backup-dialog-actions .btn {
+  margin-left: auto;
+}
+
+/* On a phone the progress takes the row's width, under its label, and long parts wrap */
+@media (width < 768px) {
+  .backups-table td[data-label='Steps']:has(.backup-progress) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .backup-progress {
+    min-width: 0;
+  }
+
+  .backup-part {
+    flex-wrap: wrap;
+  }
+}

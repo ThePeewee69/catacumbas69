@@ -29,6 +29,12 @@ Catapulsar → **Backups** lists every run, its steps and sizes, and records eac
 `backup.failed`) or that the retention removes (`backup.pruned`) for the audit. Alerts: **BackupFailed** (the newest
 run failed, from Catapulsar) and **BackupTooOld** (no scheduled run completed in 26 h, from kube-state-metrics).
 
+While a run goes, each step writes `runs/<id>/progress.json` (decision 172; `steps/common.sh`): the part running now
+(of nine: preparing, MongoDB, the Secrets, the three volumes, Catasonarr's backup, the host's files, the end), the file
+it writes and its size, every 2 s, and the results of the parts done; the end removes it. Catapulsar shows it as a
+percentage, each part weighed by its size in the last completed run, in the run's row and in the dialog Backup now
+opens.
+
 ## Install (once)
 
 1. On the Synology, **Control Panel → Shared Folder → Create**: `Backups`; then **Edit → NFS Permissions → Create**:

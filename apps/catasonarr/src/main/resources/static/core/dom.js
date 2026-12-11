@@ -28,6 +28,21 @@ function el(tag, props = {}, children = []) {
 }
 
 /**
+ * How far something is (orch.md decision 172): a bar, its percentage and what it does now.
+ *
+ * @param {number} percent 0 to 100
+ * @param {string} [text] what it does now
+ * @returns {HTMLElement} the bar
+ */
+function progressBar(percent, text = '') {
+  return el('div', { className: 'progress-line' }, [
+    el('progress', { className: 'progress-bar', max: 100, value: percent, 'aria-label': `${percent} %` }),
+    el('span', { className: 'progress-pct', textContent: `${percent} %` }),
+    text ? el('span', { className: 'muted progress-text', textContent: text }) : null,
+  ]);
+}
+
+/**
  * Shows a short message at the bottom right, above any dialog.
  *
  * @param {string} text the message

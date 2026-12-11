@@ -511,3 +511,32 @@ dialog.rename-dialog {
   min-width: min(420px, 80vw);
   max-height: 50vh;
 }
+
+/* The Series page's order (orch.md decision 173): ↑/↓, a section per genre, and what the order reads on hover */
+.order-way {
+  min-width: 2.5rem;
+  font-size: 1rem;
+}
+
+.series-group {
+  grid-column: 1 / -1;
+  margin: 0.75rem 0 -0.25rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.35rem;
+}
+
+.series-group:first-child {
+  margin-top: 0;
+}
+
+.card-note {
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--accent-text);
+}
+
+.order-label {
+  margin-right: -0.5rem;
+}

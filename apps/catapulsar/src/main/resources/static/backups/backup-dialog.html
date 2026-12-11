@@ -1,0 +1,95 @@
+<!-- ══ Backup now's dialog (orch.md decision 172): what the backup it started is doing, then how it ended ══════ -->
+<template x-if="bk.dialog">
+  <div class="overlay" @click.self="closeBackupDialog()">
+    <div
+      class="bridge-form-box backup-dialog-box"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="backup-dialog-title"
+      data-testid="backup-dialog"
+    >
+      <div class="settings-title">
+        <span id="backup-dialog-title">Backup of meloes</span>
+        <button type="button" class="close-btn" @click="closeBackupDialog()" aria-label="Close">✕</button>
+      </div>
+      <div class="muted mono backup-dialog-job" x-text="bk.dialog.job"></div>
+
+      <template x-if="bk.dialog.outcome">
+        <div class="backup-outcome" data-testid="backup-outcome">
+          <div
+            class="backup-outcome-head"
+            :class="bk.dialog.outcome.status === 'completed' ? 'backup-outcome-ok' : 'backup-outcome-failed'"
+            x-text="(bk.dialog.outcome.status === 'completed' ? '✓ Completed' : '✕ Failed')
+              + ' in ' + backupDuration(bk.dialog.outcome)
+              + (bk.dialog.outcome.bytes ? ', ' + fmtBytes(bk.dialog.outcome.bytes) : '')"
+          ></div>
+          <ul class="backup-parts">
+            <template x-for="s in bk.dialog.outcome.steps" :key="s.name">
+              <li class="backup-part" :class="s.status !== 'ok' ? 'backup-part-failed' : 'backup-part-done'">
+                <span class="backup-part-mark" x-text="s.status === 'ok' ? '✓' : '✕'"></span>
+                <span x-text="s.name"></span>
+                <span class="muted backup-part-note" x-text="backupStepTitle(s)"></span>
+              </li>
+            </template>
+          </ul>
+        </div>
+      </template>
+      <template x-if="!bk.dialog.outcome && bk.dialog.lost">
+        <p class="backup-outcome-failed">
+          The backup did not show in 3 minutes: see its Job in ArgoCD (Application backup), or the pod's events.
+        </p>
+      </template>
+      <template x-if="!bk.dialog.outcome && !bk.dialog.lost && !dialogProgress()">
+        <div class="backup-progress">
+          <div class="backup-progress-head"><span class="backup-progress-label">Starting the Job…</span></div>
+          <progress class="backup-bar" aria-label="Starting"></progress>
+        </div>
+      </template>
+      <template x-if="!bk.dialog.outcome && !bk.dialog.lost && dialogProgress()?.state === 'starting'">
+        <div class="backup-progress">
+          <div class="backup-progress-head">
+            <span class="backup-progress-label">Starting: waiting for the backup's pod</span>
+          </div>
+          <progress class="backup-bar" aria-label="Starting"></progress>
+        </div>
+      </template>
+      <template
+        x-for="p in [dialogProgress()].filter((x) => x && x.state === 'running' && !bk.dialog.outcome)"
+        :key="p.run"
+      >
+        <div class="backup-progress" data-testid="backup-progress">
+          <div class="backup-progress-head">
+            <span class="backup-progress-pct" x-text="p.percent + ' %'"></span>
+            <span class="backup-progress-label" x-text="p.label"></span>
+          </div>
+          <progress class="backup-bar" max="100" :value="p.percent" aria-label="Backup progress"></progress>
+          <div class="muted backup-progress-bytes">
+            <span x-text="backupBytes(p)"></span>
+            <span class="backup-quiet" x-text="backupQuiet(p)"></span>
+          </div>
+          <ol class="backup-parts">
+            <template x-for="part in p.parts" :key="part.name">
+              <li
+                class="backup-part"
+                :class="['backup-part-' + part.state, part.status === 'failed' ? 'backup-part-failed' : '']"
+                :title="backupPartNote(part)"
+              >
+                <span class="backup-part-mark" x-text="backupPartMark(part)"></span>
+                <span x-text="part.label"></span>
+                <span class="muted backup-part-note" x-text="backupPartNote(part)"></span>
+              </li>
+            </template>
+          </ol>
+        </div>
+      </template>
+
+      <div class="divider"></div>
+      <div class="backup-dialog-actions">
+        <span class="muted" x-show="!bk.dialog.outcome"
+          >You can close this: the backup goes on, and Backups shows it.</span
+        >
+        <button type="button" class="btn btn-secondary" @click="closeBackupDialog()">Close</button>
+      </div>
+    </div>
+  </div>
+</template>

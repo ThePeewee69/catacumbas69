@@ -28,8 +28,8 @@ profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: th
 (the queue in batches; the torrents' events), 157 (metrics, alerts, dashboard; *Replace…*; torrent leftovers),
 158 (Wanted by series; *By task*; the pages' subscription non-durable), 160 (*Rescan all*; files found on disk),
 161 (automatic upgrades only for the series that say so), 163 (a monitor option applied to series already there;
-the Series page's filters), 164 (the search on one row, the actions on another), 165 (the page's code by area) and
-171 (its own backups).
+the Series page's filters), 164 (the search on one row, the actions on another), 165 (the page's code by area),
+171 (its own backups), 172 (how far a backup is) and 173 (the Series page's order).
 
 ## Status
 
@@ -135,7 +135,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `PUT /api/v3/series/editor` | Sonarr's series editor: `seriesIds` with `qualityProfileId`, `monitored`, `seasonFolder`, `seriesType`, `monitorNewItems` (decision 151) and Catasonarr's own `autoUpgrades` (decision 161) |
 | Catasonarr's own `GET /api/v1/series/upgrades` | Every series with `qualityProfileId`, `monitored`, `monitoring` and `autoUpgrades`: Wanted → Upgrading, the Series page's *Upgrades…* and *Monitoring…* (decisions 161 and 163) |
 | Catasonarr's own `POST /api/v1/series/monitoring` | `{seriesIds, monitor}`: applies a monitor option to series already there (decision 163) |
-| Catasonarr's own `GET /api/v1/backups`, `POST /api/v1/backups` (`{reason}`; also with the API key, decision 170) | The backups (`available`, `backups`: name, `createdAt`, bytes, reason, by, counts) / Backup now (`201`; `409` without the folder) (decision 171) |
+| Catasonarr's own `GET /api/v1/backups`, `POST /api/v1/backups` (`{reason}`; also with the API key, decision 170) | The backups (`available`, `backups`: name, `createdAt`, bytes, reason, by, counts; `making`: the one being made, with `percent`, `now` and each collection, decision 172) / Backup now (`201` when made; `409` without the folder) (decision 171) |
 | Catasonarr's own `GET /api/v1/backups/{name}/download`, `POST /api/v1/backups/{name}/load?force=`, `POST /api/v1/backups/upload?force=` (multipart `file`, up to 512 MB) | A backup as a file, with its secrets; load one of the folder or a file: what it did per collection (`created`, `updated`, `kept`, `unchanged`, `deleted`) and the backup made first (`safety`); `400` not a backup or cut short, `409` while another loads |
 | `GET/POST /api/v3/qualityprofile`, `GET/PUT/DELETE /qualityprofile/{id}`, `GET /qualityprofile/schema` | The quality profiles (cutoff, qualities and groups, custom formats' scores); delete refused while a series uses one; a change grades the files of its series again (decisions 149 and 150) |
 | `GET /api/v3/history` (paged; `sortKey` = `date`, `eventType`, `sourceTitle`, `series`, `episode` or `quality`, `sortDirection`; Catasonarr's own `lightSeries=true`: the series as id and titles only, decision 142), `/history/since`, `/history/series`, `POST /history/failed/{id}` | Grabs, imports, failures, deleted files, sorted over the whole history (decision 139); mark a grab as failed |
@@ -143,7 +143,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/episodefile?seriesId=`, `GET/DELETE /api/v3/episodefile/{id}`, `DELETE /episodefile/bulk` | The episodes' files with quality, custom formats and MediaInfo; delete sends to the recycle bin |
 | `/api/v3/config/naming`, `/config/mediamanagement`, `/config/indexer`, `/config/downloadclient` | Sonarr's settings pages, each a view of Catasonarr's settings |
 | `DELETE /api/v3/command/{id}` | Cancels a command still queued, never one that started (decision 153) |
-| Catasonarr's own `GET /api/v1/tasks/now`, `/scheduled`, `/history?kind&status&task&page&pageSize`, `/names`, `/stats` | System → Tasks (decision 153): what runs and waits; the scheduled tasks with their last and next run (Recyclarr's from its API); the runs that ended, of 7 days; the tasks seen; the figures of the dashboard |
+| Catasonarr's own `GET /api/v1/tasks/now`, `/scheduled`, `/history?kind&status&task&page&pageSize`, `/names`, `/stats` | System → Tasks (decision 153): what runs and waits (with `percent` and `detail` for a run that says how far it is, decision 172); the scheduled tasks with their last and next run (Recyclarr's from its API); the runs that ended, of 7 days; the tasks seen; the figures of the dashboard |
 | Catasonarr's own `POST /api/v1/tasks/scheduled/{key}/run`, `PUT /api/v1/tasks/scheduled/{key}` (`{"enabled": false}`) | Run a scheduled task now (Recyclarr's: asks Recyclarr for a sync); switch one off or on (decision 153) |
 | `GET/POST /api/v3/command`, `GET /api/v3/command/{id}` | `RefreshSeries` (then a rescan), `RescanSeries`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `MissingEpisodeSearch` (with Catasonarr's own `seasonNumber` for one season; only what is missing is grabbed, decision 141), `CutoffUnmetEpisodeSearch` (both with Catasonarr's own `seriesIds`, decision 158; the latter with `keepUpgrading`, decision 161), `SeriesSearch` and `SeasonSearch` with Catasonarr's own `upgrades` (without it only what is missing is grabbed, decision 161), `RssSync`, `RefreshMonitoredDownloads` |
 | `GET /api/v1/apikey` | Catasonarr's own, for Settings → General's *Show* and *Copy* (decision 123): the API key, through the Dex session only (the key itself never reaches `/api/v1`); never cached, each read an event |
@@ -253,6 +253,13 @@ are left there. The option is kept on the series (`monitoring`; until one is app
 many episodes were monitored and unmonitored. The Series page filters by it, by Monitored, by Upgrade automatically
 and by quality profile, with *Show all*.
 
+**The Series page's order** (decision 173): **Order** beside the filters: title, year, genre (a section per genre with
+its count, each series in its first; *No genre* last), added to Catasonarr, newest episode added (the newest file's
+date, `statistics.lastFileAdded`, Catasonarr's own field), next episode, size on disk, episodes missing (the share of
+the counted episodes without a file) and rating; **↑/↓** turns it round, each order starting the natural way (the
+newest, the biggest, the soonest; title and genre from A). Series without the value go last, equal ones by title. On
+hover a card says what the order reads of it. Title A-Z at first; the choice is kept in the browser.
+
 **Search and actions apart** (decision 164): on the Series page and in Wanted → Missing and Cutoff unmet, the search
 is on one row and the actions on another, a thin line between them; both stay under the top bar while the page
 scrolls. Series: the filter, its selects, *Show all* and the count; then *Refresh all*, *Force refresh all*, *Rescan
@@ -276,6 +283,12 @@ of how things were is made first; then the lists kept in memory and the Wanted a
 force, download and removal is an event (`backup.created`, `backup.loaded`, `backup.forced`, `backup.downloaded`,
 `backup.pruned`), a load with what it created, updated, kept, left and deleted per collection. Not backed up: the
 queue of commands, the releases held, the indexers' health, the tasks' runs and TRaSH Guides' copy.
+
+While one is made (decision 172) **System → Backups** shows how far it is, read again every 1.5 s: a percentage (each
+collection weighs its records, counted first), the collection being written and each one done or waiting. **Backup
+now** opens a dialog with the same, which can be closed while it goes on and says at the end what it made. A backup
+is a background run (`backup`): the badge of what runs and System → Tasks show it with its percentage. One is made at
+a time; another waits for it. **Refresh** reads the list again.
 
 **Upgrades only where asked** (decision 161): a series upgrades its files below the cutoff by itself (the RSS sync,
 a search no one asked for) only when **Upgrade automatically** is on: off by default, for every series already
@@ -427,7 +440,7 @@ folder per area of the page with its scripts and its styles side by side:
 | Folder | What it holds |
 |---|---|
 | `core/` | What every page uses: calls to Catasonarr (`api.js`), building elements and dialogs (`dom.js`), formats, sorted lists, the folder browser, tooltips, loading and errors, live updates, the session, scores; the base styles, the bars and tabs, tables, dialogs |
-| `series/` | The Series page (`list.js`), a series' page and its episodes, posters, names, renames, monitoring and upgrades, editing and deleting |
+| `series/` | The Series page (`list.js`, its order in `order.js`), a series' page and its episodes, posters, names, renames, monitoring and upgrades, editing and deleting |
 | `add/`, `import/` | Add series, Import library |
 | `calendar/` | The calendar (`calendar.js`) and its month, week and agenda (`views.js`) |
 | `wanted/` | Missing and Cutoff unmet (`wanted.js`), Upgrading (`upgrading.js`) |

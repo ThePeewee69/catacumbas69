@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -43,6 +44,17 @@ public class TaskTracker {
 
     private static final Logger LOG = LoggerFactory.getLogger(TaskTracker.class);
 
+    /**
+     * How far a run is, as the run itself says (orch.md decision 172): kept in memory while it runs, for the badge and
+     * System → Tasks.
+     *
+     * @param percent 0 to 100
+     * @param detail what it does now, e.g. {@code episodes: 12 340 of 20 000 records}
+     */
+    public record Progress(int percent, String detail) {
+    }
+
+    private final Map<String, Progress> progress = new ConcurrentHashMap<>();
     private final MongoTemplate mongo;
     private final CatasonarrEvents events;
     private final Clock clock;
@@ -144,6 +156,29 @@ public class TaskTracker {
         save(run);
         tell("started", run);
         return run.id();
+    }
+
+    /**
+     * Says how far a running run is; forgotten when it ends.
+     *
+     * @param id the run
+     * @param percent 0 to 100
+     * @param detail what it does now
+     */
+    public void progress(String id, int percent, String detail) {
+        if (id != null) {
+            progress.put(id, new Progress(Math.max(0, Math.min(100, percent)), detail));
+        }
+    }
+
+    /**
+     * How far a run is, when it says.
+     *
+     * @param id the run
+     * @return its progress, or {@code null}
+     */
+    public Progress progressOf(String id) {
+        return id == null ? null : progress.get(id);
     }
 
     /**
@@ -311,6 +346,7 @@ public class TaskTracker {
     }
 
     private void end(String id, String status, String message) {
+        progress.remove(id);
         TaskRun run = find(id);
         if (run == null) {
             return;

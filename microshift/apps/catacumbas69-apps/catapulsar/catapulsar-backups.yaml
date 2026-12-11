@@ -1,6 +1,8 @@
 # The NAS folder of the backups of meloes (orch.md decision 170), read-only: Catapulsar reads each run's run.json to
 # show and audit them. The same folder the backup writes (microshift/apps/backup/backup-storage.yaml), as a volume of
 # its own, as a volume binds to one claim. Retain: deleting these objects never touches the NAS.
+# actimeo=2: what a running backup writes (progress.json, the size of the file it writes) is seen within 2 s, for the
+# progress Catapulsar shows (decision 172); NFS would otherwise keep what it read for up to a minute.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -23,6 +25,7 @@ spec:
     - nfsvers=4.0
     - hard
     - noatime
+    - actimeo=2
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
