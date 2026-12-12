@@ -4,12 +4,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.catacumbas69.catasonarr.config.CatasonarrProperties;
+import com.catacumbas69.catarr.config.CatarrProperties;
+import com.catacumbas69.catarr.controller.SystemController;
 import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -37,11 +38,11 @@ class SystemControllerTest {
     }
 
     /**
-     * What a {@code @WebMvcTest} does not load: the clock (CoreConfig) and the properties, bound from
+     * What a {@code @WebMvcTest} does not load: the clock (CatarrConfig) and the properties, bound from
      * application.properties.
      */
     @TestConfiguration
-    @EnableConfigurationProperties(CatasonarrProperties.class)
+    @EnableConfigurationProperties(CatarrProperties.class)
     static class Beans {
 
         @Bean

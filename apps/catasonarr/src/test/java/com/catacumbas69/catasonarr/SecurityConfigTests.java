@@ -34,9 +34,9 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest(properties = {
         // Not no-auth (src/test/resources/config/application.properties): SecurityConfig is on
         "spring.profiles.active=login",
-        "catasonarr.auth.issuer=https://auth.test",
-        "catasonarr.auth.client-secret=test-secret",
-        "catasonarr.auth.api-key=" + SecurityConfigTests.KEY,
+        "catarr.auth.issuer=https://auth.test",
+        "catarr.auth.client-secret=test-secret",
+        "catarr.auth.api-key=" + SecurityConfigTests.KEY,
         "PULSAR_SERVICE_URL=http://127.0.0.1:1",
         "PULSAR_BROKER_URL=pulsar://127.0.0.1:1",
         "spring.data.mongodb.uri=mongodb://127.0.0.1:1/test",

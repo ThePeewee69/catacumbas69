@@ -1,10 +1,12 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
+import com.catacumbas69.catarr.tasks.TaskTracker;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.tasks.TaskTracker;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -74,7 +76,7 @@ public class WantedRecalculator {
     private final MongoTemplate mongo;
     private final TaskTracker tracker;
     private final FileGrades grades;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final CatasonarrSetup setup;
     private final Clock clock;
     private final ExecutorService worker;
@@ -92,7 +94,7 @@ public class WantedRecalculator {
      * @param clock the time
      * @param tracker the runs System → Tasks shows (orch.md decision 153)
      */
-    public WantedRecalculator(MongoTemplate mongo, FileGrades grades, CatasonarrEvents events, CatasonarrSetup setup,
+    public WantedRecalculator(MongoTemplate mongo, FileGrades grades, CatarrEvents events, CatasonarrSetup setup,
                               Clock clock, TaskTracker tracker) {
         this.tracker = tracker;
         this.mongo = mongo;
@@ -112,7 +114,7 @@ public class WantedRecalculator {
     public void started(ApplicationReadyEvent ready) {
         worker.submit(() -> Flow.run(Flow.newId(), () -> {
             if (needsBackfill()) {
-                tracker.run("wanted-backfill", "Wanted: first grading", "internal", "start", CatasonarrEvents.SELF,
+                tracker.run("wanted-backfill", "Wanted: first grading", "internal", "start", CatasonarrActor.SELF,
                         () -> {
                             backfillIfNeeded();
                             return "Every file graded, every episode linked to its file";
@@ -170,7 +172,7 @@ public class WantedRecalculator {
             }
         } catch (RuntimeException e) {
             LOG.warn("Wanted backfill failed ({}); tried again at the next start", e.getMessage());
-            events.action("wanted", "backfillFailed", "wanted", CatasonarrEvents.SELF,
+            events.action("wanted", "backfillFailed", "wanted", CatasonarrActor.SELF,
                     Map.of("error", String.valueOf(e.getMessage()), "seriesDone", done.get()));
         } finally {
             calculating = false;
@@ -198,7 +200,7 @@ public class WantedRecalculator {
         before.put("series", all.size());
         before.put("episodes", mongo.count(new Query(), EPISODES));
         before.put("files", mongo.count(new Query(), FILES));
-        events.action("wanted", "backfillStarted", "wanted", CatasonarrEvents.SELF, before);
+        events.action("wanted", "backfillStarted", "wanted", CatasonarrActor.SELF, before);
         LOG.info("Wanted backfill started: {} series", all.size());
         Map<Integer, QualityProfile> profiles = new HashMap<>();
         int files = 0;
@@ -221,7 +223,7 @@ public class WantedRecalculator {
         after.put("cutoffUnmet", unmet);
         after.put("episodesLinked", linked);
         after.put("seconds", (clock.millis() - started) / 1000);
-        events.action("wanted", "backfillFinished", "wanted", CatasonarrEvents.SELF, after);
+        events.action("wanted", "backfillFinished", "wanted", CatasonarrActor.SELF, after);
         LOG.info("Wanted backfill finished: {} series, {} files ({} below the cutoff), {} episodes linked",
                 all.size(), files, unmet, linked);
     }

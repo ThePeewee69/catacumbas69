@@ -1,17 +1,17 @@
 package com.catacumbas69.catasonarr.decision;
 
-import com.catacumbas69.catasonarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.Language;
+import com.catacumbas69.catarr.model.Languages;
+import com.catacumbas69.catarr.model.Specification;
+import com.catacumbas69.catarr.parser.NetRegex;
+import com.catacumbas69.catarr.parser.ParserText;
+import com.catacumbas69.catarr.quality.QualityModel;
+import com.catacumbas69.catarr.quality.QualitySource;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.model.Language;
-import com.catacumbas69.catasonarr.model.Languages;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.model.Specification;
-import com.catacumbas69.catasonarr.parser.NetRegex;
 import com.catacumbas69.catasonarr.parser.Parser;
-import com.catacumbas69.catasonarr.parser.ParserText;
-import com.catacumbas69.catasonarr.quality.QualityModel;
-import com.catacumbas69.catasonarr.quality.QualitySource;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -207,7 +207,7 @@ public class CustomFormatCalculator {
      * @param changed what changed
      */
     @EventListener
-    public void changed(CatasonarrEvents.Changed changed) {
+    public void changed(CatarrEvents.Changed changed) {
         if ("customformat".equals(changed.entity())) {
             kept = null;
             forget();

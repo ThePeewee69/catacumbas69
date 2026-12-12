@@ -1,5 +1,13 @@
 package com.catacumbas69.catasonarr.indexers;
 
+import com.catacumbas69.catarr.indexers.IndexerService;
+import com.catacumbas69.catarr.indexers.IndexerStatusService;
+import com.catacumbas69.catarr.indexers.TorznabClient;
+import com.catacumbas69.catarr.model.Indexer;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.model.ReleaseInfo;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.DownloadDecision;
 import com.catacumbas69.catasonarr.decision.DownloadDecisionMaker;
@@ -8,15 +16,11 @@ import com.catacumbas69.catasonarr.decision.Upgradable;
 import com.catacumbas69.catasonarr.download.DecisionProcessor;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.model.Indexer;
 import com.catacumbas69.catasonarr.model.PendingRelease;
-import com.catacumbas69.catasonarr.model.QualityProfile;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.Settings;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import com.catacumbas69.catasonarr.service.CatasonarrActor;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
-import com.catacumbas69.catasonarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import java.time.Clock;
@@ -78,7 +82,7 @@ public class AutomaticSearch {
     private final EpisodeFileService files;
     private final CustomFormatCalculator formats;
     private final SettingsService settings;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
     private final IndexerStatusService status;
     private final AtomicBoolean syncing = new AtomicBoolean();
@@ -104,7 +108,7 @@ public class AutomaticSearch {
     public AutomaticSearch(IndexerService indexers, TorznabClient torznab, ReleaseSearchService search,
                            DownloadDecisionMaker decisions, DecisionProcessor processor, PendingReleaseService pending,
                            Library library, EpisodeFileService files, CustomFormatCalculator formats,
-                           SettingsService settings, CatasonarrEvents events, Clock clock,
+                           SettingsService settings, CatarrEvents events, Clock clock,
                            IndexerStatusService status) {
         this.status = status;
         this.indexers = indexers;
@@ -130,7 +134,7 @@ public class AutomaticSearch {
     public String tick() {
         int interval = settings.get().rssSyncInterval();
         if (interval > 0 && lastSync.plus(interval, ChronoUnit.MINUTES).isBefore(clock.instant())) {
-            Result r = rssSync(CatasonarrEvents.SELF);
+            Result r = rssSync(CatasonarrActor.SELF);
             return r == null ? "A sync was already running" : r.message();
         }
         return null;

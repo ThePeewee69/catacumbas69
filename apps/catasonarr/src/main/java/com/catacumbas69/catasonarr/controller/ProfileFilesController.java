@@ -1,13 +1,14 @@
 package com.catacumbas69.catasonarr.controller;
 
-import com.catacumbas69.catasonarr.model.ProfileLimits;
-import com.catacumbas69.catasonarr.service.BadRequestException;
+import com.catacumbas69.catarr.controller.RequestActor;
+import com.catacumbas69.catarr.model.ProfileLimits;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.RecyclarrMarks;
+import com.catacumbas69.catarr.service.TrashGuides;
 import com.catacumbas69.catasonarr.service.CatasonarrFile;
-import com.catacumbas69.catasonarr.service.QualityService;
 import com.catacumbas69.catasonarr.service.RecyclarrFile;
-import com.catacumbas69.catasonarr.service.RecyclarrMarks;
 import com.catacumbas69.catasonarr.service.RepoFiles;
-import com.catacumbas69.catasonarr.service.TrashGuides;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;

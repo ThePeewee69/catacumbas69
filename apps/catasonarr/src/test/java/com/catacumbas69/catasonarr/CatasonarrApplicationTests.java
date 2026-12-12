@@ -2,7 +2,7 @@ package com.catacumbas69.catasonarr;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catacumbas69.catasonarr.controller.SystemController;
+import com.catacumbas69.catarr.controller.SystemController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,7 +15,7 @@ import org.springframework.context.ApplicationContext;
         "PULSAR_SERVICE_URL=http://127.0.0.1:1",
         "PULSAR_BROKER_URL=pulsar://127.0.0.1:1",
         "spring.data.mongodb.uri=mongodb://127.0.0.1:1/test",
-        "catasonarr.mongo.server-selection-timeout=500ms",
+        "catarr.mongo.server-selection-timeout=500ms",
         "logging.level.org.mongodb.driver=ERROR"
 })
 class CatasonarrApplicationTests {

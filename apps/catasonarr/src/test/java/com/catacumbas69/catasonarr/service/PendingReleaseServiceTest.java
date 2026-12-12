@@ -10,9 +10,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catacumbas69.catarr.model.ReleaseInfo;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
+import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.PendingRelease;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -40,7 +43,7 @@ class PendingReleaseServiceTest {
     private final MongoTemplate mongo = mock(MongoTemplate.class);
     private final Sequences sequences = mock(Sequences.class);
     private final Library library = mock(Library.class);
-    private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final CatarrEvents events = mock(CatarrEvents.class);
     private final List<Told> told = new ArrayList<>();
     private PendingReleaseService service;
 

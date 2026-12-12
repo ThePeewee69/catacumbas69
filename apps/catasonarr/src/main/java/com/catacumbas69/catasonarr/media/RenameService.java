@@ -1,26 +1,28 @@
 package com.catacumbas69.catasonarr.media;
 
+import com.catacumbas69.catarr.model.QualityDefinition;
+import com.catacumbas69.catarr.parser.ParserText;
+import com.catacumbas69.catarr.quality.QualityModel;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.Titles;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.NamingConfig;
-import com.catacumbas69.catasonarr.model.QualityDefinition;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.SeriesTitles;
-import com.catacumbas69.catasonarr.parser.ParserText;
-import com.catacumbas69.catasonarr.quality.QualityModel;
-import com.catacumbas69.catasonarr.service.BadRequestException;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import com.catacumbas69.catasonarr.service.CatasonarrActor;
 import com.catacumbas69.catasonarr.service.EpisodeFileNames;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
-import com.catacumbas69.catasonarr.service.Flow;
+import com.catacumbas69.catasonarr.service.FlowSubjects;
 import com.catacumbas69.catasonarr.service.FolderNames;
 import com.catacumbas69.catasonarr.service.NamingService;
-import com.catacumbas69.catasonarr.service.QualityService;
 import com.catacumbas69.catasonarr.service.SeriesNames;
 import com.catacumbas69.catasonarr.service.SeriesService;
-import com.catacumbas69.catasonarr.service.Titles;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -126,7 +128,7 @@ public class RenameService {
     private final QualityService qualities;
     private final CustomFormatCalculator formats;
     private final PlexNotifier plex;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
 
     /**
      * Creates the service.
@@ -143,7 +145,7 @@ public class RenameService {
     @SuppressWarnings("checkstyle:parameternumber")
     public RenameService(SeriesService series, Library library, EpisodeFileService files, NamingService naming,
                          QualityService qualities, CustomFormatCalculator formats, PlexNotifier plex,
-                         CatasonarrEvents events) {
+                         CatarrEvents events) {
         this.series = series;
         this.library = library;
         this.files = files;
@@ -398,7 +400,7 @@ public class RenameService {
         try {
             return series.update(before.id(), new SeriesService.Change(before.qualityProfileId(), path,
                     before.seasonFolder(), before.monitored(), before.monitorNewItems(), before.seriesType(),
-                    before.useSceneNumbering(), before.tags(), null, choice, null), CatasonarrEvents.SELF);
+                    before.useSceneNumbering(), before.tags(), null, choice, null), CatasonarrActor.SELF);
         } catch (RuntimeException e) {
             if (!path.equals(before.path()) && Files.isDirectory(Path.of(path))) {
                 Files.move(Path.of(path), Path.of(before.path()));
@@ -453,8 +455,8 @@ public class RenameService {
         details.put("extras", extrasMoved);
         details.put("release", f.sceneName());
         details.put("original", ParserText.fileName(original));
-        events.action("episodefile", "renamed", Flow.subject(s.title(), library.episodes(f.episodeIds())), actor,
-                details);
+        events.action("episodefile", "renamed", FlowSubjects.subject(s.title(), library.episodes(f.episodeIds())),
+                actor, details);
     }
 
     /** The files named as the video, with something after: {@code name.en.srt}, {@code name.nfo}. */

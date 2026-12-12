@@ -1,10 +1,16 @@
 package com.catacumbas69.catasonarr.download;
 
-import com.catacumbas69.catasonarr.model.DownloadClient;
-import com.catacumbas69.catasonarr.model.KnownTorrent;
-import com.catacumbas69.catasonarr.model.TorrentFile;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
-import com.catacumbas69.catasonarr.service.Flow;
+import com.catacumbas69.catarr.download.ClientItem;
+import com.catacumbas69.catarr.download.DownloadClientService;
+import com.catacumbas69.catarr.download.TorrentFiles;
+import com.catacumbas69.catarr.download.TorrentLedger;
+import com.catacumbas69.catarr.model.DownloadClient;
+import com.catacumbas69.catarr.model.KnownTorrent;
+import com.catacumbas69.catarr.model.TorrentFile;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
+import com.catacumbas69.catasonarr.service.CatasonarrActor;
+import com.catacumbas69.catasonarr.service.FlowSubjects;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -60,7 +66,7 @@ public class TorrentEvents {
 
     private final TorrentLedger ledger;
     private final DownloadClientService clients;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
     private final Map<String, Instant> justRemoved = new ConcurrentHashMap<>();
 
@@ -72,7 +78,7 @@ public class TorrentEvents {
      * @param events events
      * @param clock the time
      */
-    public TorrentEvents(TorrentLedger ledger, DownloadClientService clients, CatasonarrEvents events, Clock clock) {
+    public TorrentEvents(TorrentLedger ledger, DownloadClientService clients, CatarrEvents events, Clock clock) {
         this.ledger = ledger;
         this.clients = clients;
         this.events = events;
@@ -120,7 +126,7 @@ public class TorrentEvents {
                     complete && t.grabbed ? clock.instant() : null, files(client, item), metadata(t));
             ledger.save(known);
             if (SOURCE_OUTSIDE.equals(source)) {
-                tell("added", known, client, item, Map.of(), CatasonarrEvents.SELF);
+                tell("added", known, client, item, Map.of(), CatasonarrActor.SELF);
             }
         } else if (known.files() == null || known.files().isEmpty()) {
             List<TorrentFile> files = files(client, item);
@@ -136,7 +142,7 @@ public class TorrentEvents {
             extra.put("outputPath", item.outputPath());
             extra.put("ratio", item.seedRatio());
             extra.put("addedAt", String.valueOf(known.added()));
-            tell("completed", known, client, item, extra, CatasonarrEvents.SELF);
+            tell("completed", known, client, item, extra, CatasonarrActor.SELF);
         }
     }
 
@@ -200,7 +206,7 @@ public class TorrentEvents {
                 continue;
             }
             Flow.run(known.trackingId(), () -> tell("removed", known, client, null,
-                    Map.of("reason", REMOVED_OUTSIDE), CatasonarrEvents.SELF));
+                    Map.of("reason", REMOVED_OUTSIDE), CatasonarrActor.SELF));
         }
     }
 
@@ -261,7 +267,7 @@ public class TorrentEvents {
     /** What the events of a download repeat, from what Catasonarr knows of it. */
     static Map<String, Object> metadata(TrackedDownload t) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("subject", t.series == null ? t.item.title() : Flow.subject(t.series.title(), t.episodes));
+        m.put("subject", t.series == null ? t.item.title() : FlowSubjects.subject(t.series.title(), t.episodes));
         m.put("release", t.item.title());
         m.put("indexer", t.indexer);
         m.put("quality", t.quality == null ? null : t.quality.toString());

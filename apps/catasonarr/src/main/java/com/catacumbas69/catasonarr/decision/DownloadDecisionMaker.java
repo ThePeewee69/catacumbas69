@@ -1,28 +1,31 @@
 package com.catacumbas69.catasonarr.decision;
 
-import com.catacumbas69.catasonarr.indexers.IndexerService;
-import com.catacumbas69.catasonarr.model.CustomFormat;
-import com.catacumbas69.catasonarr.model.DelayProfile;
+import com.catacumbas69.catarr.decision.ProfileQualities;
+import com.catacumbas69.catarr.decision.Rejection;
+import com.catacumbas69.catarr.decision.TermMatcher;
+import com.catacumbas69.catarr.indexers.IndexerService;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.DelayProfile;
+import com.catacumbas69.catarr.model.Indexer;
+import com.catacumbas69.catarr.model.ProfileLimits;
+import com.catacumbas69.catarr.model.QualityDefinition;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.model.ReleaseInfo;
+import com.catacumbas69.catarr.model.ReleaseProfile;
+import com.catacumbas69.catarr.parser.LanguageParser;
+import com.catacumbas69.catarr.parser.NetRegex;
+import com.catacumbas69.catarr.parser.QualityParser;
+import com.catacumbas69.catarr.service.ProfileService;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.History;
-import com.catacumbas69.catasonarr.model.Indexer;
 import com.catacumbas69.catasonarr.model.PendingRelease;
-import com.catacumbas69.catasonarr.model.ProfileLimits;
-import com.catacumbas69.catasonarr.model.QualityDefinition;
-import com.catacumbas69.catasonarr.model.QualityProfile;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
-import com.catacumbas69.catasonarr.model.ReleaseProfile;
 import com.catacumbas69.catasonarr.model.Settings;
-import com.catacumbas69.catasonarr.parser.LanguageParser;
-import com.catacumbas69.catasonarr.parser.NetRegex;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
-import com.catacumbas69.catasonarr.parser.QualityParser;
 import com.catacumbas69.catasonarr.service.BlocklistService;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
-import com.catacumbas69.catasonarr.service.ProfileService;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -797,7 +800,7 @@ public class DownloadDecisionMaker {
 
     /** The reason of {@link Upgradable#isUpgradable} as the rule's message, for the disk, the queue or history. */
     private Rejection upgradeRejection(String prefix, String subject, QualityProfile p,
-                                       com.catacumbas69.catasonarr.quality.QualityModel current,
+                                       com.catacumbas69.catarr.quality.QualityModel current,
                                        List<CustomFormat> currentFormats, RemoteEpisode r, Settings s) {
         Upgradable.Reason reason = Upgradable.isUpgradable(p, current, currentFormats, r.parsed.quality,
                 r.customFormats, s.downloadPropersAndRepacks());

@@ -2,18 +2,18 @@ package com.catacumbas69.catasonarr.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.catacumbas69.catarr.model.MediaInfo;
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.quality.QualityModel;
+import com.catacumbas69.catarr.quality.Revision;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.model.MediaInfo;
 import com.catacumbas69.catasonarr.model.NamingConfig;
-import com.catacumbas69.catasonarr.quality.Qualities;
-import com.catacumbas69.catasonarr.quality.QualityModel;
-import com.catacumbas69.catasonarr.quality.Revision;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.api.Test;
 
 class EpisodeFileNamesTest {
 

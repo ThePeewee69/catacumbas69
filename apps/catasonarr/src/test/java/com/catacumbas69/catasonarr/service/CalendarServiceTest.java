@@ -6,7 +6,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.catacumbas69.catasonarr.model.CalendarFeed;
+import com.catacumbas69.catarr.model.CalendarFeed;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ class CalendarServiceTest {
             return i.getArgument(0);
         });
         CalendarService calendar = new CalendarService(mongo, mock(EpisodeFileService.class),
-                mock(CatasonarrEvents.class));
+                mock(CatarrEvents.class));
 
         String token = calendar.feedToken();
 

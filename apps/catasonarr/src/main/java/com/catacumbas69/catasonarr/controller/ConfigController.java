@@ -1,10 +1,11 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catarr.controller.RequestActor;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.media.PlexNotifier;
 import com.catacumbas69.catasonarr.model.NamingConfig;
 import com.catacumbas69.catasonarr.model.Settings;
-import com.catacumbas69.catasonarr.service.BadRequestException;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.NamingService;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -45,7 +46,7 @@ public class ConfigController {
     private final SettingsService settings;
     private final NamingService naming;
     private final PlexNotifier plex;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final ObjectMapper json;
 
     /**
@@ -58,7 +59,7 @@ public class ConfigController {
      * @param json Spring's mapper
      */
     public ConfigController(SettingsService settings, NamingService naming, PlexNotifier plex,
-                            CatasonarrEvents events, ObjectMapper json) {
+                            CatarrEvents events, ObjectMapper json) {
         this.settings = settings;
         this.naming = naming;
         this.plex = plex;

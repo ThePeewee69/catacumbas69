@@ -1,7 +1,8 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catarr.controller.RequestActor;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.service.CatasonarrBackups;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,7 +40,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class BackupController {
 
     private final CatasonarrBackups backups;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
 
     /**
      * Why a backup is made.
@@ -55,7 +56,7 @@ public class BackupController {
      * @param backups the backups
      * @param events the events, for the downloads' audit
      */
-    public BackupController(CatasonarrBackups backups, CatasonarrEvents events) {
+    public BackupController(CatasonarrBackups backups, CatarrEvents events) {
         this.backups = backups;
         this.events = events;
     }

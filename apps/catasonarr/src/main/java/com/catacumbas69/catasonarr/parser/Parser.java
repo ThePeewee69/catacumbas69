@@ -1,8 +1,18 @@
 package com.catacumbas69.catasonarr.parser;
 
-import static com.catacumbas69.catasonarr.parser.ParserText.isBlank;
+import static com.catacumbas69.catarr.parser.ParserText.isBlank;
 
-import com.catacumbas69.catasonarr.quality.Qualities;
+import com.catacumbas69.catarr.parser.InvalidDateException;
+import com.catacumbas69.catarr.parser.LanguageParser;
+import com.catacumbas69.catarr.parser.MediaFileExtensions;
+import com.catacumbas69.catarr.parser.NetCapture;
+import com.catacumbas69.catarr.parser.NetGroup;
+import com.catacumbas69.catarr.parser.NetMatch;
+import com.catacumbas69.catarr.parser.NetRegex;
+import com.catacumbas69.catarr.parser.ParserText;
+import com.catacumbas69.catarr.parser.QualityParser;
+import com.catacumbas69.catarr.parser.RegexReplace;
+import com.catacumbas69.catarr.quality.Qualities;
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.time.LocalDate;

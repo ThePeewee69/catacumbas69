@@ -1,21 +1,27 @@
 package com.catacumbas69.catasonarr.service;
 
-import com.catacumbas69.catasonarr.download.DownloadClientService;
-import com.catacumbas69.catasonarr.model.CustomFormat;
-import com.catacumbas69.catasonarr.model.DelayProfile;
-import com.catacumbas69.catasonarr.model.DownloadClient;
-import com.catacumbas69.catasonarr.model.FormatItem;
+import com.catacumbas69.catarr.download.DownloadClientService;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.DelayProfile;
+import com.catacumbas69.catarr.model.DownloadClient;
+import com.catacumbas69.catarr.model.FormatItem;
+import com.catacumbas69.catarr.model.ProfileItem;
+import com.catacumbas69.catarr.model.QualityDefinition;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.model.ReleaseProfile;
+import com.catacumbas69.catarr.model.RemotePathMapping;
+import com.catacumbas69.catarr.model.Specification;
+import com.catacumbas69.catarr.model.Tag;
+import com.catacumbas69.catarr.providers.ProviderSchema;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.ProfileService;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.RemotePathMappingService;
+import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catasonarr.model.NamingConfig;
-import com.catacumbas69.catasonarr.model.ProfileItem;
-import com.catacumbas69.catasonarr.model.QualityDefinition;
-import com.catacumbas69.catasonarr.model.QualityProfile;
-import com.catacumbas69.catasonarr.model.ReleaseProfile;
-import com.catacumbas69.catasonarr.model.RemotePathMapping;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.Settings;
-import com.catacumbas69.catasonarr.model.Specification;
-import com.catacumbas69.catasonarr.model.Tag;
-import com.catacumbas69.catasonarr.providers.ProviderSchema;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -69,7 +75,7 @@ public class SonarrImport {
     private final MongoTemplate mongo;
     private final Sequences sequences;
     private final NamingService naming;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final ObjectMapper json;
 
     /**
@@ -81,7 +87,7 @@ public class SonarrImport {
      * @param events events
      * @param json Spring Boot's JSON mapper, for Sonarr's JSON columns
      */
-    public SonarrImport(MongoTemplate mongo, Sequences sequences, NamingService naming, CatasonarrEvents events,
+    public SonarrImport(MongoTemplate mongo, Sequences sequences, NamingService naming, CatarrEvents events,
                         ObjectMapper json) {
         this.mongo = mongo;
         this.sequences = sequences;
@@ -172,7 +178,7 @@ public class SonarrImport {
         details.put("profilesKept", kept);
         details.put("naming", namingImported ? naming.get().seriesFolderFormat() : "not imported");
         events.action("import", "sonarr-quality", "sonarr.db", actor, details);
-        events.wantedStale(WantedStale.everything("import", "sonarr.db", actor));
+        events.tell(WantedStale.everything("import", "sonarr.db", actor));
         LOG.info("Imported from Sonarr's database: {} definitions, {} custom formats, {} profiles, naming {} (by {})",
                 result.qualityDefinitions(), result.customFormats(), result.qualityProfiles(), namingImported, actor);
         return result;
@@ -242,7 +248,7 @@ public class SonarrImport {
                 if (current instanceof Boolean) {
                     value = "true".equalsIgnoreCase(raw);
                 } else if (current instanceof Number) {
-                    Integer n = com.catacumbas69.catasonarr.parser.ParserText.tryParseInt(raw);
+                    Integer n = com.catacumbas69.catarr.parser.ParserText.tryParseInt(raw);
                     if (n == null) {
                         continue;
                     }

@@ -1,7 +1,7 @@
 package com.catacumbas69.catasonarr.parser;
 
-import com.catacumbas69.catasonarr.model.Language;
-import com.catacumbas69.catasonarr.quality.QualityModel;
+import com.catacumbas69.catarr.model.Language;
+import com.catacumbas69.catarr.quality.QualityModel;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;

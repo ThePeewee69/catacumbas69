@@ -1,9 +1,11 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.model.Language;
+import com.catacumbas69.catarr.model.ReleaseInfo;
+import com.catacumbas69.catarr.quality.QualityModel;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catasonarr.model.Blocklist;
-import com.catacumbas69.catasonarr.model.Language;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
-import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
@@ -27,7 +29,7 @@ public class BlocklistService {
 
     private final MongoTemplate mongo;
     private final Sequences sequences;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
 
     /**
@@ -38,7 +40,7 @@ public class BlocklistService {
      * @param events events
      * @param clock the time
      */
-    public BlocklistService(MongoTemplate mongo, Sequences sequences, CatasonarrEvents events, Clock clock) {
+    public BlocklistService(MongoTemplate mongo, Sequences sequences, CatarrEvents events, Clock clock) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.events = events;

@@ -1,19 +1,21 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.QualityDefinition;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.model.Tag;
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catasonarr.config.CatasonarrProperties;
 import com.catacumbas69.catasonarr.model.Blocklist;
 import com.catacumbas69.catasonarr.model.Command;
-import com.catacumbas69.catasonarr.model.CustomFormat;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.History;
 import com.catacumbas69.catasonarr.model.PendingRelease;
-import com.catacumbas69.catasonarr.model.QualityDefinition;
-import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.RootFolder;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.model.Tag;
-import com.catacumbas69.catasonarr.quality.Qualities;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;

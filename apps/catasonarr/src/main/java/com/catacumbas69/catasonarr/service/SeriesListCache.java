@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.controller.SonarrResources;
 import com.catacumbas69.catasonarr.dto.SeriesResource;
 import com.catacumbas69.catasonarr.model.Series;
@@ -65,7 +66,7 @@ public class SeriesListCache {
      * @param changed what changed
      */
     @EventListener
-    public void changed(CatasonarrEvents.Changed changed) {
+    public void changed(CatarrEvents.Changed changed) {
         if (CHANGING.contains(changed.entity())) {
             invalidate();
         }

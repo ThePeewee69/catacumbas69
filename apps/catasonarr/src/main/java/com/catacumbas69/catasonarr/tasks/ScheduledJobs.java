@@ -1,10 +1,13 @@
 package com.catacumbas69.catasonarr.tasks;
 
+import com.catacumbas69.catarr.indexers.IndexerHealthService;
+import com.catacumbas69.catarr.jackett.JackettService;
+import com.catacumbas69.catarr.tasks.Jobs;
+import com.catacumbas69.catarr.tasks.ScheduledJob;
+import com.catacumbas69.catarr.tasks.ScheduledTasks;
 import com.catacumbas69.catasonarr.config.CatasonarrProperties;
 import com.catacumbas69.catasonarr.download.TrackedDownloadService;
 import com.catacumbas69.catasonarr.indexers.AutomaticSearch;
-import com.catacumbas69.catasonarr.indexers.IndexerHealthService;
-import com.catacumbas69.catasonarr.jackett.JackettService;
 import com.catacumbas69.catasonarr.media.RecycleBin;
 import com.catacumbas69.catasonarr.service.SeriesListCache;
 import com.catacumbas69.catasonarr.service.SeriesRefresher;
@@ -19,14 +22,6 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class ScheduledJobs {
-
-    /**
-     * The tasks, as one bean (a bean of type {@code List} would be taken for a list of beans).
-     *
-     * @param all the tasks, in the order the page lists them
-     */
-    public record Jobs(List<ScheduledJob> all) {
-    }
 
     /**
      * The tasks, in the order the page lists them.

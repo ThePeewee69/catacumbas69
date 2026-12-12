@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.decision;
 
+import com.catacumbas69.catarr.decision.Rejection;
 import java.util.List;
 
 /**

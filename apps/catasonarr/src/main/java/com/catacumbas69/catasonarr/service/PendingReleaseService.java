@@ -1,8 +1,12 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.model.ReleaseInfo;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
+import com.catacumbas69.catarr.service.NotFoundException;
+import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.PendingRelease;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -47,7 +51,7 @@ public class PendingReleaseService {
     private final MongoTemplate mongo;
     private final Sequences sequences;
     private final Library library;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
     private final Map<String, PendingRelease> carried = new ConcurrentHashMap<>();
 
@@ -60,7 +64,7 @@ public class PendingReleaseService {
      * @param events events
      * @param clock the time
      */
-    public PendingReleaseService(MongoTemplate mongo, Sequences sequences, Library library, CatasonarrEvents events,
+    public PendingReleaseService(MongoTemplate mongo, Sequences sequences, Library library, CatarrEvents events,
                                  Clock clock) {
         this.mongo = mongo;
         this.sequences = sequences;
@@ -225,7 +229,7 @@ public class PendingReleaseService {
         Query query = Query.query(Criteria.where("seriesId").is(seriesId));
         List<PendingRelease> gone = mongo.find(query, PendingRelease.class);
         mongo.remove(query, PendingRelease.class);
-        gone.forEach(p -> tell("removed", p, Map.of("reason", REMOVED_SERIES), CatasonarrEvents.SELF));
+        gone.forEach(p -> tell("removed", p, Map.of("reason", REMOVED_SERIES), CatasonarrActor.SELF));
     }
 
     /** {@code pendingrelease.<action>}, in the release's flow; one held before flows gets one of its own. */
@@ -244,8 +248,8 @@ public class PendingReleaseService {
         details.put("episodeIds", p.episodeIds());
         details.putAll(extra);
         List<Integer> episodeIds = p.episodeIds() == null ? List.of() : p.episodeIds();
-        String subject = library.series(p.seriesId()).map(s -> Flow.subject(s.title(), library.episodes(episodeIds)))
-                .orElse(p.title());
+        String subject = library.series(p.seriesId())
+                .map(s -> FlowSubjects.subject(s.title(), library.episodes(episodeIds))).orElse(p.title());
         Flow.run(p.trackingId() != null ? p.trackingId() : Flow.newId(),
                 () -> events.action("pendingrelease", action, subject, actor, details));
     }

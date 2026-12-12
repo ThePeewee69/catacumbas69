@@ -1,5 +1,7 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.mongodb.client.model.Filters;
@@ -35,7 +37,7 @@ public class EpisodeService {
     public static final String SEQUENCE = "episode";
 
     private final MongoTemplate mongo;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
 
     /**
@@ -45,7 +47,7 @@ public class EpisodeService {
      * @param events events
      * @param clock the time
      */
-    public EpisodeService(MongoTemplate mongo, CatasonarrEvents events, Clock clock) {
+    public EpisodeService(MongoTemplate mongo, CatarrEvents events, Clock clock) {
         this.mongo = mongo;
         this.events = events;
         this.clock = clock;

@@ -1,10 +1,10 @@
 package com.catacumbas69.catasonarr.decision;
 
-import com.catacumbas69.catasonarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.Language;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.model.Episode;
-import com.catacumbas69.catasonarr.model.Language;
-import com.catacumbas69.catasonarr.model.QualityProfile;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
 import java.util.ArrayList;

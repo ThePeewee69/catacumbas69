@@ -1,7 +1,8 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.metadata.MetadataUnavailableException;
+import com.catacumbas69.catarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.media.DiskScan;
-import com.catacumbas69.catasonarr.metadata.MetadataUnavailableException;
 import com.catacumbas69.catasonarr.metadata.TvMazeClient;
 import com.catacumbas69.catasonarr.model.Series;
 import java.time.Clock;
@@ -55,7 +56,7 @@ public class SeriesRefresher {
      * @return what it did
      */
     public String scheduled() {
-        int done = refreshAll(false, CatasonarrEvents.SELF);
+        int done = refreshAll(false, CatasonarrActor.SELF);
         return done < 0 ? "A refresh was already running" : done + " series refreshed";
     }
 

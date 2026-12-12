@@ -16,8 +16,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catacumbas69.catasonarr.config.UpdatedAtConfig;
-import com.catacumbas69.catasonarr.tasks.TaskTracker;
+import com.catacumbas69.catarr.config.UpdatedAtConfig;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.tasks.TaskTracker;
 import com.mongodb.client.FindIterable;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoCursor;
@@ -55,7 +57,7 @@ class CatasonarrBackupsTest {
     Path dir;
 
     private final MongoTemplate mongo = mock(MongoTemplate.class);
-    private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final CatarrEvents events = mock(CatarrEvents.class);
     private final TaskTracker tasks = mock(TaskTracker.class);
     @SuppressWarnings("unchecked")
     private final MongoCollection<Document> series = mock(MongoCollection.class);
@@ -161,7 +163,7 @@ class CatasonarrBackupsTest {
         assertThat(now.percent()).isEqualTo(44);
         assertThat(now.now()).isEqualTo("episodes: 350 of 900 records");
         assertThat(over.percent()).isEqualTo(98);
-        assertThat(CatasonarrBackups.label(Sequences.COLLECTION)).isEqualTo("sequences");
+        assertThat(CatasonarrBackups.label(CatasonarrBackups.SEQUENCES)).isEqualTo("sequences");
     }
 
     @Test
@@ -226,7 +228,7 @@ class CatasonarrBackupsTest {
                 .doesNotContain("catasonarr-2026-12-05T04-00-00Z.ndjson.gz",
                         "catasonarr-2026-06-01T04-00-00Z.ndjson.gz", "catasonarr-2026-05-01T04-00-00Z.ndjson.gz");
         verify(events).action(eq("backup"), eq("pruned"), eq("catasonarr-2026-06-01T04-00-00Z.ndjson.gz"),
-                eq(CatasonarrEvents.SELF), anyMap());
+                eq(CatasonarrActor.SELF), anyMap());
     }
 
     private static String head() {

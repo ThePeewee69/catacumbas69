@@ -1,10 +1,12 @@
 package com.catacumbas69.catasonarr.download;
 
-import com.catacumbas69.catasonarr.model.CustomFormat;
+import com.catacumbas69.catarr.download.ClientItem;
+import com.catacumbas69.catarr.download.QBittorrentClient;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.Language;
+import com.catacumbas69.catarr.quality.QualityModel;
 import com.catacumbas69.catasonarr.model.Episode;
-import com.catacumbas69.catasonarr.model.Language;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

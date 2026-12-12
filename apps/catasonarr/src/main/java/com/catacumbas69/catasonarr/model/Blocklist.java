@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.model;
 
-import com.catacumbas69.catasonarr.quality.QualityModel;
+import com.catacumbas69.catarr.model.Language;
+import com.catacumbas69.catarr.quality.QualityModel;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.data.annotation.Id;

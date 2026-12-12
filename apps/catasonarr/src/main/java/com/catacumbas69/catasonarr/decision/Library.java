@@ -1,8 +1,8 @@
 package com.catacumbas69.catasonarr.decision;
 
+import com.catacumbas69.catarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.AlternateTitle;
 import com.catacumbas69.catasonarr.model.Episode;
-import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.Parser;
 import com.catacumbas69.catasonarr.service.SeriesNames;

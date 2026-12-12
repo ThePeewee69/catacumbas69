@@ -3,6 +3,7 @@ package com.catacumbas69.catasonarr.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.catacumbas69.catarr.service.BadRequestException;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.Season;
 import java.time.Instant;

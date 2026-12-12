@@ -1,0 +1,21 @@
+{
+  "name": "catarr-ui",
+  "private": true,
+  "description": "Lint and format tools for catarr's shared page, served under /catarr/ by each application (orch.md §3.7, decision 180); dev-only, never in the jar.",
+  "scripts": {
+    "lint": "npm run lint:js && npm run lint:css && npm run format:check",
+    "lint:js": "eslint --max-warnings 0 src/main/resources/META-INF/resources/catarr",
+    "lint:css": "stylelint --max-warnings 0 \"src/main/resources/META-INF/resources/catarr/**/*.css\"",
+    "format:check": "prettier --check src/main/resources/META-INF/resources/catarr",
+    "format": "prettier --write src/main/resources/META-INF/resources/catarr"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.15.0",
+    "eslint-plugin-jsdoc": "65.4.6",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "stylelint": "18.0.0",
+    "stylelint-config-standard": "41.0.0"
+  }
+}

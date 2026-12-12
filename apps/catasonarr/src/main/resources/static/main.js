@@ -49,6 +49,18 @@ async function route() {
 
 window.addEventListener('hashchange', route);
 
+// The calendar's peek and day card go with a scroll, as the tooltips do (catarr's tooltip.js, orch.md decision 180)
+window.addEventListener(
+  'scroll',
+  (e) => {
+    hidePeek();
+    if (calendarDayCard && !calendarDayCard.contains(e.target)) {
+      closeDayCard();
+    }
+  },
+  true,
+);
+
 showUser();
 
 showVersion();

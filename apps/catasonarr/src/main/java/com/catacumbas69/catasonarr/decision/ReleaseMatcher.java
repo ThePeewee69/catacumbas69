@@ -1,12 +1,12 @@
 package com.catacumbas69.catasonarr.decision;
 
+import com.catacumbas69.catarr.model.ReleaseInfo;
+import com.catacumbas69.catarr.parser.LanguageParser;
+import com.catacumbas69.catarr.parser.QualityParser;
 import com.catacumbas69.catasonarr.model.Episode;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.parser.LanguageParser;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
 import com.catacumbas69.catasonarr.parser.Parser;
-import com.catacumbas69.catasonarr.parser.QualityParser;
 import com.catacumbas69.catasonarr.parser.SeriesTitleInfo;
 import java.util.ArrayList;
 import java.util.List;

@@ -1,5 +1,7 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.service.NotFoundException;
+import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import java.util.Collection;

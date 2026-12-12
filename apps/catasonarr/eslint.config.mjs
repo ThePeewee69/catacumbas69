@@ -12,8 +12,15 @@ const STATIC = 'src/main/resources/static';
 const scripts = readdirSync(STATIC, { recursive: true })
   .filter((f) => f.endsWith('.js'))
   .map((f) => join(STATIC, f).replaceAll('\\', '/'));
+// catarr's shared scripts, served under /catarr/ from its jar (orch.md decision 180): what they declare the page's
+// scripts use too, and the names catarr's scripts call back must be declared here.
+const CATARR = '../catarr/src/main/resources/META-INF/resources/catarr';
+const shared = readdirSync(CATARR, { recursive: true })
+  .filter((f) => f.endsWith('.js'))
+  .map((f) => join(CATARR, f).replaceAll('\\', '/'));
+const FOR_CATARR = ['APP', 'route', 'onApiWrite', 'dateTime', 'openRows'];
 const declared = new Map();
-for (const file of scripts) {
+for (const file of [...shared, ...scripts]) {
   const names = {};
   for (const [, kind, name] of readFileSync(file, 'utf8').matchAll(
     /^(?:async )?(function|let|const) ([A-Za-z_$][\w$]*)/gm,
@@ -29,6 +36,11 @@ for (const [file, names] of declared) {
       throw new Error(`${name} is declared in ${owner.get(name)} and in ${file}`);
     }
     owner.set(name, file);
+  }
+}
+for (const name of FOR_CATARR) {
+  if (!owner.has(name) || owner.get(name).startsWith(CATARR)) {
+    throw new Error(`catarr's scripts call ${name}, which the page's own scripts must declare`);
   }
 }
 const othersOf = (file) =>

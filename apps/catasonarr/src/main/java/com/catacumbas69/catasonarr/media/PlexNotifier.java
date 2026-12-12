@@ -1,10 +1,12 @@
 package com.catacumbas69.catasonarr.media;
 
+import com.catacumbas69.catarr.media.PlexAuthService;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.Settings;
-import com.catacumbas69.catasonarr.service.BadRequestException;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
-import com.catacumbas69.catasonarr.service.Flow;
+import com.catacumbas69.catasonarr.service.CatasonarrActor;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,7 +39,7 @@ public class PlexNotifier {
 
     private final SettingsService settings;
     private final PlexAuthService auth;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final ObjectMapper json = new ObjectMapper();
 
@@ -48,7 +50,7 @@ public class PlexNotifier {
      * @param auth Plex's token
      * @param events events
      */
-    public PlexNotifier(SettingsService settings, PlexAuthService auth, CatasonarrEvents events) {
+    public PlexNotifier(SettingsService settings, PlexAuthService auth, CatarrEvents events) {
         this.settings = settings;
         this.auth = auth;
         this.events = events;
@@ -105,7 +107,7 @@ public class PlexNotifier {
                 Thread.currentThread().interrupt();
                 return;
             }
-            events.action("plex", "scanRequested", subject, CatasonarrEvents.SELF, details);
+            events.action("plex", "scanRequested", subject, CatasonarrActor.SELF, details);
         }));
     }
 
@@ -184,7 +186,7 @@ public class PlexNotifier {
         HttpRequest request = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(20))
                 .header("Accept", "application/json").header("X-Plex-Token", auth.token())
                 .header("X-Plex-Client-Identifier", auth.clientId())
-                .header("X-Plex-Product", PlexAuthService.PRODUCT).GET().build();
+                .header("X-Plex-Product", auth.product()).GET().build();
         HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() == 401) {
             throw new IOException("Plex refused the token");

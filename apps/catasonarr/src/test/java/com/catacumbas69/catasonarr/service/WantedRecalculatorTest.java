@@ -11,12 +11,15 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catacumbas69.catarr.config.CatarrApp;
+import com.catacumbas69.catarr.config.CatarrCollections;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.quality.QualityModel;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.quality.Qualities;
-import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -37,7 +40,7 @@ class WantedRecalculatorTest {
 
     private final MongoTemplate mongo = mock(MongoTemplate.class);
     private final FileGrades grades = mock(FileGrades.class);
-    private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final CatarrEvents events = mock(CatarrEvents.class);
     private final BulkOperations fileWrites = mock(BulkOperations.class);
     private final BulkOperations episodeWrites = mock(BulkOperations.class);
     private final Series andor = series(1, "Andor", 4);
@@ -50,8 +53,9 @@ class WantedRecalculatorTest {
         recalculator = new WantedRecalculator(mongo, grades, events, mock(CatasonarrSetup.class),
                 Clock.fixed(Instant.parse("2026-12-04T10:00:00Z"), ZoneOffset.UTC),
                 // A real tracker on its own mocks: it runs the work it is given (orch.md decision 153)
-                new com.catacumbas69.catasonarr.tasks.TaskTracker(mock(MongoTemplate.class),
-                        mock(CatasonarrEvents.class), Clock.systemUTC(), java.time.Duration.ofDays(7)));
+                new com.catacumbas69.catarr.tasks.TaskTracker(mock(MongoTemplate.class),
+                        mock(CatarrEvents.class), Clock.systemUTC(), java.time.Duration.ofDays(7),
+                                new CatarrCollections("catasonarr_"), new CatarrApp("catasonarr", "Catasonarr")));
         when(mongo.bulkOps(any(BulkOperations.BulkMode.class), eq(EpisodeFile.class))).thenReturn(fileWrites);
         when(mongo.bulkOps(any(BulkOperations.BulkMode.class), eq(Episode.class))).thenReturn(episodeWrites);
         when(mongo.find(any(Query.class), eq(EpisodeFile.class))).thenReturn(List.of(wasMet, same));
@@ -103,9 +107,9 @@ class WantedRecalculatorTest {
         verify(fileWrites, times(2)).updateOne(any(Query.class), any(Update.class));
         // 100 and 103 had no field, 102 pointed at no file: three written, 101 was right
         verify(episodeWrites, times(3)).updateOne(any(Query.class), any(Update.class));
-        verify(events).action(eq("wanted"), eq("backfillStarted"), anyString(), eq(CatasonarrEvents.SELF),
+        verify(events).action(eq("wanted"), eq("backfillStarted"), anyString(), eq(CatasonarrActor.SELF),
                 anyMap());
-        verify(events).action(eq("wanted"), eq("backfillFinished"), anyString(), eq(CatasonarrEvents.SELF),
+        verify(events).action(eq("wanted"), eq("backfillFinished"), anyString(), eq(CatasonarrActor.SELF),
                 anyMap());
         assertThat(recalculator.status().done()).isEqualTo(1);
     }

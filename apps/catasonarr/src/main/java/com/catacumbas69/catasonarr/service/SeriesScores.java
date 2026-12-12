@@ -1,6 +1,6 @@
 package com.catacumbas69.catasonarr.service;
 
-import com.catacumbas69.catasonarr.quality.Qualities;
+import com.catacumbas69.catarr.quality.Qualities;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;

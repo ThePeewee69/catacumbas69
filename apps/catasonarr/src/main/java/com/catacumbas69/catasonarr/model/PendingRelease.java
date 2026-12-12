@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.model;
 
+import com.catacumbas69.catarr.model.ReleaseInfo;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.data.annotation.Id;

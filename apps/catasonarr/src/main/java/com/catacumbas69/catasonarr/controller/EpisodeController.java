@@ -1,11 +1,12 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catarr.controller.RequestActor;
+import com.catacumbas69.catarr.service.BadRequestException;
 import com.catacumbas69.catasonarr.dto.EpisodeResource;
 import com.catacumbas69.catasonarr.dto.EpisodesMonitoredResource;
 import com.catacumbas69.catasonarr.dto.SeriesResource;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.service.BadRequestException;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.EpisodeService;
 import com.catacumbas69.catasonarr.service.SeriesService;

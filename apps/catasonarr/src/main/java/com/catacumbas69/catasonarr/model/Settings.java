@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.model;
 
+import com.catacumbas69.catarr.model.PlexAuth;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 

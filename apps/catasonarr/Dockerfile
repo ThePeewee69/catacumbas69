@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # OPS-1 — multi-stage build, layered jar, non-root, OpenShift/MicroShift friendly (arbitrary UID)
 #
-# Built from apps/ (the Maven reactor), so catacommons is compiled with the app:
+# Built from apps/ (the Maven reactor), so catacommons and catarr are compiled with the app:
 #   cd apps && docker build -f catasonarr/Dockerfile -t catasonarr .
 # For the cluster: apps/build/push.sh catasonarr (Podman, linux/amd64, pushed to the registry on meloes).
 # The Maven repository is a BuildKit cache mount, kept between builds (Docker 23+, Podman, Buildah).

@@ -3,7 +3,7 @@ package com.catacumbas69.catasonarr.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.catacumbas69.catasonarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.BadRequestException;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 

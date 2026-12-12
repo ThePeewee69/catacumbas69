@@ -1,12 +1,12 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.decision.ProfileQualities;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
-import com.catacumbas69.catasonarr.decision.ProfileQualities;
 import com.catacumbas69.catasonarr.decision.Upgradable;
-import com.catacumbas69.catasonarr.model.CustomFormat;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
 import java.util.List;
 import org.springframework.stereotype.Component;

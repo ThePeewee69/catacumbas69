@@ -1,10 +1,11 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catarr.controller.RequestActor;
+import com.catacumbas69.catarr.service.BadRequestException;
 import com.catacumbas69.catasonarr.download.FileSources;
 import com.catacumbas69.catasonarr.media.EpisodeImporter;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.service.BadRequestException;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.SeriesService;
 import io.swagger.v3.oas.annotations.Operation;

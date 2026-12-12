@@ -37,6 +37,18 @@ const YAML_CHANGES =
 
 let yamlCheck = 0;
 
+/**
+ * What catarr's api() tells after each change it made (orch.md decision 180): one that may make the repository's
+ * files differ is compared with them soon.
+ *
+ * @param {string} path the call's path, e.g. /api/v3/qualityprofile/4
+ */
+function onApiWrite(path) {
+  if (YAML_CHANGES.test(path)) {
+    checkYamlSoon();
+  }
+}
+
 /** After a change (several calls of one Save count once), compares the repository's files with Catasonarr. */
 function checkYamlSoon() {
   clearTimeout(yamlCheck);

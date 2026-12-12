@@ -10,6 +10,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.quality.QualityModel;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.QualityService;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.Episode;
@@ -17,12 +21,8 @@ import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.NamingConfig;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.SeriesTitles;
-import com.catacumbas69.catasonarr.quality.Qualities;
-import com.catacumbas69.catasonarr.quality.QualityModel;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.NamingService;
-import com.catacumbas69.catasonarr.service.QualityService;
 import com.catacumbas69.catasonarr.service.SeriesService;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,7 +45,7 @@ class RenameServiceTest {
     private final QualityService qualities = mock(QualityService.class);
     private final CustomFormatCalculator formats = mock(CustomFormatCalculator.class);
     private final PlexNotifier plex = mock(PlexNotifier.class);
-    private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final CatarrEvents events = mock(CatarrEvents.class);
     private final Episode pilot = new Episode(9, 7, 0, 1, 1, null, "Pilot", null, null, null, 0, true, List.of(),
             3);
     private Series heist;

@@ -8,11 +8,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.quality.QualityModel;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.quality.Qualities;
-import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -214,7 +214,7 @@ class WantedServiceTest {
         return s;
     }
 
-    private static EpisodeFile file(int id, com.catacumbas69.catasonarr.quality.Quality quality, int score) {
+    private static EpisodeFile file(int id, com.catacumbas69.catarr.quality.Quality quality, int score) {
         return new EpisodeFile(id, 1, 1, List.of(12), "Season 1/x.mkv", 1, null, null, null,
                 new QualityModel(quality, null), List.of(), null, null, 0, 0, true, score);
     }

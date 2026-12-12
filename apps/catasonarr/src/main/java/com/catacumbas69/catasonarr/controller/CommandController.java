@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.controller;
 
-import com.catacumbas69.catasonarr.dto.CommandResource;
+import com.catacumbas69.catarr.controller.RequestActor;
+import com.catacumbas69.catarr.dto.CommandResource;
 import com.catacumbas69.catasonarr.service.CommandService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

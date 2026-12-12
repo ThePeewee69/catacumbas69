@@ -7,6 +7,8 @@ import static org.mockito.Mockito.when;
 
 import com.catacumbas69.catacommons.CatacommonsScheduler;
 import com.catacumbas69.catacommons.consumers.ConsumerControl;
+import com.catacumbas69.catarr.pages.PageUpdates;
+import com.catacumbas69.catarr.pages.PagesTopics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;

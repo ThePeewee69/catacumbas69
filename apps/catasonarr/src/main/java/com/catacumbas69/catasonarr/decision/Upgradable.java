@@ -1,8 +1,9 @@
 package com.catacumbas69.catasonarr.decision;
 
-import com.catacumbas69.catasonarr.model.CustomFormat;
-import com.catacumbas69.catasonarr.model.QualityProfile;
-import com.catacumbas69.catasonarr.quality.QualityModel;
+import com.catacumbas69.catarr.decision.ProfileQualities;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.quality.QualityModel;
 import java.util.List;
 
 /**

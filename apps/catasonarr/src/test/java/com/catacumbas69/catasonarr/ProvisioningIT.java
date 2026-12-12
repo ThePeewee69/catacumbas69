@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.catacumbas69.catacommons.test.CatacumbasContainers;
-import com.catacumbas69.catasonarr.dto.SystemStatusResponse;
+import com.catacumbas69.catarr.dto.SystemStatusResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import org.apache.pulsar.client.admin.PulsarAdmin;
@@ -29,7 +29,8 @@ class ProvisioningIT {
 
     @DynamicPropertySource
     static void containers(DynamicPropertyRegistry registry) {
-        CatacumbasContainers.register(registry, "catasonarr");
+        // Pulsar's settings are catarr.* since decision 180 (the database is it_catarr)
+        CatacumbasContainers.register(registry, "catarr");
     }
 
     @Test

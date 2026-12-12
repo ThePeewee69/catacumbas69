@@ -1,9 +1,10 @@
 package com.catacumbas69.catasonarr.controller;
 
-import com.catacumbas69.catasonarr.dto.QualityProfileResource;
-import com.catacumbas69.catasonarr.service.BadRequestException;
+import com.catacumbas69.catarr.controller.RequestActor;
+import com.catacumbas69.catarr.dto.QualityProfileResource;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.QualityService;
 import com.catacumbas69.catasonarr.service.FileScores;
-import com.catacumbas69.catasonarr.service.QualityService;
 import com.catacumbas69.catasonarr.service.SeriesScores;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

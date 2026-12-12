@@ -1,7 +1,7 @@
 package com.catacumbas69.catasonarr.metadata;
 
+import com.catacumbas69.catarr.model.Languages;
 import com.catacumbas69.catasonarr.model.AlternateTitle;
-import com.catacumbas69.catasonarr.model.Languages;
 import com.catacumbas69.catasonarr.model.MediaCover;
 import com.catacumbas69.catasonarr.model.Ratings;
 import com.catacumbas69.catasonarr.model.SeriesTitles;

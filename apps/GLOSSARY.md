@@ -21,6 +21,8 @@ the same commit.
 | **Jackett** | The other indexer manager on K3s (`jackett.catacumbas69.com:8080/jackett`); Catasonarr reads its indexers itself (decision 132) |
 | **TVmaze** | The free series database Catasonarr reads series and episodes from (decision 112); CC BY-SA |
 | **catacommons** | Shared Java library of the apps (not a service) |
+| **catarr** | Shared library of the media apps (not a service): what Catasonarr and Cataradarr share, with its common page under `/catarr/` (decision 180); GPL-3.0 |
+| **Cataradarr** | The films manager to come, Radarr's replacement, as Catasonarr is Sonarr's (decision 180) |
 | **meloes** | The NUC that runs MicroShift, where everything in `microshift/` is deployed |
 | **necromancer** | The Mac (Intel, macOS 13) where the code is written, built and pushed |
 | **K3s cluster** | The other cluster, synced by Flux from `clusters/` and `apps/<group>/`; not part of these apps |

@@ -10,13 +10,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.decision.ReleaseMatcher;
 import com.catacumbas69.catasonarr.metadata.MetadataService;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.service.BadRequestException;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.MatchSuspects;
 import com.catacumbas69.catasonarr.service.SeriesService;
@@ -39,7 +39,7 @@ class FixMatchTest {
     private final ReleaseMatcher matcher = mock(ReleaseMatcher.class);
     private final EpisodeImporter importer = mock(EpisodeImporter.class);
     private final RecycleBin recycleBin = mock(RecycleBin.class);
-    private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final CatarrEvents events = mock(CatarrEvents.class);
     private final MatchSuspects suspects = mock(MatchSuspects.class);
     private final FixMatch fix = new FixMatch(series, files, matcher, importer, recycleBin,
             mock(MetadataService.class), events, suspects);

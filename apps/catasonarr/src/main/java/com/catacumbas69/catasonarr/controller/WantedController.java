@@ -1,7 +1,7 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catarr.dto.PagingResource;
 import com.catacumbas69.catasonarr.download.QueueService;
-import com.catacumbas69.catasonarr.dto.PagingResource;
 import com.catacumbas69.catasonarr.dto.SeriesResource;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.service.WantedRecalculator;

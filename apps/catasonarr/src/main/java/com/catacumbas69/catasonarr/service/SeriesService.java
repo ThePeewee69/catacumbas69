@@ -1,5 +1,11 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.NotFoundException;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.Sequences;
+import com.catacumbas69.catarr.service.Titles;
 import com.catacumbas69.catasonarr.media.MediaCoverService;
 import com.catacumbas69.catasonarr.metadata.EpisodeInfo;
 import com.catacumbas69.catasonarr.metadata.MetadataService;
@@ -127,7 +133,7 @@ public class SeriesService {
     private final QualityService quality;
     private final RootFolderService rootFolders;
     private final NamingService naming;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
     private final MediaCoverService covers;
 
@@ -147,7 +153,7 @@ public class SeriesService {
      */
     public SeriesService(MongoTemplate mongo, Sequences sequences, MetadataService metadata, EpisodeService episodes,
                          QualityService quality, RootFolderService rootFolders, NamingService naming,
-                         CatasonarrEvents events, Clock clock, MediaCoverService covers) {
+                         CatarrEvents events, Clock clock, MediaCoverService covers) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.metadata = metadata;
@@ -376,7 +382,7 @@ public class SeriesService {
             done.add(after);
         }
         if (!regrade.isEmpty()) {
-            events.wantedStale(WantedStale.manySeries(regrade, "series editor (" + regrade.size() + " series)",
+            events.tell(WantedStale.manySeries(regrade, "series editor (" + regrade.size() + " series)",
                     actor));
         }
         return done;
@@ -421,7 +427,7 @@ public class SeriesService {
         applySeasonFlags(id, before.seasons(), seasons, actor);
         events.change("series", "updated", subject(after), actor, describe(before), describe(after));
         if (regrade && before.qualityProfileId() != after.qualityProfileId()) {
-            events.wantedStale(WantedStale.series(id, subject(after), actor));
+            events.tell(WantedStale.series(id, subject(after), actor));
         }
         return after;
     }
@@ -502,7 +508,7 @@ public class SeriesService {
      * season), changed ones updated (their monitored flag kept), and the ones the source no longer has removed.
      *
      * @param id the series
-     * @param actor who asked: the user, or {@link CatasonarrEvents#SELF}
+     * @param actor who asked: the user, or {@link CatarrEvents#SELF}
      * @return the series, or the same series unchanged when TVmaze no longer has it
      */
     public Series refresh(int id, String actor) {

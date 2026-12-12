@@ -4,6 +4,8 @@ import com.catacumbas69.catacommons.CatacommonsScheduler;
 import com.catacumbas69.catacommons.consumers.ConsumerControl;
 import com.catacumbas69.catacommons.consumers.ConsumerGate;
 import com.catacumbas69.catacommons.events.CloudEvent;
+import com.catacumbas69.catarr.pages.PageUpdates;
+import com.catacumbas69.catarr.pages.PagesTopics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.Clock;

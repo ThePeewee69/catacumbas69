@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.metadata;
 
+import com.catacumbas69.catarr.metadata.MetadataUnavailableException;
 import com.catacumbas69.catasonarr.config.CatasonarrProperties;
 import com.catacumbas69.catasonarr.model.MediaCover;
 import com.fasterxml.jackson.databind.JsonNode;

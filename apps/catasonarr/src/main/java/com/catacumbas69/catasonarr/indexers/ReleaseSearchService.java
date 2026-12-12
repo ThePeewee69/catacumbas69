@@ -1,15 +1,18 @@
 package com.catacumbas69.catasonarr.indexers;
 
+import com.catacumbas69.catarr.indexers.IndexerService;
+import com.catacumbas69.catarr.indexers.IndexerStatusService;
+import com.catacumbas69.catarr.indexers.TorznabClient;
+import com.catacumbas69.catarr.model.Indexer;
+import com.catacumbas69.catarr.model.IndexerStatus;
+import com.catacumbas69.catarr.model.ReleaseInfo;
+import com.catacumbas69.catarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.decision.DownloadDecision;
 import com.catacumbas69.catasonarr.decision.DownloadDecisionMaker;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.decision.SearchCriteria;
 import com.catacumbas69.catasonarr.model.Episode;
-import com.catacumbas69.catasonarr.model.Indexer;
-import com.catacumbas69.catasonarr.model.IndexerStatus;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.service.SeriesNames;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;

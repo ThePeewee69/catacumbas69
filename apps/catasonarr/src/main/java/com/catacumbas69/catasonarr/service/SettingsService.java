@@ -1,5 +1,7 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.model.Settings;
 import java.util.Map;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -13,7 +15,7 @@ import org.springframework.stereotype.Service;
 public class SettingsService {
 
     private final MongoTemplate mongo;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
 
     /**
      * Creates the service.
@@ -21,7 +23,7 @@ public class SettingsService {
      * @param mongo MongoDB
      * @param events events
      */
-    public SettingsService(MongoTemplate mongo, CatasonarrEvents events) {
+    public SettingsService(MongoTemplate mongo, CatarrEvents events) {
         this.mongo = mongo;
         this.events = events;
     }

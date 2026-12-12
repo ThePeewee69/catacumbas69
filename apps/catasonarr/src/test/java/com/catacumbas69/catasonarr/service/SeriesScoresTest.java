@@ -2,7 +2,7 @@ package com.catacumbas69.catasonarr.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.catacumbas69.catasonarr.quality.Qualities;
+import com.catacumbas69.catarr.quality.Qualities;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

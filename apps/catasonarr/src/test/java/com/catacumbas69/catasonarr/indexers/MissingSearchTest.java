@@ -11,6 +11,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catacumbas69.catarr.indexers.IndexerService;
+import com.catacumbas69.catarr.indexers.IndexerStatusService;
+import com.catacumbas69.catarr.indexers.TorznabClient;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.DownloadDecision;
 import com.catacumbas69.catasonarr.decision.DownloadDecisionMaker;
@@ -21,7 +25,6 @@ import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.Season;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import com.catacumbas69.catasonarr.service.SettingsService;
@@ -68,7 +71,7 @@ class MissingSearchTest {
         when(processor.process(anyList(), anyString())).thenReturn(new DecisionProcessor.Result(List.of(), List.of(), 0));
         automatic = new AutomaticSearch(mock(IndexerService.class), mock(TorznabClient.class), search,
                 mock(DownloadDecisionMaker.class), processor, mock(PendingReleaseService.class), library, files,
-                mock(CustomFormatCalculator.class), mock(SettingsService.class), mock(CatasonarrEvents.class),
+                mock(CustomFormatCalculator.class), mock(SettingsService.class), mock(CatarrEvents.class),
                 Clock.fixed(Instant.parse("2026-12-01T21:00:00Z"), ZoneOffset.UTC),
                 mock(IndexerStatusService.class));
     }

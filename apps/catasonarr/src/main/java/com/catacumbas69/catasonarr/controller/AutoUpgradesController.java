@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catarr.controller.RequestActor;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.service.SeriesService;
 import io.swagger.v3.oas.annotations.Operation;

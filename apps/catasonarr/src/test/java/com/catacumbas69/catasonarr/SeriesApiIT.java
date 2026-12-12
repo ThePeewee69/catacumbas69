@@ -54,7 +54,8 @@ class SeriesApiIT {
 
     @DynamicPropertySource
     static void containers(DynamicPropertyRegistry registry) {
-        CatacumbasContainers.register(registry, "catasonarr");
+        // Pulsar's settings are catarr.* since decision 180 (the database is it_catarr)
+        CatacumbasContainers.register(registry, "catarr");
         registry.add("catasonarr.metadata.tvmaze-url",
                 () -> "http://" + TVMAZE.getAddress().getHostString() + ":" + TVMAZE.getAddress().getPort());
         registry.add("catasonarr.metadata.tvmaze-spacing", () -> "0ms");

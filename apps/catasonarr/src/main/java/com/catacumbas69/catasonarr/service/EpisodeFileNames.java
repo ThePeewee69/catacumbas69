@@ -1,14 +1,14 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.MediaInfo;
+import com.catacumbas69.catarr.parser.IsoLanguages;
+import com.catacumbas69.catarr.parser.ParserText;
+import com.catacumbas69.catarr.quality.QualityModel;
 import com.catacumbas69.catasonarr.media.MediaInfoFormatter;
-import com.catacumbas69.catasonarr.model.CustomFormat;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.model.MediaInfo;
 import com.catacumbas69.catasonarr.model.NamingConfig;
-import com.catacumbas69.catasonarr.parser.IsoLanguages;
-import com.catacumbas69.catasonarr.parser.ParserText;
-import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;

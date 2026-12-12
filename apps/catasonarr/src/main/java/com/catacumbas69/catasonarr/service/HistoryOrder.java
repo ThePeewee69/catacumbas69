@@ -1,7 +1,7 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.quality.Qualities;
 import com.catacumbas69.catasonarr.model.Episode;
-import com.catacumbas69.catasonarr.quality.Qualities;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Locale;

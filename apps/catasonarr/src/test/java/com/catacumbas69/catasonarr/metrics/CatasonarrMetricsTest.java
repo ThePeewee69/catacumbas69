@@ -4,16 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.catacumbas69.catasonarr.download.ClientItem;
-import com.catacumbas69.catasonarr.download.DownloadClientService;
-import com.catacumbas69.catasonarr.download.QBittorrentClient;
+import com.catacumbas69.catarr.download.ClientItem;
+import com.catacumbas69.catarr.download.DownloadClientService;
+import com.catacumbas69.catarr.download.QBittorrentClient;
+import com.catacumbas69.catarr.indexers.IndexerService;
+import com.catacumbas69.catarr.indexers.IndexerStatusService;
+import com.catacumbas69.catarr.model.DownloadClient;
+import com.catacumbas69.catarr.model.Indexer;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.download.TrackedDownload;
 import com.catacumbas69.catasonarr.download.TrackedDownloadService;
-import com.catacumbas69.catasonarr.indexers.IndexerService;
-import com.catacumbas69.catasonarr.indexers.IndexerStatusService;
-import com.catacumbas69.catasonarr.model.DownloadClient;
-import com.catacumbas69.catasonarr.model.Indexer;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -92,12 +92,12 @@ class CatasonarrMetricsTest {
 
     @Test
     void aTasksFailuresInARow_areCounted_untilARunCompletes() {
-        metrics.told(new CatasonarrEvents.Told("task", "failed", Map.of("task", "rss-sync", "durationMs", 1200)));
-        metrics.told(new CatasonarrEvents.Told("task", "failed", Map.of("task", "rss-sync", "durationMs", 900)));
+        metrics.told(new CatarrEvents.Told("task", "failed", Map.of("task", "rss-sync", "durationMs", 1200)));
+        metrics.told(new CatarrEvents.Told("task", "failed", Map.of("task", "rss-sync", "durationMs", 900)));
         assertThat(registry.get("catasonarr.task.failures.consecutive").tag("task", "rss-sync").gauge().value())
                 .isEqualTo(2);
 
-        metrics.told(new CatasonarrEvents.Told("task", "completed", Map.of("task", "rss-sync", "durationMs", 800)));
+        metrics.told(new CatarrEvents.Told("task", "completed", Map.of("task", "rss-sync", "durationMs", 800)));
 
         assertThat(registry.get("catasonarr.task.failures.consecutive").tag("task", "rss-sync").gauge().value())
                 .isZero();

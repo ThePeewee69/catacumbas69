@@ -1,8 +1,8 @@
 package com.catacumbas69.catasonarr.media;
 
-import com.catacumbas69.catasonarr.model.MediaInfo;
+import com.catacumbas69.catarr.model.MediaInfo;
+import com.catacumbas69.catarr.parser.ParserText;
 import com.catacumbas69.catasonarr.parser.Parser;
-import com.catacumbas69.catasonarr.parser.ParserText;
 import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.regex.Matcher;

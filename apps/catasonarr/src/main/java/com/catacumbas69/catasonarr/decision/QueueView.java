@@ -1,7 +1,7 @@
 package com.catacumbas69.catasonarr.decision;
 
-import com.catacumbas69.catasonarr.model.CustomFormat;
-import com.catacumbas69.catasonarr.quality.QualityModel;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.quality.QualityModel;
 import java.util.List;
 
 /** What is downloading now, as the decision engine needs it (the queue's side of Sonarr's {@code QueueService}). */

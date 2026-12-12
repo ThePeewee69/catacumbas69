@@ -1,16 +1,17 @@
 package com.catacumbas69.catasonarr.media;
 
-import com.catacumbas69.catasonarr.download.TorrentLedger;
+import com.catacumbas69.catarr.download.TorrentLedger;
+import com.catacumbas69.catarr.media.MediaInfoReader;
+import com.catacumbas69.catarr.model.KnownTorrent;
+import com.catacumbas69.catarr.model.MediaInfo;
+import com.catacumbas69.catarr.parser.ParserText;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
-import com.catacumbas69.catasonarr.model.KnownTorrent;
-import com.catacumbas69.catasonarr.model.MediaInfo;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.Settings;
-import com.catacumbas69.catasonarr.parser.ParserText;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.EpisodeService;
-import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.MatchSuspects;
 import com.catacumbas69.catasonarr.service.SettingsService;
@@ -84,7 +85,7 @@ public class DiskScan {
     private final HistoryService history;
     private final SettingsService settings;
     private final RecycleBin recycleBin;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final TorrentLedger ledger;
     private final MatchSuspects suspects;
 
@@ -105,7 +106,7 @@ public class DiskScan {
     @SuppressWarnings("checkstyle:parameternumber")
     public DiskScan(EpisodeFileService files, EpisodeService episodes, EpisodeImporter importer,
                     MediaInfoReader reader, HistoryService history, SettingsService settings, RecycleBin recycleBin,
-                    CatasonarrEvents events, TorrentLedger ledger, MatchSuspects suspects) {
+                    CatarrEvents events, TorrentLedger ledger, MatchSuspects suspects) {
         this.files = files;
         this.episodes = episodes;
         this.importer = importer;

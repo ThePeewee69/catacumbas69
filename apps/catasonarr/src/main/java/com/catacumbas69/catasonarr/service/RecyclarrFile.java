@@ -1,13 +1,19 @@
 package com.catacumbas69.catasonarr.service;
 
-import static com.catacumbas69.catasonarr.service.YamlText.q;
+import static com.catacumbas69.catarr.service.YamlText.q;
 
-import com.catacumbas69.catasonarr.model.CustomFormat;
-import com.catacumbas69.catasonarr.model.FormatItem;
-import com.catacumbas69.catasonarr.model.ProfileItem;
-import com.catacumbas69.catasonarr.model.QualityDefinition;
-import com.catacumbas69.catasonarr.model.QualityProfile;
-import com.catacumbas69.catasonarr.quality.Qualities;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.FormatItem;
+import com.catacumbas69.catarr.model.ProfileItem;
+import com.catacumbas69.catarr.model.QualityDefinition;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.RecyclarrMarks;
+import com.catacumbas69.catarr.service.TrashGuides;
+import com.catacumbas69.catarr.service.YamlText;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -51,7 +57,7 @@ public class RecyclarrFile {
 
     private final QualityService quality;
     private final TrashGuides trash;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final RecyclarrMarks marks;
 
     /**
@@ -62,7 +68,7 @@ public class RecyclarrFile {
      * @param events events
      * @param marks what is Recyclarr's
      */
-    public RecyclarrFile(QualityService quality, TrashGuides trash, CatasonarrEvents events, RecyclarrMarks marks) {
+    public RecyclarrFile(QualityService quality, TrashGuides trash, CatarrEvents events, RecyclarrMarks marks) {
         this.quality = quality;
         this.trash = trash;
         this.events = events;

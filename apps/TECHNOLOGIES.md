@@ -26,13 +26,13 @@ brackets is the one seen running on the date given.
 | TMDB API | v3, API Read Access Token | `catasonarr.metadata.tmdb-url` (same file); Secret `catasonarr-tmdb` | Catasonarr's pictures and pt-PT summaries, optional (decision 112) |
 | JDK `HttpClient` (Spring `RestClient`) | Java 21 | `CoreConfig` in `apps/catasonarr` | Catasonarr's calls to TVmaze and TMDB, following TVmaze's redirects |
 | SnakeYAML | managed by Spring Boot (2.4) | `apps/catasonarr/pom.xml` | Catasonarr reads recyclarr.yml and catasonarr.yml, safely, keeping Recyclarr's `!env_var` (decision 152) |
-| TRaSH Guides (GitHub) | `master` of `TRaSH-Guides/Guides`, read through GitHub's API and raw files | `catasonarr.trash.*` in `apps/catasonarr/src/main/resources/application.properties` | The custom formats' `trash_id`, conditions and scores, kept a day (decision 152) |
+| TRaSH Guides (GitHub) | `master` of `TRaSH-Guides/Guides`, read through GitHub's API and raw files | `catarr.trash.*` in `apps/catasonarr/src/main/resources/application.properties` (catarr's `TrashGuides`, decision 180) | The custom formats' `trash_id`, conditions and scores, kept a day (decision 152) |
 | FFmpeg's `ffprobe` | Alpine's `ffmpeg` package (the image's Alpine) | `RUN apk add --no-cache ffmpeg` in `apps/catasonarr/Dockerfile` | Catasonarr reads each episode file's MediaInfo, as Sonarr (decision 122) |
 | Sonarr's parser and file naming | Sonarr 4.0.20 (GPL-3.0), translated | `apps/catasonarr/.../parser/`, `EpisodeFileNames`; Sonarr's test cases in `src/test/resources/sonarr/parser-cases.json` | Release and file names, qualities, languages; episode file names (decision 122) |
-| Torznab | Newznab-style XML API | Catasonarr's `TorznabClient` | Indexers (Prowlarr on K3s), searches and RSS (decision 122) |
-| qBittorrent Web API v2, Transmission RPC | the clients' own | Catasonarr's `QBittorrentClient`, `TransmissionClient` | Download clients, in the category `catasonarr` (decision 122) |
+| Torznab | Newznab-style XML API | catarr's `TorznabClient` (decision 180) | Indexers (Prowlarr on K3s), searches and RSS (decision 122) |
+| qBittorrent Web API v2, Transmission RPC | the clients' own | catarr's `QBittorrentClient`, `TransmissionClient` (decision 180) | Download clients, in the category `catasonarr` (decision 122) |
 | Plex Media Server API | `/library/sections` (the token from signing in, in MongoDB) | Catasonarr's `PlexNotifier` | A series' folder scanned after each import (decision 122) |
-| plex.tv PIN sign-in | `/api/v2/pins` (strong PIN), `app.plex.tv/auth` | `catasonarr.plex.tv-url`; Catasonarr's `PlexAuthService` | *Authenticate with Plex.tv* in Settings → Plex, as Sonarr's (decision 126) |
+| plex.tv PIN sign-in | `/api/v2/pins` (strong PIN), `app.plex.tv/auth` | `catarr.plex.tv-url`; catarr's `PlexAuthService` (decision 180) | *Authenticate with Plex.tv* in Settings → Plex, as Sonarr's (decision 126) |
 | Spring Boot structured logging | ECS | `LOGGING_STRUCTURED_FORMAT_CONSOLE` in each app's ConfigMap | JSON logs on stdout (OBS-3) |
 
 ## Frontend (Catapulsar)
@@ -41,8 +41,8 @@ brackets is the one seen running on the date given.
 |---|---|---|---|
 | Alpine.js | 3.14.8 | `alpinejs.version` in `apps/catapulsar/pom.xml` (WebJar) | The UI's reactivity, no build step (§6) |
 | Java ImageIO | JDK 21 | Catasonarr's `MediaCoverService` | The series' posters and fanart made smaller and kept as JPEG (decision 128) |
-| Inter | variable, from `@fontsource-variable/inter` 5.3.0; OFL | `apps/catasonarr/src/main/resources/static/fonts/` | The letters of Catasonarr's page, served by Catasonarr itself (decision 125) |
-| HTML, CSS, JavaScript | plain, no framework or bundler | `apps/catapulsar/src/main/resources/static/`, `apps/catasonarr/src/main/resources/static/` | Catapulsar's and Catasonarr's pages |
+| Inter | variable, from `@fontsource-variable/inter` 5.3.0; OFL | `apps/catarr/src/main/resources/META-INF/resources/catarr/fonts/` | The letters of Catasonarr's page, served by Catasonarr itself from catarr's jar (decisions 125 and 180) |
+| HTML, CSS, JavaScript | plain, no framework or bundler | `apps/catapulsar/src/main/resources/static/`, `apps/catasonarr/src/main/resources/static/`, `apps/catarr/src/main/resources/META-INF/resources/catarr/` | Catapulsar's and Catasonarr's pages; catarr's common core under `/catarr/` (decision 180) |
 
 ## Data and messaging (meloes)
 

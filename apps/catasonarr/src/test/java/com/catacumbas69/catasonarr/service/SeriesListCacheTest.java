@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catacumbas69.catarr.service.CatarrEvents;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ class SeriesListCacheTest {
     void aChangeToSeriesOrTheirFiles_makesTheListAgain() {
         cache.get();
 
-        cache.changed(new CatasonarrEvents.Changed("episodefile", "added"));
+        cache.changed(new CatarrEvents.Changed("episodefile", "added"));
 
         verify(series, timeout(2000).times(2)).all();
     }
@@ -43,7 +44,7 @@ class SeriesListCacheTest {
     void anotherChange_keepsTheList() {
         cache.get();
 
-        cache.changed(new CatasonarrEvents.Changed("downloadclient", "updated"));
+        cache.changed(new CatarrEvents.Changed("downloadclient", "updated"));
         cache.get();
 
         verify(series, times(1)).all();

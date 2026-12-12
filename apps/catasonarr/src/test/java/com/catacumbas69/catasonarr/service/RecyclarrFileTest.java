@@ -12,13 +12,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catacumbas69.catasonarr.model.CustomFormat;
-import com.catacumbas69.catasonarr.model.FormatItem;
-import com.catacumbas69.catasonarr.model.ProfileItem;
-import com.catacumbas69.catasonarr.model.QualityDefinition;
-import com.catacumbas69.catasonarr.model.QualityProfile;
-import com.catacumbas69.catasonarr.model.Specification;
-import com.catacumbas69.catasonarr.quality.Qualities;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.FormatItem;
+import com.catacumbas69.catarr.model.ProfileItem;
+import com.catacumbas69.catarr.model.QualityDefinition;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.model.Specification;
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.RecyclarrMarks;
+import com.catacumbas69.catarr.service.TrashGuides;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -41,7 +45,7 @@ class RecyclarrFileTest {
 
     private final QualityService quality = mock(QualityService.class);
     private final TrashGuides trash = mock(TrashGuides.class);
-    private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final CatarrEvents events = mock(CatarrEvents.class);
     private final RecyclarrMarks marks = mock(RecyclarrMarks.class);
     private final RecyclarrFile file = new RecyclarrFile(quality, trash, events, marks);
     private final CustomFormat web = new CustomFormat(9, "WEB", false,

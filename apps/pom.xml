@@ -16,13 +16,14 @@
     <version>1.0.0</version>
     <packaging>pom</packaging>
     <name>catacumbas69 apps</name>
-    <description>Reactor for catacommons, Catapulsar, Cataponte, Cataudit and Catasonarr</description>
+    <description>Reactor for catacommons, catarr, Catapulsar, Cataponte, Cataudit and Catasonarr</description>
 
     <modules>
         <module>catacommons</module>
         <module>catapulsar</module>
         <module>cataponte</module>
         <module>cataudit</module>
+        <module>catarr</module>
         <module>catasonarr</module>
     </modules>
 </project>

@@ -48,6 +48,7 @@ symlinks to it — edit only the original.
 | **Cataponte** | Runs bridges: consumes a source topic and fans each message out to 1..n destination topics; CRUD API for bridge config; system bridges registered by the apps (`audit-<app>`); per-topic traffic counts; loop blocking; bridge areas limited by glob patterns (ADR 0014); events for bridge and area changes; each bridge's state as a metric (decision 154). Runs N replicas, each running every enabled bridge; Pulsar spreads the messages (ADR 0012) | `cataponte_bridges`, `cataponte_areas`, `cataponte_subscription_cleanups`, `cataponte_traffic_minutes`, `cataponte_traffic_totals`, `cataponte_worker_status` | Pulsar binary + Admin API, MongoDB |
 | **Cataudit** | Owns the audit trail (ADR 0009): consumes `catacumbas69/cataudit/audit` (fed by the `audit-<app>` bridges), stores every event once, serves a query API | `cataudit_events` | Pulsar binary + Admin API, MongoDB |
 | **catacommons** | Shared library (not a service): CloudEvents envelope, event publisher with retries, Pulsar names, start-up provisioning of the tenant/namespace/topics, registration of the app's audit bridge (ADR 0008, 0009) | — | Pulsar binary + Admin API through each app's clients; Cataponte REST |
+| **catarr** | Shared library of the media apps (not a service, decision 180): what Catasonarr shares with Cataradarr (to come): qualities and quality profiles, custom formats, delay and release profiles, tags, indexers (Torznab, Prowlarr, Jackett), download clients (qBittorrent, Transmission), remote path mappings, background tasks, TRaSH Guides and Recyclarr, Plex sign-in, login, events and the common page (`/catarr/…`). Settings under `catarr.*`; each app keeps its own collections (its prefix). **GPL-3.0** | each app's, with its prefix (`catasonarr_*`) | MongoDB, Pulsar, Dex, Prowlarr, Jackett, qBittorrent, Transmission, plex.tv, GitHub (TRaSH) through each app |
 | **Catasonarr** | TV series manager that speaks **Sonarr's API v3**, so Prowlarr, qBittorrent, Transmission, Bazarr, Overseerr, Jellyseerr and Homarr use it as they use Sonarr (decision 109). Phase 1 (decision 112): series and episodes, root folders, quality profiles, definitions and custom formats, tags and commands, through Sonarr's API v3 and its own page; series data from **TVmaze** (TMDB for pictures and the Portuguese summary). **GPL-3.0** (its release parser is translated from Sonarr's) | `catasonarr_*` | MongoDB, Pulsar (its one events topic), Dex; TVmaze, TMDB (optional), the NAS over NFS (`/data`, `/downloads`); later Prowlarr, qBittorrent, Transmission |
 
 **Names.** The apps were renamed on 2026-10-31: Pulsário → **Catapulsar**, Passário → **Cataponte**,
@@ -841,6 +842,8 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-12, catarr: what Catasonarr and Cataradarr share** (decision 180): a new library, `apps/catarr`, with
+  the parts of Catasonarr that are not series (part A); Catasonarr unchanged outside.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
   subscriptions with no consumer for 7 days, to delete by hand, and deletes every hour those matching a pattern; all
   audited. meloes' `/boot` and ArgoCD's unused Dex cleaned.
@@ -2933,14 +2936,57 @@ Catasonarr (2026-11-21):
      an older file keeps its name then. Shown in the file's details (*Original name*, and *Came from* with its path)
      and in the rename's preview (Hugo).
 
-178. **The Series filters on one row.** Hugo: the filters were taking a second line, which looks bad. With his
-     answers: (a) the five filters (Monitoring, Monitored, Upgrades, Profile, Folder) move into a **Filters ▾** button
-     whose panel holds them, with a badge of how many are on; the panel closes on a click outside or Escape. (b)
-     **Order** and ↑/↓ stay in the row (Hugo). (c) The filters on are shown in the row as **chips** (`Profile:
-     HD-1080p ×`); × turns that one off (Hugo). From 900 px wide the row never wraps: the search narrows and chips that
-     do not fit fade out at the end; narrower, it may wrap as before.
+178. **The Series filters on one row.** Hugo: the filters were taking a second line, which looks bad. With his answers:
+     (a) the five filters (Monitoring, Monitored, Upgrades, Profile, Folder) move into a **Filters ▾** button whose
+     panel holds them, with a badge of how many are on; the panel closes on a click outside or Escape. (b) **Order** and
+     ↑/↓ stay in the row (Hugo). (c) The filters on are shown in the row as **chips** (`Profile: HD-1080p ×`); × turns
+     that one off (Hugo). From 900 px wide the row never wraps: the search narrows and chips that do not fit fade out at
+     the end; narrower, it may wrap as before.
 
 179. **No tooltip on the series' cards.** Hugo: the series do not need a tooltip. The Series page's cards lose theirs
      (the title, the original name and "its seasons and episodes", from decisions 121 and 146): the card already
      shows the title, the original name and the rest, and on hover what the order reads of it (decision 173). The ⚠
      of a folder that may be another series' keeps its tooltip with why (Hugo).
+
+180. **catarr: what Catasonarr and Cataradarr share.** Hugo: a Radarr replacement comes after Catasonarr; one app for
+     series and films, or two? Two (Hugo: what convinced him is that each stays compatible with its original's clients,
+     as Sonarr and Radarr are two), with what they share in a library and a thin layer of what differs in each. With his
+     answers: (a) **`apps/catarr`** (Hugo), a Maven module of the reactor, built before Catasonarr, package
+     `com.catacumbas69.catarr`, **GPL-3.0** (its parser pieces are Sonarr's); Catasonarr scans it (`scanBasePackages`,
+     `@ConfigurationPropertiesScan`). (b) **The library first** (Hugo), Catasonarr's behaviour unchanged, then
+     Cataradarr; the old Sonarr's cutover **after** the extraction (Hugo), as a safety net meanwhile. (c) **Part A only
+     for now** (Hugo): what is already not about series, 135 classes (129 from Catasonarr, 6 new) and 28 tests:
+     configuration (login, API key, filters, OpenAPI, MongoDB and Pulsar clients, `updatedAt`), qualities, the generic
+     parser pieces (qualities, languages, .NET regex), quality profiles, definitions and custom formats
+     (`QualityService`), delay and release profiles, tags' and languages' documents, indexers (Torznab, health,
+     Prowlarr's status, Jackett), download clients (qBittorrent, Transmission), remote path mappings, the file system,
+     background tasks (`TaskTracker`, `ScheduledTasks`, stats), TRaSH Guides and Recyclarr, Plex sign-in, ffprobe's
+     reader, events (`CatarrEvents`, `Flow`), ids (`Sequences`), the pages' topic and bridge, and their controllers
+     (indexers, download clients, profiles, languages, file system, status, session, version, tasks, connections, API
+     key, Jackett, Plex). Part B (the decision engine, downloads followed, queue, history, blocklist, commands, backups,
+     Sonarr's API mapping, Sonarr's own fields such as `tvCategory`) is made common when Cataradarr starts, with both
+     cases in view. (d) **Each app its own collections** (Hugo): catarr's documents are named
+     `#{@catarrCollections.prefix}…` and `catarr.collection-prefix` is `catasonarr_`, so nothing moved in MongoDB;
+     Cataradarr will have `cataradarr_*`. (e) **Each app its own settings** (Hugo): indexers, download clients and
+     profiles as Sonarr and Radarr keep theirs (Prowlarr syncs both). (f) **`catarr.*` properties** (Hugo): auth,
+     pulsar, mongo, outside, compat, trash, profiles, recyclarr, plex, grafana-url, indexers, plus
+     `catarr.collection-prefix`, `catarr.app-name` and `catarr.tasks.keep` (7 days, what `catasonarr.commands.keep` gave
+     the runs); filled from **Catasonarr's own `CATASONARR_*` variables** (Hugo), so the deployment did not change.
+     `catasonarr.*` keeps metadata, media-cover, search, commands and backups. (g) **Names** (Hugo): `CatasonarrEvents`
+     → `CatarrEvents`, the generic part of `CatasonarrProperties` → `CatarrProperties`; the app's name and id from
+     properties (`CatarrApp`: `catarr.app-name`, `catacommons.app`) in User-Agents, messages, Plex's product, threads,
+     OpenAPI and the actor of what it does by itself (Catasonarr's code keeps the constant `CatasonarrActor.SELF`). (h)
+     **Five small cuts** (Hugo): the Wanted's notice became a generic `tell()`; `Flow.subject` (series and episodes) is
+     Catasonarr's `FlowSubjects`; each app makes its `Jobs` of its tasks and catarr's; `QualityService` asks the app
+     (`ProfileRules`: profile in use, known conditions, grading changed; Catasonarr's `SonarrProfileRules`); ffprobe's
+     reader went, its formatter (episodes' parser) stayed. The YAML files (catasonarr.yml, recyclarr.yml), the pages'
+     consumer (`seriesId`) and `PagesConfig` stay in Catasonarr. (i) **The common page** inside catarr's jar (Hugo),
+     under **`/catarr/`** (Hugo, `META-INF/resources/catarr`): only the generic core for now (Hugo): `core/` state, api,
+     dom, session, live, tooltip, dialogs, folders, base, layout, tables, `system/badge.js` and the Inter fonts.
+     Settings, System → Tasks, scores, dates and the problem card mix in series and come with part B. The app's name
+     comes from the app (Hugo): Catasonarr's `app.js`, first, declares `APP` (id, name, icon); catarr's scripts call
+     back `route()`, `onApiWrite(path)` (the YAML check), `dateTime()` and `openRows()`. (j) **catarr's own lint**
+     (Hugo): ESLint, Stylelint and Prettier in `apps/catarr` (frontend-maven-plugin); Catasonarr's ESLint reads catarr's
+     scripts' names and checks it declares what they call back. (k) catarr's error handler answers for every controller
+     under `com.catacumbas69` (catarr's and the app's), as Sonarr does, not for Actuator's or springdoc's; the apps'
+     integration tests give Pulsar's settings as `catarr.*`.

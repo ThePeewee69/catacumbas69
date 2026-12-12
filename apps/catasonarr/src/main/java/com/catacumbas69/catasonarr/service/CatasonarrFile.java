@@ -1,16 +1,22 @@
 package com.catacumbas69.catasonarr.service;
 
-import static com.catacumbas69.catasonarr.service.YamlText.q;
+import static com.catacumbas69.catarr.service.YamlText.q;
 
-import com.catacumbas69.catasonarr.config.CatasonarrProperties;
-import com.catacumbas69.catasonarr.model.CustomFormat;
-import com.catacumbas69.catasonarr.model.DelayProfile;
-import com.catacumbas69.catasonarr.model.FormatItem;
-import com.catacumbas69.catasonarr.model.ProfileLimits;
-import com.catacumbas69.catasonarr.model.QualityDefinition;
-import com.catacumbas69.catasonarr.model.QualityProfile;
-import com.catacumbas69.catasonarr.model.Specification;
-import com.catacumbas69.catasonarr.tasks.TaskTracker;
+import com.catacumbas69.catarr.config.CatarrProperties;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.DelayProfile;
+import com.catacumbas69.catarr.model.FormatItem;
+import com.catacumbas69.catarr.model.ProfileLimits;
+import com.catacumbas69.catarr.model.QualityDefinition;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.model.Specification;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.ProfileService;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.RecyclarrMarks;
+import com.catacumbas69.catarr.service.YamlText;
+import com.catacumbas69.catarr.tasks.TaskTracker;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -44,7 +50,7 @@ import org.springframework.util.StringUtils;
  * catasonarr.yml (orch.md decision 152): what Recyclarr does not cover. Each profile's cap on each episode and which
  * profile is the default, the delay profiles, the sizes of the qualities the TRaSH Guides do not size, and the custom
  * formats the guides do not have, with their scores. Exported and imported from Settings and the API, and applied at
- * start from the file in {@code catasonarr.profiles.file} (a ConfigMap on meloes) when it changed since it was last
+ * start from the file in {@code catarr.profiles.file} (a ConfigMap on meloes) when it changed since it was last
  * applied.
  */
 @Service
@@ -60,7 +66,7 @@ public class CatasonarrFile {
     private final TagService tags;
     private final RecyclarrMarks marks;
     private final TaskTracker tracker;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final MongoTemplate mongo;
     private final Clock clock;
     private final String file;
@@ -80,8 +86,8 @@ public class CatasonarrFile {
      * @param tracker the runs System → Tasks shows
      */
     public CatasonarrFile(QualityService quality, ProfileService profiles, TagService tags, RecyclarrMarks marks,
-                          CatasonarrEvents events, MongoTemplate mongo, Clock clock,
-                          CatasonarrProperties properties, TaskTracker tracker) {
+                          CatarrEvents events, MongoTemplate mongo, Clock clock,
+                          CatarrProperties properties, TaskTracker tracker) {
         this.tracker = tracker;
         this.quality = quality;
         this.profiles = profiles;
@@ -469,7 +475,7 @@ public class CatasonarrFile {
      * @param changed the change
      */
     @EventListener
-    public void changed(CatasonarrEvents.Changed changed) {
+    public void changed(CatarrEvents.Changed changed) {
         if (waiting && "qualityprofile".equals(changed.entity()) && "added".equals(changed.action())) {
             applyFile("profile added");
         }

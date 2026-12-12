@@ -1,7 +1,11 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.model.Tag;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.NotFoundException;
+import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.model.Tag;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -23,7 +27,7 @@ public class TagService {
 
     private final MongoTemplate mongo;
     private final Sequences sequences;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
 
     /**
      * Creates the service.
@@ -32,7 +36,7 @@ public class TagService {
      * @param sequences ids
      * @param events events
      */
-    public TagService(MongoTemplate mongo, Sequences sequences, CatasonarrEvents events) {
+    public TagService(MongoTemplate mongo, Sequences sequences, CatarrEvents events) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.events = events;

@@ -1,13 +1,13 @@
 package com.catacumbas69.catasonarr.metrics;
 
-import com.catacumbas69.catasonarr.download.DownloadClientService;
+import com.catacumbas69.catarr.download.DownloadClientService;
+import com.catacumbas69.catarr.indexers.IndexerService;
+import com.catacumbas69.catarr.indexers.IndexerStatusService;
+import com.catacumbas69.catarr.model.DownloadClient;
+import com.catacumbas69.catarr.model.Indexer;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.download.TrackedDownload;
 import com.catacumbas69.catasonarr.download.TrackedDownloadService;
-import com.catacumbas69.catasonarr.indexers.IndexerService;
-import com.catacumbas69.catasonarr.indexers.IndexerStatusService;
-import com.catacumbas69.catasonarr.model.DownloadClient;
-import com.catacumbas69.catasonarr.model.Indexer;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -166,7 +166,7 @@ public class CatasonarrMetrics {
      * @param told the event
      */
     @EventListener
-    public void told(CatasonarrEvents.Told told) {
+    public void told(CatarrEvents.Told told) {
         registry.counter("catasonarr.events", "entity", told.entity(), "action", told.action()).increment();
         if (!"task".equals(told.entity()) || !(told.details().get("task") instanceof String task)) {
             return;

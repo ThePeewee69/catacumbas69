@@ -1,5 +1,10 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.FileSystemLookup;
+import com.catacumbas69.catarr.service.NotFoundException;
+import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catasonarr.model.RootFolder;
 import com.catacumbas69.catasonarr.model.Series;
 import java.io.IOException;
@@ -42,7 +47,7 @@ public class RootFolderService {
 
     private final MongoTemplate mongo;
     private final Sequences sequences;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
 
     /**
      * Creates the service.
@@ -51,7 +56,7 @@ public class RootFolderService {
      * @param sequences ids
      * @param events events
      */
-    public RootFolderService(MongoTemplate mongo, Sequences sequences, CatasonarrEvents events) {
+    public RootFolderService(MongoTemplate mongo, Sequences sequences, CatarrEvents events) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.events = events;

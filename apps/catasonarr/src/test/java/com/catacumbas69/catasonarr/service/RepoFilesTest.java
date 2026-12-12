@@ -10,7 +10,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catacumbas69.catasonarr.config.CatasonarrProperties;
+import com.catacumbas69.catarr.config.CatarrProperties;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.YamlText;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -24,7 +26,7 @@ class RepoFilesTest {
 
     private final RecyclarrFile recyclarr = mock(RecyclarrFile.class);
     private final CatasonarrFile catasonarr = mock(CatasonarrFile.class);
-    private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final CatarrEvents events = mock(CatarrEvents.class);
 
     @TempDir
     Path dir;
@@ -63,8 +65,8 @@ class RepoFilesTest {
         String now = "sonarr:\n  catasonarr:\n    quality_profiles:\n      - name: \"Séries 1080p\"\n"
                 + "        min_format_score: 10\n";
         when(recyclarr.write(eq(Set.of("séries 1080p")), eq(Set.of()), anyBoolean())).thenReturn(now);
-        RepoFiles repo = new RepoFiles(recyclarr, catasonarr, events, new CatasonarrProperties(null, null, null,
-                null, null, null, null, new CatasonarrProperties.Profiles(null, yml.toString())));
+        RepoFiles repo = new RepoFiles(recyclarr, catasonarr, events, new CatarrProperties(null, null, null,
+                null, null, new CatarrProperties.Profiles(null, yml.toString())));
 
         List<RepoFiles.FileState> states = repo.changes("hugo");
 
@@ -84,8 +86,8 @@ class RepoFilesTest {
         String now = "sonarr:\n  catasonarr:\n    quality_profiles:\n      - name: Séries 1080p\n"
                 + "        min_format_score: 10\n";
         when(recyclarr.write(eq(Set.of("séries 1080p", "filmes 4k")), eq(Set.of()), anyBoolean())).thenReturn(now);
-        RepoFiles repo = new RepoFiles(recyclarr, catasonarr, events, new CatasonarrProperties(null, null, null,
-                null, null, null, null, new CatasonarrProperties.Profiles(null, yml.toString())));
+        RepoFiles repo = new RepoFiles(recyclarr, catasonarr, events, new CatarrProperties(null, null, null,
+                null, null, new CatarrProperties.Profiles(null, yml.toString())));
 
         RepoFiles.FileState state = repo.changes("hugo").get(0);
 

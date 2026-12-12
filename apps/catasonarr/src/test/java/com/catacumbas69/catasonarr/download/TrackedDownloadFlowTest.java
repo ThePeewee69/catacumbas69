@@ -12,20 +12,24 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.catacumbas69.catarr.download.ClientItem;
+import com.catacumbas69.catarr.download.DownloadClientService;
+import com.catacumbas69.catarr.download.TorrentClient;
+import com.catacumbas69.catarr.model.DownloadClient;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.decision.ReleaseMatcher;
 import com.catacumbas69.catasonarr.indexers.AutomaticSearch;
 import com.catacumbas69.catasonarr.media.EpisodeImporter;
-import com.catacumbas69.catasonarr.model.DownloadClient;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.History;
-import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.Settings;
 import com.catacumbas69.catasonarr.service.BlocklistService;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
-import com.catacumbas69.catasonarr.service.Flow;
+import com.catacumbas69.catasonarr.service.CatasonarrActor;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import java.nio.file.Path;
@@ -60,7 +64,7 @@ class TrackedDownloadFlowTest {
     private final EpisodeImporter importer = mock(EpisodeImporter.class);
     private final SettingsService settings = mock(SettingsService.class);
     private final Settings values = mock(Settings.class);
-    private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final CatarrEvents events = mock(CatarrEvents.class);
     private final TorrentEvents torrentEvents = mock(TorrentEvents.class);
     private final DownloadClient client = mock(DownloadClient.class);
     private final Series series = mock(Series.class);
@@ -128,7 +132,7 @@ class TrackedDownloadFlowTest {
         verify(torrentEvents).seen(eq(client), any(TrackedDownload.class));
         verify(torrentEvents).removing(eq(client), any(TrackedDownload.class));
         verify(torrentEvents).removed(eq(client), any(TrackedDownload.class), eq(TorrentEvents.REMOVED_IMPORTED),
-                eq(true), eq(CatasonarrEvents.SELF));
+                eq(true), eq(CatasonarrActor.SELF));
     }
 
     @Test

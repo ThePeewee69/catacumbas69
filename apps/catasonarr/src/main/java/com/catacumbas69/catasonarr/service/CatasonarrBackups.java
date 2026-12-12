@@ -1,7 +1,11 @@
 package com.catacumbas69.catasonarr.service;
 
-import com.catacumbas69.catasonarr.config.UpdatedAtConfig;
-import com.catacumbas69.catasonarr.tasks.TaskTracker;
+import com.catacumbas69.catarr.config.UpdatedAtConfig;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
+import com.catacumbas69.catarr.service.NotFoundException;
+import com.catacumbas69.catarr.tasks.TaskTracker;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoCursor;
 import com.mongodb.client.model.Filters;
@@ -80,6 +84,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class CatasonarrBackups {
 
+    /** The ids' counters (catarr's {@code Sequences}, with Catasonarr's prefix). */
+    static final String SEQUENCES = "catasonarr_sequences";
+
     /**
      * What is backed up, in this order: the settings, the library, the history. Not the queue of commands, the
      * releases held, the indexers' health, the tasks' runs nor TRaSH Guides' copy: they come again by themselves.
@@ -92,7 +99,7 @@ public class CatasonarrBackups {
             "catasonarr_plex", "catasonarr_calendar",
             "catasonarr_series", "catasonarr_episodes", "catasonarr_episodefiles",
             "catasonarr_history", "catasonarr_blocklist", "catasonarr_torrents",
-            Sequences.COLLECTION);
+            SEQUENCES);
 
     /** The first line's key: a file without it is not a Catasonarr backup. */
     static final String MARK = "catasonarrBackup";
@@ -193,7 +200,7 @@ public class CatasonarrBackups {
     }
 
     private final MongoTemplate mongo;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final ApplicationEventPublisher local;
     private final TaskTracker tasks;
     private final Clock clock;
@@ -262,7 +269,7 @@ public class CatasonarrBackups {
      * @param clock the time
      * @param dir the folder, {@code catasonarr.backups.dir}
      */
-    public CatasonarrBackups(MongoTemplate mongo, CatasonarrEvents events, ApplicationEventPublisher local,
+    public CatasonarrBackups(MongoTemplate mongo, CatarrEvents events, ApplicationEventPublisher local,
                              TaskTracker tasks, Clock clock, @Value("${catasonarr.backups.dir:/backups}") String dir) {
         this.mongo = mongo;
         this.events = events;
@@ -681,7 +688,7 @@ public class CatasonarrBackups {
                 }
                 ids.computeIfAbsent(c, k -> new HashSet<>()).add(d.get("_id"));
                 int[] n = counts.computeIfAbsent(c, k -> new int[5]);
-                int what = Sequences.COLLECTION.equals(c) ? counter(d, force) : merge(c, d, createdAt, force);
+                int what = SEQUENCES.equals(c) ? counter(d, force) : merge(c, d, createdAt, force);
                 n[what]++;
                 if (run.counted(c, what) % LOAD_EVERY == 0) {
                     publish(run);
@@ -737,7 +744,7 @@ public class CatasonarrBackups {
      * is as it was.
      */
     private int counter(Document backup, boolean force) {
-        MongoCollection<Document> col = collection(Sequences.COLLECTION);
+        MongoCollection<Document> col = collection(SEQUENCES);
         Document now = col.find(Filters.eq("_id", backup.get("_id"))).first();
         if (now == null) {
             col.insertOne(backup);
@@ -775,9 +782,9 @@ public class CatasonarrBackups {
         events.change("backup", o.force() ? "forced" : "loaded", o.backup(), actor, null, after);
         for (String entity : new LinkedHashSet<>(List.of("series", "customformat", "qualityprofile", "indexer",
                 "downloadclient", "settings"))) {
-            local.publishEvent(new CatasonarrEvents.Changed(entity, "loaded"));
+            local.publishEvent(new CatarrEvents.Changed(entity, "loaded"));
         }
-        events.wantedStale(new WantedStale("import", "backup " + o.backup(), actor, Set.of(), Set.of(), true,
+        events.tell(new WantedStale("import", "backup " + o.backup(), actor, Set.of(), Set.of(), true,
                 Flow.current()));
         LOG.info("Backup {} {}: {}", o.backup(), o.force() ? "forced" : "loaded", o.total());
     }
@@ -800,7 +807,7 @@ public class CatasonarrBackups {
                 try {
                     Files.deleteIfExists(dir.resolve(n));
                     described.remove(n);
-                    events.action("backup", "pruned", n, CatasonarrEvents.SELF, Map.of("reason", "retention"));
+                    events.action("backup", "pruned", n, CatasonarrActor.SELF, Map.of("reason", "retention"));
                 } catch (IOException e) {
                     LOG.warn("Backup {} not removed: {}", n, e.getMessage());
                 }

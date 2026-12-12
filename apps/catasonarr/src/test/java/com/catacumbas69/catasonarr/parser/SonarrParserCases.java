@@ -1,9 +1,13 @@
 package com.catacumbas69.catasonarr.parser;
 
-import com.catacumbas69.catasonarr.quality.Qualities;
-import com.catacumbas69.catasonarr.quality.Quality;
-import com.catacumbas69.catasonarr.quality.QualityDetectionSource;
-import com.catacumbas69.catasonarr.quality.QualityModel;
+import com.catacumbas69.catarr.parser.IsoLanguages;
+import com.catacumbas69.catarr.parser.LanguageParser;
+import com.catacumbas69.catarr.parser.QualityParser;
+import com.catacumbas69.catarr.parser.SubtitleTitleInfo;
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.quality.Quality;
+import com.catacumbas69.catarr.quality.QualityDetectionSource;
+import com.catacumbas69.catarr.quality.QualityModel;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Arrays;

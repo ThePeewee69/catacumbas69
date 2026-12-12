@@ -1,13 +1,14 @@
 package com.catacumbas69.catasonarr.controller;
 
-import com.catacumbas69.catasonarr.config.RecyclarrPathFilter;
-import com.catacumbas69.catasonarr.dto.CustomFormatResource;
-import com.catacumbas69.catasonarr.dto.QualityDefinitionResource;
-import com.catacumbas69.catasonarr.dto.QualityProfileResource;
-import com.catacumbas69.catasonarr.model.CustomFormat;
-import com.catacumbas69.catasonarr.model.QualityDefinition;
-import com.catacumbas69.catasonarr.service.QualityService;
-import com.catacumbas69.catasonarr.service.RecyclarrMarks;
+import com.catacumbas69.catarr.config.RecyclarrPathFilter;
+import com.catacumbas69.catarr.controller.RequestActor;
+import com.catacumbas69.catarr.dto.CustomFormatResource;
+import com.catacumbas69.catarr.dto.QualityDefinitionResource;
+import com.catacumbas69.catarr.dto.QualityProfileResource;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.QualityDefinition;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.RecyclarrMarks;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;

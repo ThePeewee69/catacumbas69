@@ -8,6 +8,12 @@ topic, `catacumbas69/catasonarr/events`, which Cataudit stores (and any other ap
 **This module is GPL-3.0** ([`LICENSE`](LICENSE)): its release-name parser is translated from Sonarr's, which is
 GPL-3.0. The rest of the repository keeps its own licence.
 
+What it shares with Cataradarr (to come) is in the library [**catarr**](../catarr/README.md) (decision 180):
+qualities and profiles, custom formats, indexers, download clients, background tasks, TRaSH Guides and Recyclarr,
+Plex sign-in, login, events and the common page (`/catarr/…`). Catasonarr is the series around it: series, seasons,
+episodes and TVmaze, the decision engine, downloads followed, the queue, history and blocklist, importing, renaming,
+Wanted, the calendar, backups and Sonarr's API v3 on top.
+
 Engineering rules: [`../orch.md`](../orch.md). Decisions: orch.md 109 (the app), 112 (phase 1), 114 (browse for
 folders), 115 (import library), 117 to 119 (paths in any case, live pages, connections), 120 (the import from the
 backup's zip), 121 (tooltips), 122 (phases 2 and 3: search, download, import), 123 (the API key in Settings), 124
@@ -31,8 +37,8 @@ profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: th
 the Series page's filters), 164 (the search on one row, the actions on another), 165 (the page's code by area),
 171 (its own backups), 172 (how far a backup is), 173 (the Series page's order), 174 (how far a load is), 175 (the
 folders' formats), 176 (Fix match; series in another's folder; System → Health), 177 (files to their season
-folders after a change; original names kept), 178 (the Series filters on one row) and 179 (no
-tooltip on the series' cards).
+folders after a change; original names kept), 178 (the Series filters on one row), 179 (no
+tooltip on the series' cards) and 180 (catarr: what it shares with Cataradarr).
 
 ## Status
 
@@ -431,6 +437,10 @@ checks pass. Recyclarr goes through `/recyclarr/api/v3/...` (decision 152), the 
 
 ## Configuration
 
+Catasonarr's own settings are `catasonarr.*`; catarr's are `catarr.*` (decision 180), filled from the same
+`CATASONARR_*` variables below: the variables did not change. `catarr.collection-prefix=catasonarr_` keeps catarr's
+collections Catasonarr's, and `catarr.app-name=Catasonarr` is the name catarr shows.
+
 | Variable | Default | |
 |---|---|---|
 | `CATASONARR_AUTH_API_KEY` | *(empty: refuses to start with login)* | Secret `catasonarr-api-key` (key `api-key`), written by `catasonarr-secret.sh` |
@@ -440,7 +450,7 @@ checks pass. Recyclarr goes through `/recyclarr/api/v3/...` (decision 152), the 
 | `CATASONARR_TMDB_TOKEN` | *(empty: TMDB off)* | TMDB's API Read Access Token; Secret `catasonarr-tmdb` (key `token`), written by `catasonarr-secret.sh tmdb` |
 | `CATASONARR_TVMAZE_URL`, `CATASONARR_TMDB_URL` | `https://api.tvmaze.com`, `https://api.themoviedb.org/3` | The tests point TVmaze at a fake |
 | `CATASONARR_METADATA_REFRESHINTERVAL`, `CATASONARR_METADATA_REFRESHINITIALDELAY` | `PT12H`, `PT10M` | The refresh of every series |
-| `CATASONARR_COMMANDS_KEEP` | `7d` | How long finished commands, and the background runs of System → Tasks, are kept |
+| `CATASONARR_COMMANDS_KEEP` | `7d` | How long finished commands are kept; the background runs of System → Tasks, catarr's, are kept `catarr.tasks.keep` (7 days) |
 | `CATASONARR_RECYCLARR_URL`, `CATASONARR_RECYCLARR_API_KEY` | *(empty: Recyclarr not shown)* | Recyclarr's API, for its next sync and Run now in System → Tasks (decision 153); on meloes `http://recyclarr.media.svc.cluster.local:7982` and the Secret `recyclarr-api-key`, copied by `recyclarr-secret.sh` |
 | `CATASONARR_PROFILES_FILE`, `CATASONARR_RECYCLARR_FILE` | *(empty: none)* | The repository's catasonarr.yml (applied at start when it changed; on meloes from the ConfigMap `catasonarr-profiles`) and recyclarr.yml (not mounted on meloes), each compared after each change in Settings (decision 152) |
 | `CATASONARR_TRASH_API_URL`, `CATASONARR_TRASH_RAW_URL` | `https://api.github.com`, `https://raw.githubusercontent.com` | Where the TRaSH Guides' custom formats are read (kept a day) |
@@ -473,16 +483,20 @@ TMDB add `;CATASONARR_TMDB_TOKEN=<token>` (never in Git).
 `SecurityConfigTests` with both logins on, `ProvisioningIT` and `SeriesApiIT` against real Pulsar and MongoDB
 (Testcontainers; `SeriesApiIT` adds a series the way Overseerr does against a fake TVmaze, and imports quality rows
 from Sonarr). The page's HTML, CSS and JavaScript are linted and formatted as Catapulsar's (ESLint, Stylelint,
-html-validate, Prettier; `npm run format` fixes the formatting).
+html-validate, Prettier; `npm run format` fixes the formatting). What catarr took has its tests in catarr.
 
 ## The page's code
 
 Plain HTML, CSS and JavaScript, no framework and no build (decision 165), in `src/main/resources/static/`, one
-folder per area of the page with its scripts and its styles side by side:
+folder per area of the page with its scripts and its styles side by side. The generic core is catarr's, served from
+its jar under `/catarr/` (decision 180): state, calls (`api.js`), elements and dialogs (`dom.js`), the session, live
+updates, tooltips, the folder browser, sorted lists, the base styles and the bars, the badge of what runs and the
+fonts. `app.js`, first, says which app the page is (`APP`: id, name, icon), and Catasonarr's scripts give catarr's
+what they call back: `route()`, `onApiWrite(path)`, `dateTime()` and `openRows()`.
 
 | Folder | What it holds |
 |---|---|
-| `core/` | What every page uses: calls to Catasonarr (`api.js`), building elements and dialogs (`dom.js`), formats, sorted lists, the folder browser, tooltips, loading and errors, live updates, the session, scores; the base styles, the bars and tabs, tables, dialogs |
+| `core/` | What every page uses besides catarr's: formats and dates (`format.js`), loading and errors (`problem.js`), scores |
 | `series/` | The Series page (`list.js`, its order in `order.js`), a series' page and its episodes, posters, names, renames, Fix match and the suspects (`match.js`), monitoring and upgrades, editing and deleting |
 | `add/`, `import/` | Add series, Import library |
 | `calendar/` | The calendar (`calendar.js`) and its month, week and agenda (`views.js`) |
@@ -490,11 +504,12 @@ folder per area of the page with its scripts and its styles side by side:
 | `activity/` | The queue, the history and the blocklist |
 | `search/` | Interactive search |
 | `settings/` | Each settings tab in its file (`folders.js`: Media management → Folders); `settings.js` has the tabs and what they share |
-| `system/` | System → Tasks, its dashboard, the badge of what runs, Backups and Health (`health.js`) |
+| `system/` | System → Tasks, its dashboard, Backups and Health (`health.js`); the badge of what runs is catarr's |
 
 The scripts are classic scripts, listed in `index.html` in order: each only declares (functions, constants, the
-state it keeps) and `main.js`, last, starts the page. A name is declared once across all of them; ESLint is told
-each file's neighbours' names, so a name used and declared nowhere, or declared twice, fails the lint. `main.css`
+state it keeps) and `main.js`, last, starts the page. A name is declared once across all of them, catarr's included;
+ESLint is told each file's neighbours' names and catarr's, so a name used and declared nowhere, declared twice, or
+one catarr calls back and Catasonarr does not declare, fails the lint. `main.css`
 imports each area's styles in order: the later win where two say the same.
 
 ## Deploy

@@ -1,13 +1,17 @@
 package com.catacumbas69.catasonarr.download;
 
+import com.catacumbas69.catarr.download.DownloadClientService;
+import com.catacumbas69.catarr.download.TorrentClient;
+import com.catacumbas69.catarr.download.TorrentFiles;
+import com.catacumbas69.catarr.indexers.IndexerService;
+import com.catacumbas69.catarr.model.DownloadClient;
+import com.catacumbas69.catarr.model.Indexer;
+import com.catacumbas69.catarr.model.ReleaseInfo;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
 import com.catacumbas69.catasonarr.decision.RemoteEpisode;
-import com.catacumbas69.catasonarr.indexers.IndexerService;
-import com.catacumbas69.catasonarr.model.DownloadClient;
 import com.catacumbas69.catasonarr.model.Episode;
-import com.catacumbas69.catasonarr.model.Indexer;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
-import com.catacumbas69.catasonarr.service.Flow;
+import com.catacumbas69.catasonarr.service.FlowSubjects;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import java.io.IOException;
@@ -60,7 +64,7 @@ public class DownloadService {
     private final IndexerService indexers;
     private final HistoryService history;
     private final PendingReleaseService pending;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final TorrentEvents torrentEvents;
     private final Clock clock;
 
@@ -76,7 +80,7 @@ public class DownloadService {
      * @param clock the time
      */
     public DownloadService(DownloadClientService clients, IndexerService indexers, HistoryService history,
-                           PendingReleaseService pending, CatasonarrEvents events, TorrentEvents torrentEvents,
+                           PendingReleaseService pending, CatarrEvents events, TorrentEvents torrentEvents,
                            Clock clock) {
         this.clients = clients;
         this.indexers = indexers;
@@ -159,7 +163,7 @@ public class DownloadService {
         details.put("size", release.size());
         details.put("customFormatScore", remote.customFormatScore);
         details.put("releaseSource", remote.releaseSource);
-        String subject = Flow.subject(remote.series.title(), remote.episodes);
+        String subject = FlowSubjects.subject(remote.series.title(), remote.episodes);
         events.action("release", "grabbed", subject, actor, details);
         tellAdded(client, torrent, remote, subject, ratio, seedTime, actor);
         LOG.info("Grabbed {} for {} {} with {} (by {})", release.title(), remote.series.title(),

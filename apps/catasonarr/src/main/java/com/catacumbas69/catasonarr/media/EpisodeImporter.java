@@ -1,41 +1,42 @@
 package com.catacumbas69.catasonarr.media;
 
+import com.catacumbas69.catarr.decision.ProfileQualities;
+import com.catacumbas69.catarr.media.MediaInfoReader;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.Language;
+import com.catacumbas69.catarr.model.Languages;
+import com.catacumbas69.catarr.model.MediaInfo;
+import com.catacumbas69.catarr.model.QualityDefinition;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.parser.IsoLanguages;
+import com.catacumbas69.catarr.parser.LanguageParser;
+import com.catacumbas69.catarr.parser.MediaFileExtensions;
+import com.catacumbas69.catarr.parser.ParserText;
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.quality.Quality;
+import com.catacumbas69.catarr.quality.QualityDetectionSource;
+import com.catacumbas69.catarr.quality.QualityModel;
+import com.catacumbas69.catarr.quality.QualitySource;
+import com.catacumbas69.catarr.quality.Revision;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.QualityService;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
-import com.catacumbas69.catasonarr.decision.ProfileQualities;
 import com.catacumbas69.catasonarr.decision.ReleaseMatcher;
-import com.catacumbas69.catasonarr.model.CustomFormat;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.History;
-import com.catacumbas69.catasonarr.model.Language;
-import com.catacumbas69.catasonarr.model.Languages;
-import com.catacumbas69.catasonarr.model.MediaInfo;
 import com.catacumbas69.catasonarr.model.NamingConfig;
-import com.catacumbas69.catasonarr.model.QualityDefinition;
-import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.Settings;
-import com.catacumbas69.catasonarr.parser.IsoLanguages;
-import com.catacumbas69.catasonarr.parser.LanguageParser;
-import com.catacumbas69.catasonarr.parser.MediaFileExtensions;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
 import com.catacumbas69.catasonarr.parser.Parser;
-import com.catacumbas69.catasonarr.parser.ParserText;
-import com.catacumbas69.catasonarr.quality.Qualities;
-import com.catacumbas69.catasonarr.quality.Quality;
-import com.catacumbas69.catasonarr.quality.QualityDetectionSource;
-import com.catacumbas69.catasonarr.quality.QualityModel;
-import com.catacumbas69.catasonarr.quality.QualitySource;
-import com.catacumbas69.catasonarr.quality.Revision;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.EpisodeFileNames;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
-import com.catacumbas69.catasonarr.service.Flow;
+import com.catacumbas69.catasonarr.service.FlowSubjects;
 import com.catacumbas69.catasonarr.service.FolderNames;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.NamingService;
-import com.catacumbas69.catasonarr.service.QualityService;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -142,7 +143,7 @@ public class EpisodeImporter {
     private final SettingsService settings;
     private final RecycleBin recycleBin;
     private final PlexNotifier plex;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
 
     /** A file being decided on (Sonarr's {@code LocalEpisode}). */
@@ -187,7 +188,7 @@ public class EpisodeImporter {
     public EpisodeImporter(Library library, ReleaseMatcher matcher, CustomFormatCalculator formats,
                            MediaInfoReader reader, EpisodeFileService files, HistoryService history,
                            NamingService naming, QualityService qualities, SettingsService settings,
-                           RecycleBin recycleBin, PlexNotifier plex, CatasonarrEvents events, Clock clock) {
+                           RecycleBin recycleBin, PlexNotifier plex, CatarrEvents events, Clock clock) {
         this.library = library;
         this.matcher = matcher;
         this.formats = formats;
@@ -577,7 +578,7 @@ public class EpisodeImporter {
             }
         }
         if (any && mode == Mode.MOVE) {
-            plex.seriesUpdated(series, Flow.subject(series.title(), importedEpisodes));
+            plex.seriesUpdated(series, FlowSubjects.subject(series.title(), importedEpisodes));
         }
         return outcomes;
     }
@@ -594,7 +595,7 @@ public class EpisodeImporter {
             Map<String, Object> details = details(series, file, null);
             details.put("source", "fixmatch");
             details.put("relativePath", file.relativePath());
-            details.put("episodes", Flow.subject(series.title(), l.episodes));
+            details.put("episodes", FlowSubjects.subject(series.title(), l.episodes));
             events.action("episodefile", "added", file.relativePath(), actor, details);
             return l.path.toString();
         }
@@ -613,7 +614,7 @@ public class EpisodeImporter {
         details.put("source", "rescan");
         details.put("path", l.path.toString());
         details.put("relativePath", file.relativePath());
-        details.put("episodes", Flow.subject(series.title(), l.episodes));
+        details.put("episodes", FlowSubjects.subject(series.title(), l.episodes));
         details.put("sceneName", l.sceneName);
         details.put("releaseGroup", l.releaseGroup);
         details.put("languages", l.languages.stream().map(Language::name).toList());
@@ -710,7 +711,7 @@ public class EpisodeImporter {
         details.put("relativePath", file.relativePath());
         details.put("release", download == null ? null : download.title());
         // The subject of the download's flow (decision 138); the file's path is in the details
-        events.action("episodefile", "imported", Flow.subject(series.title(), l.episodes), actor, details);
+        events.action("episodefile", "imported", FlowSubjects.subject(series.title(), l.episodes), actor, details);
         LOG.info("Imported {} as {} ({} extras, replaced {})", l.path, target, extras, replaced.size());
         return target.toString();
     }

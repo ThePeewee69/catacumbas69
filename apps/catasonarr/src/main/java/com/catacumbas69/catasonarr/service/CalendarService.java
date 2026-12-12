@@ -1,9 +1,10 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.model.CalendarFeed;
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.controller.SonarrResources;
 import com.catacumbas69.catasonarr.dto.EpisodeResource;
 import com.catacumbas69.catasonarr.dto.SeriesResource;
-import com.catacumbas69.catasonarr.model.CalendarFeed;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.Series;
@@ -38,7 +39,7 @@ public class CalendarService {
 
     private final MongoTemplate mongo;
     private final EpisodeFileService files;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
 
     /**
      * Creates the service.
@@ -47,7 +48,7 @@ public class CalendarService {
      * @param files the episodes' files, for {@code hasFile}
      * @param events events
      */
-    public CalendarService(MongoTemplate mongo, EpisodeFileService files, CatasonarrEvents events) {
+    public CalendarService(MongoTemplate mongo, EpisodeFileService files, CatarrEvents events) {
         this.mongo = mongo;
         this.files = files;
         this.events = events;

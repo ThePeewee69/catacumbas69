@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.service.Flow;
 import java.util.Set;
 
 /**

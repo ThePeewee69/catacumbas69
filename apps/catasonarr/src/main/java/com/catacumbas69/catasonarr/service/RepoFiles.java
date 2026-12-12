@@ -1,6 +1,9 @@
 package com.catacumbas69.catasonarr.service;
 
-import com.catacumbas69.catasonarr.config.CatasonarrProperties;
+import com.catacumbas69.catarr.config.CatarrProperties;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.YamlText;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -54,7 +57,7 @@ public class RepoFiles {
 
     private final RecyclarrFile recyclarr;
     private final CatasonarrFile catasonarr;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final String recyclarrPath;
     private final String catasonarrPath;
 
@@ -66,12 +69,12 @@ public class RepoFiles {
      * @param events events
      * @param properties where the files are mounted
      */
-    public RepoFiles(RecyclarrFile recyclarr, CatasonarrFile catasonarr, CatasonarrEvents events,
-                     CatasonarrProperties properties) {
+    public RepoFiles(RecyclarrFile recyclarr, CatasonarrFile catasonarr, CatarrEvents events,
+                     CatarrProperties properties) {
         this.recyclarr = recyclarr;
         this.catasonarr = catasonarr;
         this.events = events;
-        CatasonarrProperties.Profiles files = properties.profiles();
+        CatarrProperties.Profiles files = properties.profiles();
         this.recyclarrPath = files == null ? null : files.recyclarrFile();
         this.catasonarrPath = files == null ? null : files.file();
     }

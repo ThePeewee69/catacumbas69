@@ -13,11 +13,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.catacumbas69.catasonarr.config.CatasonarrProperties;
-import com.catacumbas69.catasonarr.model.CustomFormat;
-import com.catacumbas69.catasonarr.model.DelayProfile;
-import com.catacumbas69.catasonarr.model.ProfileLimits;
-import com.catacumbas69.catasonarr.model.QualityProfile;
+import com.catacumbas69.catarr.config.CatarrApp;
+import com.catacumbas69.catarr.config.CatarrCollections;
+import com.catacumbas69.catarr.config.CatarrProperties;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.DelayProfile;
+import com.catacumbas69.catarr.model.ProfileLimits;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.ProfileService;
+import com.catacumbas69.catarr.service.QualityService;
+import com.catacumbas69.catarr.service.RecyclarrMarks;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -38,7 +44,7 @@ class CatasonarrFileTest {
     private final QualityService quality = mock(QualityService.class);
     private final ProfileService profiles = mock(ProfileService.class);
     private final TagService tags = mock(TagService.class);
-    private final CatasonarrEvents events = mock(CatasonarrEvents.class);
+    private final CatarrEvents events = mock(CatarrEvents.class);
     private final MongoTemplate mongo = mock(MongoTemplate.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-06T04:17:00Z"), ZoneOffset.UTC);
     private final QualityProfile series = RecyclarrFileTest.withId(QualityService.defaultProfiles().get(3), 7);
@@ -64,10 +70,10 @@ class CatasonarrFileTest {
 
     private CatasonarrFile file(String path) {
         return new CatasonarrFile(quality, profiles, tags, mock(RecyclarrMarks.class), events, mongo, clock,
-                new CatasonarrProperties(null, null, null, null, null, null, null,
-                        new CatasonarrProperties.Profiles(path, null)),
-                new com.catacumbas69.catasonarr.tasks.TaskTracker(mock(MongoTemplate.class), events, clock,
-                        java.time.Duration.ofDays(7)));
+                new CatarrProperties(null, null, null, null, null, new CatarrProperties.Profiles(path, null)),
+                new com.catacumbas69.catarr.tasks.TaskTracker(mock(MongoTemplate.class), events, clock,
+                        java.time.Duration.ofDays(7),
+                                new CatarrCollections("catasonarr_"), new CatarrApp("catasonarr", "Catasonarr")));
     }
 
     @Test
@@ -103,7 +109,7 @@ class CatasonarrFileTest {
         verify(mongo, never()).save(any(Document.class), eq("catasonarr_config"));
 
         when(quality.profileNamed("Séries 1080p")).thenReturn(Optional.of(series));
-        file.changed(new CatasonarrEvents.Changed("qualityprofile", "added"));
+        file.changed(new CatarrEvents.Changed("qualityprofile", "added"));
 
         assertThat(file.waiting()).isFalse();
         verify(quality).setLimits(7, 2048, null, "catasonarr.yml");

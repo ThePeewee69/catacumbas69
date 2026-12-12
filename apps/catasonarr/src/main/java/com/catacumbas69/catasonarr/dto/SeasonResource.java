@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.dto;
 
+import com.catacumbas69.catarr.dto.MediaCoverResource;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 

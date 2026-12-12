@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catarr.controller.RequestActor;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import com.catacumbas69.catasonarr.service.SonarrImport;
 import com.fasterxml.jackson.databind.JsonNode;

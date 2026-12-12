@@ -1,18 +1,18 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catarr.decision.ProfileQualities;
+import com.catacumbas69.catarr.model.CustomFormat;
+import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.parser.ParserText;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
-import com.catacumbas69.catasonarr.decision.ProfileQualities;
 import com.catacumbas69.catasonarr.decision.Upgradable;
 import com.catacumbas69.catasonarr.download.QueueService;
 import com.catacumbas69.catasonarr.model.Blocklist;
-import com.catacumbas69.catasonarr.model.CustomFormat;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.History;
-import com.catacumbas69.catasonarr.model.QualityProfile;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.parser.ParserText;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;

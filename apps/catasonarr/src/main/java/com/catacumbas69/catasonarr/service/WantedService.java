@@ -1,9 +1,9 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.quality.Qualities;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.quality.Qualities;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;

@@ -1,11 +1,13 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.model.Language;
+import com.catacumbas69.catarr.quality.QualityModel;
+import com.catacumbas69.catarr.service.NotFoundException;
+import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.History;
-import com.catacumbas69.catasonarr.model.Language;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.quality.QualityModel;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;

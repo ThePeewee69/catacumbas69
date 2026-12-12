@@ -8,19 +8,20 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <meta name="theme-color" content="#111827" />
-    <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="catarr/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="main.css" />
     <!-- Each area's script, in this order; main.js, last, starts the page (orch.md decision 165) -->
-    <script src="core/state.js" defer></script>
-    <script src="core/api.js" defer></script>
-    <script src="core/dom.js" defer></script>
+    <script src="app.js" defer></script>
+    <script src="catarr/core/state.js" defer></script>
+    <script src="catarr/core/api.js" defer></script>
+    <script src="catarr/core/dom.js" defer></script>
     <script src="core/format.js" defer></script>
-    <script src="core/tables.js" defer></script>
-    <script src="core/folders.js" defer></script>
-    <script src="core/tooltip.js" defer></script>
+    <script src="catarr/core/tables.js" defer></script>
+    <script src="catarr/core/folders.js" defer></script>
+    <script src="catarr/core/tooltip.js" defer></script>
     <script src="core/problem.js" defer></script>
-    <script src="core/live.js" defer></script>
-    <script src="core/session.js" defer></script>
+    <script src="catarr/core/live.js" defer></script>
+    <script src="catarr/core/session.js" defer></script>
     <script src="core/scores.js" defer></script>
     <script src="series/posters.js" defer></script>
     <script src="series/order.js" defer></script>
@@ -58,7 +59,7 @@
     <script src="settings/plex.js" defer></script>
     <script src="system/tasks.js" defer></script>
     <script src="system/dashboard.js" defer></script>
-    <script src="system/badge.js" defer></script>
+    <script src="catarr/system/badge.js" defer></script>
     <script src="system/backups.js" defer></script>
     <script src="system/health.js" defer></script>
     <script src="main.js" defer></script>
@@ -69,7 +70,7 @@
     <aside class="sidebar">
       <a class="brand" href="#/" aria-label="Catasonarr" data-tip="The series in the library">
         <img src="catasonarr-icon.svg" alt="" width="40" height="40" />
-        <span class="brand-word"><span class="brand-cata">cata</span><span class="brand-sonarr">sonarr</span></span>
+        <span class="brand-word"><span class="brand-cata">cata</span><span class="brand-name">sonarr</span></span>
       </a>
       <nav class="sidebar-nav" aria-label="Pages">
         <a href="#/" data-page="series" data-tip="Every series in the library, with its episodes on the NAS">
@@ -150,7 +151,7 @@
       <header class="topbar">
         <a class="brand brand-small" href="#/" aria-label="Catasonarr" data-tip="The series in the library">
           <img src="catasonarr-icon.svg" alt="" width="32" height="32" />
-          <span class="brand-word"><span class="brand-cata">cata</span><span class="brand-sonarr">sonarr</span></span>
+          <span class="brand-word"><span class="brand-cata">cata</span><span class="brand-name">sonarr</span></span>
         </a>
         <!-- ══ What runs in the background (orch.md decision 153): shown while something runs or waits ══ -->
         <div class="tasks-indicator" data-testid="tasks"></div>

@@ -1,7 +1,9 @@
 package com.catacumbas69.catasonarr.dto;
 
+import com.catacumbas69.catarr.dto.AlternateTitleResource;
+import com.catacumbas69.catarr.dto.MediaCoverResource;
+import com.catacumbas69.catarr.model.Language;
 import com.catacumbas69.catasonarr.model.AddOptions;
-import com.catacumbas69.catasonarr.model.Language;
 import com.catacumbas69.catasonarr.model.Ratings;
 import com.catacumbas69.catasonarr.model.SeriesTitles;
 import com.fasterxml.jackson.annotation.JsonInclude;

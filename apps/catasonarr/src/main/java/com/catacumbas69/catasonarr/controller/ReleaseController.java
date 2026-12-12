@@ -1,22 +1,24 @@
 package com.catacumbas69.catasonarr.controller;
 
+import com.catacumbas69.catarr.controller.RequestActor;
+import com.catacumbas69.catarr.decision.Rejection;
+import com.catacumbas69.catarr.model.ReleaseInfo;
+import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
+import com.catacumbas69.catarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.decision.DownloadDecision;
 import com.catacumbas69.catasonarr.decision.DownloadDecisionMaker;
 import com.catacumbas69.catasonarr.decision.Library;
-import com.catacumbas69.catasonarr.decision.Rejection;
 import com.catacumbas69.catasonarr.decision.RemoteEpisode;
 import com.catacumbas69.catasonarr.download.DownloadService;
 import com.catacumbas69.catasonarr.download.QueueService;
 import com.catacumbas69.catasonarr.indexers.ReleaseSearchService;
 import com.catacumbas69.catasonarr.model.Episode;
-import com.catacumbas69.catasonarr.model.ReleaseInfo;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
-import com.catacumbas69.catasonarr.quality.Qualities;
-import com.catacumbas69.catasonarr.service.BadRequestException;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
-import com.catacumbas69.catasonarr.service.Flow;
-import com.catacumbas69.catasonarr.service.NotFoundException;
+import com.catacumbas69.catasonarr.service.FlowSubjects;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,7 +65,7 @@ public class ReleaseController {
     private final DownloadDecisionMaker decisions;
     private final DownloadService downloads;
     private final Library library;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
     private final Map<String, Live> running = new ConcurrentHashMap<>();
@@ -80,7 +82,7 @@ public class ReleaseController {
      * @param clock the time
      */
     public ReleaseController(ReleaseSearchService search, DownloadDecisionMaker decisions, DownloadService downloads,
-                             Library library, CatasonarrEvents events, Clock clock) {
+                             Library library, CatarrEvents events, Clock clock) {
         this.search = search;
         this.decisions = decisions;
         this.downloads = downloads;
@@ -287,7 +289,7 @@ public class ReleaseController {
             List<Episode> episodes = library.episodes(List.of(episodeId));
             String title = episodes.isEmpty() ? null : library.series(episodes.get(0).seriesId())
                     .map(Series::title).orElse(null);
-            return title == null ? "Episode " + episodeId : Flow.subject(title, episodes);
+            return title == null ? "Episode " + episodeId : FlowSubjects.subject(title, episodes);
         }
         String title = library.series(seriesId).map(Series::title)
                 .orElse("Series " + seriesId);

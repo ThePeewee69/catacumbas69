@@ -1,7 +1,8 @@
 package com.catacumbas69.catasonarr.media;
 
+import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.model.Settings;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
+import com.catacumbas69.catasonarr.service.CatasonarrActor;
 import com.catacumbas69.catasonarr.service.SettingsService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -31,7 +32,7 @@ public class RecycleBin {
     private static final Logger LOG = LoggerFactory.getLogger(RecycleBin.class);
 
     private final SettingsService settings;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
 
     /**
@@ -41,7 +42,7 @@ public class RecycleBin {
      * @param events events
      * @param clock the time
      */
-    public RecycleBin(SettingsService settings, CatasonarrEvents events, Clock clock) {
+    public RecycleBin(SettingsService settings, CatarrEvents events, Clock clock) {
         this.settings = settings;
         this.events = events;
         this.clock = clock;
@@ -129,7 +130,7 @@ public class RecycleBin {
         if (deleted.get() > 0) {
             LOG.info("Deleted {} files older than {} days from the recycle bin", deleted.get(),
                     s.recycleBinCleanupDays());
-            events.action("recyclebin", "cleaned", s.recycleBin(), CatasonarrEvents.SELF,
+            events.action("recyclebin", "cleaned", s.recycleBin(), CatasonarrActor.SELF,
                     Map.of("deleted", deleted.get(), "days", s.recycleBinCleanupDays()));
         }
         return deleted.get() + " files older than " + s.recycleBinCleanupDays() + " days deleted";

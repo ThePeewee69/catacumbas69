@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.parser;
 
-import com.catacumbas69.catasonarr.quality.Qualities;
+import com.catacumbas69.catarr.parser.ParserText;
+import com.catacumbas69.catarr.quality.Qualities;
 
 /**
  * Whether a title is a scene release's name, translated from Sonarr 4.0.20's {@code SceneChecker.cs} (GPL-3.0):

@@ -1,5 +1,11 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
+import com.catacumbas69.catarr.service.NotFoundException;
+import com.catacumbas69.catarr.service.Sequences;
+import com.catacumbas69.catarr.tasks.TaskTracker;
 import com.catacumbas69.catasonarr.download.TrackedDownloadService;
 import com.catacumbas69.catasonarr.indexers.AutomaticSearch;
 import com.catacumbas69.catasonarr.media.DiskScan;
@@ -9,7 +15,6 @@ import com.catacumbas69.catasonarr.media.RenameService;
 import com.catacumbas69.catasonarr.model.AddOptions;
 import com.catacumbas69.catasonarr.model.Command;
 import com.catacumbas69.catasonarr.model.Series;
-import com.catacumbas69.catasonarr.tasks.TaskTracker;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -65,7 +70,7 @@ public class CommandService implements AutoCloseable {
     private final DiskScan disk;
     private final AutomaticSearch search;
     private final TrackedDownloadService downloads;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final Clock clock;
     private final MediaCoverService covers;
     private final RenameService rename;
@@ -98,7 +103,7 @@ public class CommandService implements AutoCloseable {
     @SuppressWarnings("checkstyle:parameternumber")
     public CommandService(MongoTemplate mongo, Sequences sequences, SeriesService series, SeriesRefresher refresher,
                           DiskScan disk, @Lazy AutomaticSearch search, @Lazy TrackedDownloadService downloads,
-                          CatasonarrEvents events, Clock clock, MediaCoverService covers, RenameService rename,
+                          CatarrEvents events, Clock clock, MediaCoverService covers, RenameService rename,
                           TaskTracker tracker, FixMatch fixMatch) {
         this.mongo = mongo;
         this.sequences = sequences;

@@ -1,5 +1,8 @@
 package com.catacumbas69.catasonarr.media;
 
+import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catarr.service.CatarrEvents;
+import com.catacumbas69.catarr.service.Flow;
 import com.catacumbas69.catasonarr.decision.ReleaseMatcher;
 import com.catacumbas69.catasonarr.metadata.MetadataService;
 import com.catacumbas69.catasonarr.metadata.SeriesInfo;
@@ -9,10 +12,7 @@ import com.catacumbas69.catasonarr.model.MediaCover;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
 import com.catacumbas69.catasonarr.parser.Parser;
-import com.catacumbas69.catasonarr.service.BadRequestException;
-import com.catacumbas69.catasonarr.service.CatasonarrEvents;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
-import com.catacumbas69.catasonarr.service.Flow;
 import com.catacumbas69.catasonarr.service.MatchSuspects;
 import com.catacumbas69.catasonarr.service.SeriesService;
 import com.catacumbas69.catasonarr.service.WantedStale;
@@ -99,7 +99,7 @@ public class FixMatch {
     private final EpisodeImporter importer;
     private final RecycleBin recycleBin;
     private final MetadataService metadata;
-    private final CatasonarrEvents events;
+    private final CatarrEvents events;
     private final MatchSuspects suspects;
 
     /**
@@ -115,7 +115,7 @@ public class FixMatch {
      * @param suspects the series that seem to be in another's folder, seen again here
      */
     public FixMatch(SeriesService series, EpisodeFileService files, ReleaseMatcher matcher, EpisodeImporter importer,
-                    RecycleBin recycleBin, MetadataService metadata, CatasonarrEvents events,
+                    RecycleBin recycleBin, MetadataService metadata, CatarrEvents events,
                     MatchSuspects suspects) {
         this.series = series;
         this.files = files;
@@ -186,7 +186,7 @@ public class FixMatch {
             files.bySeries(gets.id()).forEach(f -> files.delete(f.id())); // they stay on the NAS, in its old folder
             Series now = series.repoint(gets.id(), folder.toString(), actor);
             Outcome outcome = settle(now, List.of(), was, null, actor);
-            events.wantedStale(WantedStale.manySeries(Set.of(now.id()), "fix match of " + now.title(), actor));
+            events.tell(WantedStale.manySeries(Set.of(now.id()), "fix match of " + now.title(), actor));
             return List.of(outcome);
         });
     }
@@ -221,7 +221,7 @@ public class FixMatch {
         }
         Set<Integer> touched = outcomes.stream().filter(o -> !o.removed()).map(Outcome::seriesId)
                 .collect(Collectors.toSet());
-        events.wantedStale(WantedStale.manySeries(touched, "fix match of " + had.title(), actor));
+        events.tell(WantedStale.manySeries(touched, "fix match of " + had.title(), actor));
         return outcomes;
     }
 
