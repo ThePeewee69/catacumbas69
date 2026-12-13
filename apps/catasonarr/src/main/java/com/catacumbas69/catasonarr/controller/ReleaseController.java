@@ -212,8 +212,8 @@ public class ReleaseController {
      * @param episodeId the episode
      * @param seriesId the series, with {@code seasonNumber}
      * @param seasonNumber the season
-     * @return {@code seriesId}, {@code seriesTitle}, {@code term}, {@code suffix} (what follows the title in it, e.g. {@code S01}) and
-     *     {@code titles} (each {@code title} and {@code kind})
+     * @return {@code seriesId}, {@code seriesTitle}, {@code term}, {@code suffix} (what follows the title in it,
+     *     e.g. {@code S01}) and {@code titles} (each {@code title} and {@code kind})
      */
     @Operation(summary = "The interactive search's text and the series' titles (Catasonarr's own)")
     @GetMapping("/api/v1/release/terms")
