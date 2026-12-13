@@ -6,6 +6,7 @@ import com.catacumbas69.catarr.download.TorrentFiles;
 import com.catacumbas69.catarr.indexers.IndexerService;
 import com.catacumbas69.catarr.model.DownloadClient;
 import com.catacumbas69.catarr.model.Indexer;
+import com.catacumbas69.catarr.model.Language;
 import com.catacumbas69.catarr.model.ReleaseInfo;
 import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catarr.service.Flow;
@@ -100,20 +101,41 @@ public class DownloadService {
      * @throws NoClientException when no client is enabled for the series
      */
     public String grab(RemoteEpisode remote, String actor) {
+        return grab(remote, actor, null);
+    }
+
+    /**
+     * Grabs a release with the download client someone chose (orch.md decision 183).
+     *
+     * @param remote the release with its series and episodes
+     * @param actor who grabbed it
+     * @param clientId the download client, or {@code null} to pick it as usual (tags, indexer)
+     * @return the download's id (the torrent's hash)
+     * @throws NoClientException when that client is missing or off, or no client is enabled for the series
+     */
+    public String grab(RemoteEpisode remote, String actor, Integer clientId) {
         // The search's flow; or, for a release held back, the flow it was held in (decision 156); or a new one
         String flow = Flow.current() != null ? Flow.current()
                 : pending.flowOf(remote.series.id(), remote.release.title(), remote.release.indexerId())
                 .orElseGet(Flow::newId);
-        return Flow.with(flow, () -> grabInFlow(remote, actor, flow));
+        return Flow.with(flow, () -> grabInFlow(remote, actor, flow, clientId));
     }
 
-    private String grabInFlow(RemoteEpisode remote, String actor, String flow) {
+    private DownloadClient client(RemoteEpisode remote, int indexerClient, Integer clientId) {
+        if (clientId != null) {
+            return clients.find(clientId).filter(DownloadClient::enable)
+                    .orElseThrow(() -> new NoClientException("Download client " + clientId + " is missing or off"));
+        }
+        java.util.Set<Integer> seriesTags = remote.series.tags() == null ? java.util.Set.of() : remote.series.tags();
+        return clients.pick(seriesTags, indexerClient)
+                .orElseThrow(() -> new NoClientException(clients.whyNone(seriesTags, indexerClient)));
+    }
+
+    private String grabInFlow(RemoteEpisode remote, String actor, String flow, Integer clientId) {
         ReleaseInfo release = remote.release;
         Optional<Indexer> indexer = release.indexerId() == 0 ? Optional.empty() : indexers.find(release.indexerId());
         int indexerClient = indexer.map(Indexer::downloadClientId).orElse(0);
-        java.util.Set<Integer> seriesTags = remote.series.tags() == null ? java.util.Set.of() : remote.series.tags();
-        DownloadClient client = clients.pick(seriesTags, indexerClient)
-                .orElseThrow(() -> new NoClientException(clients.whyNone(seriesTags, indexerClient)));
+        DownloadClient client = client(remote, indexerClient, clientId);
         TorrentClient impl = clients.implementation(client);
 
         Torrent torrent = fetch(release);
@@ -163,6 +185,12 @@ public class DownloadService {
         details.put("size", release.size());
         details.put("customFormatScore", remote.customFormatScore);
         details.put("releaseSource", remote.releaseSource);
+        if (remote.chosen) {
+            // Its episodes, quality and languages chosen by hand (decision 183)
+            details.put("chosen", true);
+            details.put("languages", remote.languages.stream().map(Language::name).toList());
+            details.put("downloadClientChosen", clientId != null);
+        }
         String subject = FlowSubjects.subject(remote.series.title(), remote.episodes);
         events.action("release", "grabbed", subject, actor, details);
         tellAdded(client, torrent, remote, subject, ratio, seedTime, actor);

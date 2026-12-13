@@ -256,3 +256,26 @@ table.activity.releases th {
   color: var(--muted);
   text-decoration: line-through;
 }
+
+/* Orch.md decision 183: choosing what a release is before grabbing it */
+.choose-episodes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.choose-episodes label {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  cursor: pointer;
+}
+
+.choose-languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}

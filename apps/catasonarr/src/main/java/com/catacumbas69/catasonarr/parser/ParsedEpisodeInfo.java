@@ -60,6 +60,38 @@ public final class ParsedEpisodeInfo {
     public Integer dailyPart;
 
     /**
+     * A copy, to change without changing this one (orch.md decision 183).
+     *
+     * @return the copy
+     */
+    public ParsedEpisodeInfo copy() {
+        ParsedEpisodeInfo c = new ParsedEpisodeInfo();
+        c.releaseTitle = releaseTitle;
+        c.seriesTitle = seriesTitle;
+        c.seriesTitleInfo = seriesTitleInfo;
+        c.quality = quality;
+        c.seasonNumber = seasonNumber;
+        c.episodeNumbers = episodeNumbers.clone();
+        c.absoluteEpisodeNumbers = absoluteEpisodeNumbers.clone();
+        c.specialAbsoluteEpisodeNumbers = specialAbsoluteEpisodeNumbers.clone();
+        c.airDate = airDate;
+        c.languages = new ArrayList<>(languages);
+        c.fullSeason = fullSeason;
+        c.isPartialSeason = isPartialSeason;
+        c.isMultiSeason = isMultiSeason;
+        c.isSeasonExtra = isSeasonExtra;
+        c.isSplitEpisode = isSplitEpisode;
+        c.isMiniSeries = isMiniSeries;
+        c.special = special;
+        c.releaseGroup = releaseGroup;
+        c.releaseHash = releaseHash;
+        c.seasonPart = seasonPart;
+        c.releaseTokens = releaseTokens;
+        c.dailyPart = dailyPart;
+        return c;
+    }
+
+    /**
      * Whether it is a daily release (by air date).
      *
      * @return whether it has an air date

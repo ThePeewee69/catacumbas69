@@ -156,6 +156,26 @@ public class DownloadDecisionMaker {
     }
 
     /**
+     * The decision on a release whose episodes, quality or languages someone chose (orch.md decision 183): its
+     * custom formats, their score and every rule, as for a release recognised by its name.
+     *
+     * @param r the release, with its series and episodes
+     * @param criteria what it is grabbed for
+     * @return the decision
+     */
+    public DownloadDecision decideChosen(RemoteEpisode r, SearchCriteria criteria) {
+        Settings s = settings.get();
+        r.profile = library.profile(r.series);
+        r.customFormats = formats.forRelease(r);
+        r.customFormatScore = r.profile == null ? 0 : ProfileQualities.score(r.profile, r.customFormats);
+        List<Rejection> reasons = evaluate(specs, r, criteria, s);
+        if (reasons.isEmpty()) {
+            reasons = evaluate(diskSpecs, r, criteria, s);
+        }
+        return new DownloadDecision(r, reasons);
+    }
+
+    /**
      * The decisions sorted best first within each series, as Sonarr's prioritization.
      *
      * @param decisions the decisions

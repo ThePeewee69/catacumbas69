@@ -209,6 +209,177 @@ async function searchBar(query, bar, run) {
   );
 }
 
+/**
+ * Grabs a release whose episodes its name did not say (orch.md decision 183, Sonarr's Override and grab): the
+ * episodes of the series searched, its quality, languages and download client are chosen; the rules are asked with
+ * what was chosen, and if they reject it the grab is confirmed first.
+ *
+ * @param {string} query episodeId=… or seriesId=…&seasonNumber=… of the search
+ * @param {object} r the release
+ * @param {function(): void} grabbed called once it is grabbed
+ */
+async function chooseAndGrab(query, r, grabbed) {
+  let terms;
+  let episodes;
+  let definitions;
+  let languages;
+  let clients;
+  try {
+    terms = await api('GET', `/api/v1/release/terms?${query}`);
+    [episodes, definitions, languages, clients] = await Promise.all([
+      api('GET', `/api/v3/episode?seriesId=${terms.seriesId}`),
+      api('GET', '/api/v3/qualitydefinition'),
+      api('GET', '/api/v3/language'),
+      api('GET', '/api/v3/downloadclient'),
+    ]);
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
+  const asked = new URLSearchParams(query);
+  const askedEpisode = episodes.find((e) => String(e.id) === asked.get('episodeId'));
+  const seasons = [...new Set(episodes.map((e) => e.seasonNumber))].sort((a, b) => a - b);
+  const readSeason = seasons.includes(r.seasonNumber) && r.seasonNumber > 0 ? r.seasonNumber : null;
+  const firstSeason = readSeason ?? (askedEpisode ? askedEpisode.seasonNumber : Number(asked.get('seasonNumber')));
+  const season = select(
+    seasons.map((n) => [n, n === 0 ? 'Specials' : `Season ${n}`]),
+    firstSeason,
+    { tip: 'The season of the release' },
+  );
+  const ticks = new Map();
+  const list = el('div', { className: 'choose-episodes' });
+  const all = tickBox(false, 'Every episode of the season: a season pack');
+  const drawEpisodes = (first) => {
+    const n = Number(season.value);
+    const ofSeason = episodes.filter((e) => e.seasonNumber === n).sort((a, b) => a.episodeNumber - b.episodeNumber);
+    const read = first && readSeason === n ? r.episodeNumbers || [] : [];
+    const wanted = (e) => {
+      if (!first) {
+        return false;
+      }
+      if (read.length) {
+        return read.includes(e.episodeNumber);
+      }
+      return askedEpisode ? askedEpisode.id === e.id : r.fullSeason || !askedEpisode;
+    };
+    ticks.clear();
+    list.replaceChildren(
+      ...ofSeason.map((e) => {
+        const tick = tickBox(wanted(e), `${e.title || 'Episode'}`);
+        tick.id = `choose-ep-${e.id}`;
+        tick.addEventListener('change', () => {
+          all.checked = [...ticks.values()].every((t) => t.checked);
+        });
+        ticks.set(e.id, tick);
+        return el('label', { htmlFor: tick.id }, [
+          tick,
+          `${String(e.episodeNumber).padStart(2, '0')} ${e.title || ''}`.trim(),
+        ]);
+      }),
+    );
+    all.checked = ticks.size > 0 && [...ticks.values()].every((t) => t.checked);
+  };
+  all.addEventListener('change', () => ticks.forEach((t) => (t.checked = all.checked)));
+  season.addEventListener('change', () => drawEpisodes(false));
+  drawEpisodes(true);
+  const quality = select(
+    [...definitions].sort((a, b) => a.weight - b.weight).map((d) => [d.quality.id, d.title || d.quality.name]),
+    r.quality?.quality?.id ?? 0,
+    { tip: 'The quality of the release, if its name does not say it right' },
+  );
+  const chosenLanguages = new Map((r.languages || []).map((l) => [l.id, l]));
+  const languageChips = el('span', { className: 'choose-languages' });
+  const addLanguage = select([['', 'Add…'], ...languages.map((l) => [l.id, l.name])], '', {
+    tip: 'Add a language of the release',
+  });
+  const drawLanguages = () =>
+    languageChips.replaceChildren(
+      ...[...chosenLanguages.values()].map((l) =>
+        el('span', { className: 'filter-chip' }, [
+          l.name,
+          el('button', {
+            type: 'button',
+            className: 'filter-chip-x',
+            textContent: '×',
+            'aria-label': `Remove ${l.name}`,
+            onclick: () => {
+              chosenLanguages.delete(l.id);
+              drawLanguages();
+            },
+          }),
+        ]),
+      ),
+      addLanguage,
+    );
+  addLanguage.addEventListener('change', () => {
+    const l = languages.find((x) => String(x.id) === addLanguage.value);
+    if (l) {
+      // A language known replaces Unknown
+      chosenLanguages.delete(0);
+      chosenLanguages.set(l.id, l);
+    }
+    addLanguage.value = '';
+    drawLanguages();
+  });
+  drawLanguages();
+  const client = select(
+    [['', 'As usual (tags and indexer)'], ...clients.filter((c) => c.enable).map((c) => [c.id, c.name])],
+    '',
+    { tip: 'The download client for this grab only' },
+  );
+  const go = async () => {
+    const episodeIds = [...ticks].filter(([, t]) => t.checked).map(([id]) => id);
+    if (!episodeIds.length) {
+      toast('Choose one or more episodes', true);
+      return;
+    }
+    const body = {
+      guid: r.guid,
+      indexerId: r.indexerId,
+      shouldOverride: true,
+      seriesId: terms.seriesId,
+      episodeIds,
+      quality: { quality: { id: Number(quality.value) }, revision: r.quality?.revision },
+      languages: [...chosenLanguages.values()],
+      downloadClientId: client.value ? Number(client.value) : null,
+    };
+    try {
+      const check = await api('POST', '/api/v1/release/check', body);
+      if (!check.approved && !window.confirm(`Grab it anyway?\n\n${check.rejections.join('\n')}`)) {
+        return;
+      }
+      await api('POST', '/api/v3/release', body);
+      dialog.close();
+      grabbed();
+      toast(`Grabbed ${r.title}`);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const dialog = modal(`Choose what ${r.title} is`, [
+    el('p', {
+      className: 'muted small',
+      textContent: 'Its name does not say which episodes it has: choose them, and its quality and languages.',
+    }),
+    el('div', { className: 'form' }, [
+      el('label', { textContent: 'Series' }),
+      el('span', { textContent: terms.seriesTitle }),
+      ...formRow('Season', season),
+      ...formRow('Every episode', all),
+      el('label', { textContent: 'Episodes' }),
+      list,
+      ...formRow('Quality', quality),
+      el('label', { textContent: 'Languages' }),
+      languageChips,
+      ...formRow('Download client', client),
+    ]),
+    el('div', { className: 'browser-actions' }, [
+      button('Cancel', 'Grab nothing', () => dialog.close()),
+      button('Grab', 'Check it with what was chosen, then grab it', go, 'primary'),
+    ]),
+  ]);
+}
+
 /** What each kind of title is called in the list (orch.md decision 181). */
 const TITLE_KINDS = {
   saved: 'saved',
@@ -296,6 +467,11 @@ async function releaseSearch(query, search, body, gone) {
     return;
   }
   const grab = async (r, row) => {
+    if (!r.downloadAllowed) {
+      // Its series or episodes not recognised: chosen by hand, as Sonarr's Override and grab (decision 183)
+      chooseAndGrab(query, r, () => row.classList.add('grabbed'));
+      return;
+    }
     if (r.rejections.length && !window.confirm(`Grab it anyway?\n\n${r.rejections.join('\n')}`)) {
       return;
     }

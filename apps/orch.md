@@ -842,6 +842,9 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-13, choosing what a release is before grabbing it** (decision 183): a release the interactive search
+  could not tie to episodes opens a choice (the season and episodes of the series searched, quality, languages,
+  download client) instead of an error; the rules are asked again and a rejection is confirmed.
 - **2026-12-12, catarr stays a library for now** (decision 182): catarr as a service of its own, answering both
   apps, was weighed; it stays a library until Catasonarr and Cataradarr are stable, then is looked at again.
 - **2026-12-12, the interactive search's filter and search** (decision 181): a filter over every column; the search
@@ -3028,3 +3031,19 @@ Catasonarr (2026-11-21):
      (Hugo); once **both apps are stable**, this is looked at again (Hugo), first for what needs state shared for
      real (indexers' health, the download clients followed, Plex), for instance over Pulsar topics. Decision 180's
      boundary (`ProfileRules`, `Jobs`, `CatarrEvents`, the collection prefix) is the one a service would have.
+
+183. **Choosing what a release is before grabbing it.** Hugo: a release the interactive search could not tie to the
+     series (*Sailor Moon - A Navegante da Lua - S01*, *Unknown Series*) could not be grabbed: *Unable to parse
+     episodes in the release, will need to be manually provided*, and nothing went to the download client. Of three
+     ways (choose by hand as Sonarr v4's *Override and grab*, assume what was searched, leave it) Hugo chose the first,
+     with his answers: (a) **only when the grab would fail** (Hugo): *Grab* on a release with no series or episodes
+     (`downloadAllowed` false) opens the choice instead of the error; (b) **only the series searched** (Hugo): shown,
+     not chosen; the season (the one its name says, else the one searched) and its episodes, *Every episode* for a
+     season pack; (c) also its **quality, languages and download client** (Hugo): the quality from Sonarr's
+     definitions, the languages as chips (one added replaces *Unknown*), the client *As usual (tags and indexer)* or
+     one of those on, for this grab only; (d) **the rules asked again, and a rejection confirmed** (Hugo):
+     `POST /api/v1/release/check` (Catasonarr's own) decides on the release as chosen (custom formats, score, every
+     rule); if rejected, *Grab it anyway?* with why; then `POST /api/v3/release` with Sonarr v4's `shouldOverride`,
+     `seriesId`, `episodeIds`, `quality`, `languages` and `downloadClientId`, which grabs without asking the rules
+     again, as Sonarr. The release found is left as it was (`ReleaseChoice` makes a copy); the grab's event and
+     history carry `chosen`. The interactive search's `terms` also answer `seriesTitle`.

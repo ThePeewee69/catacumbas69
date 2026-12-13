@@ -39,6 +39,8 @@ public final class RemoteEpisode {
      * {@code InteractiveSearch}.
      */
     public String releaseSource = "Rss";
+    /** Whether someone chose its episodes, quality or languages (orch.md decision 183). */
+    public boolean chosen;
 
     /**
      * Its episodes' ids.

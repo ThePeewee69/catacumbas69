@@ -121,11 +121,12 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `/api/v3/indexer` (+ `schema`, `test`, `testall`, `?forceSave=true`) | Torznab indexers; Prowlarr adds and updates them. The API key shows as `********`. The schema also lists Newznab and `test` passes a Newznab one untested, for Prowlarr's app test; a Newznab indexer is never kept (decision 124) |
 | `/api/v3/downloadclient` (+ `schema`, `test`, `testall`) | qBittorrent and Transmission, each with the category `catasonarr`; passwords show as `********` |
 | `/api/v3/releaseprofile`, `/api/v3/delayprofile` (+ `PUT reorder/{id}?after=`), `/api/v3/remotepathmapping` | Release and delay profiles, remote path mappings |
-| `GET /api/v3/release?episodeId=` or `?seriesId=&seasonNumber=`, `POST /api/v3/release` | The interactive search: every release with its decision and rejections; grab one (kept 30 min). It waits at most 45 s for the indexers (decision 131) |
+| `GET /api/v3/release?episodeId=` or `?seriesId=&seasonNumber=`, `POST /api/v3/release` | The interactive search: every release with its decision and rejections; grab one (kept 30 min). It waits at most 45 s for the indexers (decision 131). With Sonarr v4's `shouldOverride`: the episodes (of the series searched only), quality, languages and download client chosen (decision 183) |
 | `GET /api/v1/release?episodeId=` or `?seriesId=&seasonNumber=` | Catasonarr's own, for the page (decision 131): the same releases, and how each indexer answered (`ok`, `failed`, `timedOut`, `disabled`, with the message and until when) |
 | `GET/PUT /api/v1/jackett`, `POST /api/v1/jackett/apikey`, `/test`, `/sync` | Catasonarr's own, for Settings → Indexers → Jackett (decision 132): the address, the API key (`********`, never shown; read from Jackett), whether its indexers are kept, the last sync; Dex session only |
 | `POST /api/v1/release/search?episodeId=` or `?seriesId=&seasonNumber=`, `GET /api/v1/release/search/{id}`, `POST …/{id}/stop` | Catasonarr's own, for the page (decision 133): start an interactive search, read it while it runs (each indexer as it answers, the releases once done), stop waiting. With `&term=`, that text is searched as written (decision 181) |
-| `GET /api/v1/release/terms?episodeId=` or `?seriesId=&seasonNumber=` | Catasonarr's own (decision 181): what the search's field shows at first, and the series' titles to pick (saved, goes by, original, pt-PT, English, TVmaze, alternates) |
+| `GET /api/v1/release/terms?episodeId=` or `?seriesId=&seasonNumber=` | Catasonarr's own (decision 181): what the search's field shows at first, the series (`seriesId`, `seriesTitle`), and its titles to pick (saved, goes by, original, pt-PT, English, TVmaze, alternates) |
+| `POST /api/v1/release/check` | Catasonarr's own (decision 183): the decision on a release of the last interactive search with its episodes, quality and languages chosen (body as `POST /api/v3/release` with `shouldOverride`) |
 | `GET`, `POST`, `DELETE /api/v1/series/{id}/search-terms` | Catasonarr's own (decision 181): the titles saved to search a series by, first; `POST {term}` leaves out a season or episode at its end, `DELETE ?term=`; audited |
 | `GET /api/v3/indexerstatus` | Each indexer's health (decisions 131 and 134): until when it is left out and why, and its last test (when, passed, why not) |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now; `/bulk` takes `{"ids": [...]}` (decision 156) |
@@ -227,7 +228,9 @@ The interactive search shows each indexer as it answers (and how long it took), 
 waiting* decides on what came (decision 133). Its field (decision 181) changes the search: left as it came, the usual
 search; changed, the text is sent as written; *Titles ▾* picks one of the series' titles, and *Save for the series*
 keeps it to be searched first by every search after (never to recognise a release); *Filter* keeps the releases with
-every word written, in any column. Saved titles are forgotten there (×) or in *Edit* (*Search titles*).
+every word written, in any column. Saved titles are forgotten there (×) or in *Edit* (*Search titles*). *Grab* on a release whose name does not say its
+episodes (*Unknown Series*, decision 183) asks for them instead: the season and episodes of the series searched, its
+quality, languages and download client; the rules are asked with what was chosen, and a rejection is confirmed.
 
 **Activity** (decision 122): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
 release now; a tick per item, one for all and *Select a series…*, then **Grab selected** or **Remove selected…**,

@@ -2,8 +2,12 @@ package com.catacumbas69.catasonarr.controller;
 
 import com.catacumbas69.catarr.controller.RequestActor;
 import com.catacumbas69.catarr.decision.Rejection;
+import com.catacumbas69.catarr.model.Language;
+import com.catacumbas69.catarr.model.Languages;
 import com.catacumbas69.catarr.model.ReleaseInfo;
 import com.catacumbas69.catarr.quality.Qualities;
+import com.catacumbas69.catarr.quality.QualityModel;
+import com.catacumbas69.catarr.quality.Revision;
 import com.catacumbas69.catarr.service.BadRequestException;
 import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catarr.service.Flow;
@@ -11,6 +15,7 @@ import com.catacumbas69.catarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.decision.DownloadDecision;
 import com.catacumbas69.catasonarr.decision.DownloadDecisionMaker;
 import com.catacumbas69.catasonarr.decision.Library;
+import com.catacumbas69.catasonarr.decision.ReleaseChoice;
 import com.catacumbas69.catasonarr.decision.RemoteEpisode;
 import com.catacumbas69.catasonarr.download.DownloadService;
 import com.catacumbas69.catasonarr.download.QueueService;
@@ -55,11 +60,12 @@ public class ReleaseController {
 
     private static final Duration KEEP = Duration.ofMinutes(30);
 
-    private record Cached(RemoteEpisode remote, Instant at, String trackingId) {
+    /** A release found, for the grab: its flow and the series searched (decision 183). */
+    private record Cached(RemoteEpisode remote, Instant at, String trackingId, int seriesId) {
     }
 
-    /** A search's answer and its flow. */
-    private record Found(ReleaseSearchService.Search search, String trackingId) {
+    /** A search's answer, its flow and the series searched. */
+    private record Found(ReleaseSearchService.Search search, String trackingId, int seriesId) {
     }
 
     private final ReleaseSearchService search;
@@ -110,7 +116,7 @@ public class ReleaseController {
                                             Principal principal, HttpServletRequest request) {
         Found found = run(episodeId, seriesId, seasonNumber, null, ReleaseSearchService.Progress.NONE,
                 RequestActor.of(principal, request));
-        return resources(found.search().decisions(), found.trackingId());
+        return resources(found.search().decisions(), found.trackingId(), found.seriesId());
     }
 
     /**
@@ -133,7 +139,7 @@ public class ReleaseController {
         Found found = run(episodeId, seriesId, seasonNumber, null, ReleaseSearchService.Progress.NONE,
                 RequestActor.of(principal, request));
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("releases", resources(found.search().decisions(), found.trackingId()));
+        out.put("releases", resources(found.search().decisions(), found.trackingId(), found.seriesId()));
         out.put("indexers", found.search().indexers());
         return out;
     }
@@ -168,7 +174,7 @@ public class ReleaseController {
             try {
                 Found found = run(episodeId, seriesId, seasonNumber, term, l, actor);
                 found.search().indexers().forEach(l::answered);
-                l.releases = resources(found.search().decisions(), found.trackingId());
+                l.releases = resources(found.search().decisions(), found.trackingId(), found.seriesId());
             } catch (RuntimeException e) {
                 l.error = String.valueOf(e.getMessage());
             } finally {
@@ -206,7 +212,7 @@ public class ReleaseController {
      * @param episodeId the episode
      * @param seriesId the series, with {@code seasonNumber}
      * @param seasonNumber the season
-     * @return {@code seriesId}, {@code term}, {@code suffix} (what follows the title in it, e.g. {@code S01}) and
+     * @return {@code seriesId}, {@code seriesTitle}, {@code term}, {@code suffix} (what follows the title in it, e.g. {@code S01}) and
      *     {@code titles} (each {@code title} and {@code kind})
      */
     @Operation(summary = "The interactive search's text and the series' titles (Catasonarr's own)")
@@ -221,6 +227,7 @@ public class ReleaseController {
         Series series = library.series(id).orElseThrow(() -> new NotFoundException("Series " + id));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("seriesId", id);
+        out.put("seriesTitle", series.title());
         String term = ReleaseSearchService.defaultTerm(series, episode, seasonNumber == null ? 0 : seasonNumber);
         String title = ReleaseSearchService.defaultTerm(series, null, 0).replaceFirst(" S00$", "");
         out.put("term", term);
@@ -308,7 +315,7 @@ public class ReleaseController {
                 details.put("outcome", "completed");
                 details.put("releases", found.decisions().size());
                 details.put("approved", found.decisions().stream().filter(DownloadDecision::approved).count());
-                return new Found(found, flow);
+                return new Found(found, flow, episodeId != null ? seriesOf(episodeId) : seriesId);
             } catch (RuntimeException e) {
                 details.put("outcome", "failed");
                 details.put("message", String.valueOf(e.getMessage()));
@@ -332,23 +339,30 @@ public class ReleaseController {
         return String.format("%s S%02d", title, seasonNumber);
     }
 
-    private List<Map<String, Object>> resources(List<DownloadDecision> found, String trackingId) {
+    private int seriesOf(int episodeId) {
+        return library.episodes(List.of(episodeId)).stream().findFirst().map(Episode::seriesId).orElse(0);
+    }
+
+    private List<Map<String, Object>> resources(List<DownloadDecision> found, String trackingId, int seriesId) {
         Instant now = clock.instant();
         cache.values().removeIf(c -> c.at().plus(KEEP).isBefore(now));
         List<Map<String, Object>> out = new ArrayList<>();
         int weight = found.size();
         for (DownloadDecision d : decisions.prioritize(found)) {
             RemoteEpisode r = d.remoteEpisode();
-            cache.put(key(r.release.guid(), r.release.indexerId()), new Cached(r, now, trackingId));
+            cache.put(key(r.release.guid(), r.release.indexerId()), new Cached(r, now, trackingId, seriesId));
             out.add(resource(d, weight--, now));
         }
         return out;
     }
 
     /**
-     * Grabs a release found by the last interactive search.
+     * Grabs a release found by the last interactive search. With {@code shouldOverride} (Sonarr v4's <i>Override and
+     * grab</i>, orch.md decision 183) the episodes ({@code seriesId}, {@code episodeIds}) are chosen, of the series
+     * searched only, and so may be its {@code quality}, {@code languages} and {@code downloadClientId}; the rules are
+     * not asked again (the page asks {@code /api/v1/release/check} first).
      *
-     * @param body {@code guid} and {@code indexerId}
+     * @param body {@code guid} and {@code indexerId}; with {@code shouldOverride}, what was chosen
      * @param principal who
      * @param request the request
      * @return the release
@@ -363,20 +377,102 @@ public class ReleaseController {
         if (cached == null) {
             throw new NotFoundException("Couldn't find requested release in cache, cache timeout probably expired.");
         }
-        RemoteEpisode remote = cached.remote();
+        boolean chosen = Boolean.TRUE.equals(body.get("shouldOverride"));
+        RemoteEpisode remote = chosen ? chosen(cached, body) : cached.remote();
         if (remote.series == null || remote.episodes.isEmpty()) {
             throw new BadRequestException("guid", "Unable to parse episodes in the release, will need to be"
                     + " manually provided");
         }
         remote.releaseSource = "InteractiveSearch";
         String actor = RequestActor.of(principal, request);
+        Integer clientId = chosen ? positive(body.get("downloadClientId")) : null;
         try {
             // The grab goes on in the search's flow (decision 138)
-            Flow.run(cached.trackingId(), () -> downloads.grab(remote, actor));
+            Flow.run(cached.trackingId(), () -> downloads.grab(remote, actor, clientId));
         } catch (DownloadService.NoClientException e) {
             throw new BadRequestException("downloadClientId", e.getMessage());
         }
         return Map.of("guid", guid, "indexerId", indexerId);
+    }
+
+    /**
+     * What the rules say of a release with the episodes, quality and languages chosen (orch.md decision 183,
+     * Catasonarr's own): asked before {@code POST /api/v3/release} with {@code shouldOverride}, so the page shows
+     * why it would be rejected and asks before grabbing it anyway.
+     *
+     * @param body as {@code POST /api/v3/release} with {@code shouldOverride}
+     * @return {@code approved}, {@code rejections}, {@code customFormats}, {@code customFormatScore}, {@code quality}
+     */
+    @Operation(summary = "Decide on a release with its episodes chosen (Catasonarr's own)")
+    @PostMapping("/api/v1/release/check")
+    public Map<String, Object> check(@RequestBody Map<String, Object> body) {
+        String guid = String.valueOf(body.get("guid"));
+        int indexerId = body.get("indexerId") instanceof Number n ? n.intValue() : 0;
+        Cached cached = cache.get(key(guid, indexerId));
+        if (cached == null) {
+            throw new NotFoundException("Couldn't find requested release in cache, cache timeout probably expired.");
+        }
+        RemoteEpisode remote = chosen(cached, body);
+        DownloadDecision d = decisions.decideChosen(remote, ReleaseChoice.criteria(remote));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("approved", d.approved());
+        out.put("rejections", d.rejections().stream().map(Rejection::message).toList());
+        out.put("customFormats", remote.customFormats.stream().map(c -> c.name()).toList());
+        out.put("customFormatScore", remote.customFormatScore);
+        out.put("quality", QueueService.quality(remote.parsed.quality));
+        return out;
+    }
+
+    /** The release found, with what was chosen for it: only episodes of the series searched (decision 183). */
+    private RemoteEpisode chosen(Cached cached, Map<String, Object> body) {
+        Integer seriesId = positive(body.get("seriesId"));
+        if (seriesId == null || seriesId != cached.seriesId()) {
+            throw new BadRequestException("seriesId", "Only episodes of the series searched can be chosen");
+        }
+        Series series = library.series(seriesId).orElseThrow(() -> new NotFoundException("Series " + seriesId));
+        List<Integer> ids = numbers(body.get("episodeIds"));
+        List<Episode> episodes = library.episodes(ids);
+        if (ids.isEmpty() || episodes.size() != ids.size()
+                || episodes.stream().anyMatch(e -> e.seriesId() != seriesId)) {
+            throw new BadRequestException("episodeIds", "Choose one or more episodes of " + series.title());
+        }
+        List<Episode> season = library.season(seriesId, episodes.get(0).seasonNumber());
+        return ReleaseChoice.chosen(cached.remote(), series, episodes, season, quality(body.get("quality")),
+                languages(body.get("languages")));
+    }
+
+    /** {@code {quality: {id}, revision: {...}}} as Sonarr writes it; {@code null} keeps what the name says. */
+    private static QualityModel quality(Object value) {
+        if (!(value instanceof Map<?, ?> m) || !(m.get("quality") instanceof Map<?, ?> q)
+                || !(q.get("id") instanceof Number id)) {
+            return null;
+        }
+        Revision revision = new Revision();
+        if (m.get("revision") instanceof Map<?, ?> r) {
+            revision.version = r.get("version") instanceof Number v ? v.intValue() : 1;
+            revision.real = r.get("real") instanceof Number v ? v.intValue() : 0;
+            revision.isRepack = Boolean.TRUE.equals(r.get("isRepack"));
+        }
+        return new QualityModel(Qualities.quality(id.intValue()), revision);
+    }
+
+    /** {@code [{id, name}]}; {@code null} keeps what the name says. */
+    private static List<Language> languages(Object value) {
+        if (!(value instanceof List<?> list)) {
+            return null;
+        }
+        return list.stream().filter(Map.class::isInstance).map(Map.class::cast)
+                .filter(l -> l.get("id") instanceof Number).map(l -> Languages.byId(((Number) l.get("id")).intValue()))
+                .toList();
+    }
+
+    private static List<Integer> numbers(Object value) {
+        return value instanceof List<?> list ? list.stream().filter(Number.class::isInstance)
+                .map(n -> ((Number) n).intValue()).distinct().toList() : List.of();
+    }
+
+    private static Integer positive(Object value) {
+        return value instanceof Number n && n.intValue() > 0 ? n.intValue() : null;
     }
 
     private static String key(String guid, int indexerId) {
