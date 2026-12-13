@@ -124,7 +124,9 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v3/release?episodeId=` or `?seriesId=&seasonNumber=`, `POST /api/v3/release` | The interactive search: every release with its decision and rejections; grab one (kept 30 min). It waits at most 45 s for the indexers (decision 131) |
 | `GET /api/v1/release?episodeId=` or `?seriesId=&seasonNumber=` | Catasonarr's own, for the page (decision 131): the same releases, and how each indexer answered (`ok`, `failed`, `timedOut`, `disabled`, with the message and until when) |
 | `GET/PUT /api/v1/jackett`, `POST /api/v1/jackett/apikey`, `/test`, `/sync` | Catasonarr's own, for Settings → Indexers → Jackett (decision 132): the address, the API key (`********`, never shown; read from Jackett), whether its indexers are kept, the last sync; Dex session only |
-| `POST /api/v1/release/search?episodeId=` or `?seriesId=&seasonNumber=`, `GET /api/v1/release/search/{id}`, `POST …/{id}/stop` | Catasonarr's own, for the page (decision 133): start an interactive search, read it while it runs (each indexer as it answers, the releases once done), stop waiting |
+| `POST /api/v1/release/search?episodeId=` or `?seriesId=&seasonNumber=`, `GET /api/v1/release/search/{id}`, `POST …/{id}/stop` | Catasonarr's own, for the page (decision 133): start an interactive search, read it while it runs (each indexer as it answers, the releases once done), stop waiting. With `&term=`, that text is searched as written (decision 181) |
+| `GET /api/v1/release/terms?episodeId=` or `?seriesId=&seasonNumber=` | Catasonarr's own (decision 181): what the search's field shows at first, and the series' titles to pick (saved, goes by, original, pt-PT, English, TVmaze, alternates) |
+| `GET`, `POST`, `DELETE /api/v1/series/{id}/search-terms` | Catasonarr's own (decision 181): the titles saved to search a series by, first; `POST {term}` leaves out a season or episode at its end, `DELETE ?term=`; audited |
 | `GET /api/v3/indexerstatus` | Each indexer's health (decisions 131 and 134): until when it is left out and why, and its last test (when, passed, why not) |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now; `/bulk` takes `{"ids": [...]}` (decision 156) |
 | `GET /api/v3/episodefile/sources?episodeFileIds=`; `DELETE /api/v3/episodefile/{id}`, `/bulk` with `removeTorrents`; `GET /api/v3/series/{id}/torrents`; `DELETE /api/v3/series/{id}` with `removeTorrents` | Catasonarr's own (decision 157): the torrent each file came from and whether it is still in its client; a series' torrents in the clients; delete them with the files or the series |
@@ -222,7 +224,10 @@ quarantined*, and **Untested** (new ones); each indexer moves by itself to the t
 OK. Jackett and *RSS and releases* have their own tabs next to them; the tabs and the buttons (*Add Torznab*, *Test
 all*, *Test quarantined*) stay at the top while the page scrolls (decision 142).
 The interactive search shows each indexer as it answers (and how long it took), waits at most 45 s, and *Stop
-waiting* decides on what came (decision 133).
+waiting* decides on what came (decision 133). Its field (decision 181) changes the search: left as it came, the usual
+search; changed, the text is sent as written; *Titles ▾* picks one of the series' titles, and *Save for the series*
+keeps it to be searched first by every search after (never to recognise a release); *Filter* keeps the releases with
+every word written, in any column. Saved titles are forgotten there (×) or in *Edit* (*Search titles*).
 
 **Activity** (decision 122): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
 release now; a tick per item, one for all and *Select a series…*, then **Grab selected** or **Remove selected…**,

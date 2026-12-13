@@ -842,6 +842,11 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-12, catarr stays a library for now** (decision 182): catarr as a service of its own, answering both
+  apps, was weighed; it stays a library until Catasonarr and Cataradarr are stable, then is looked at again.
+- **2026-12-12, the interactive search's filter and search** (decision 181): a filter over every column; the search
+  can be changed (free text, as written) and run again, a series' title picked, and saved for its searches (first,
+  only to search); forgotten from the search or from Edit.
 - **2026-12-12, catarr: what Catasonarr and Cataradarr share** (decision 180): a new library, `apps/catarr`, with
   the parts of Catasonarr that are not series (part A); Catasonarr unchanged outside.
 - **2026-12-08, the subscriptions left behind** (decision 162): Catapulsar's Consumers panel lists the durable
@@ -2990,3 +2995,36 @@ Catasonarr (2026-11-21):
      scripts' names and checks it declares what they call back. (k) catarr's error handler answers for every controller
      under `com.catacumbas69` (catarr's and the app's), as Sonarr does, not for Actuator's or springdoc's; the apps'
      integration tests give Pulsar's settings as `catarr.*`.
+
+181. **The interactive search: a filter, and a search of one's own.** Hugo: the interactive search should have a field
+     to find releases in the list, or to change the search itself. With his answers: (a) **A filter over the list**:
+     every word written must be in some column (name, indexer, size, quality, languages, custom formats, why rejected)
+     (Hugo: all columns); *Only approved* (decision 137) stays, and is the *hide rejected* asked. (b) **The search
+     itself, as free text** (Hugo): above the results, a field with what is searched (the series' title, without marks,
+     and `S01`, `S01E02`, the date of a daily show, the absolute number of an anime, or the special's title); left as it
+     came, *Search* runs the usual search (ids, then every title); changed, the text is sent to the indexers **as
+     written** (Torznab `q=`), with no ids and nothing added, in the same window, the earlier search stopped. (c)
+     **The series' titles to pick** (Hugo: all of them): *Titles ▾* lists the saved ones first, then goes by, original,
+     pt-PT, English, TVmaze and the alternates, once each; picking one puts it in the field with the season or episode.
+     (d) **Saved for the series** (Hugo): *Save for the series* keeps what was searched, without a season or episode at
+     its end (`S01`, `S01E02`, `1x02`, `Season 1`), in the series' `searchTerms`; every search after, automatic or
+     not, asks for the saved titles **first**, then the others. **Only to search** (Hugo): they never recognise a
+     release's series. (e) **Forgotten in both places** (Hugo): × in *Titles ▾*, at once; and in *Edit* (*Search
+     titles*), where × marks it and *Save* forgets it. Saving and forgetting are audited (`series` `updated`).
+     `GET /api/v1/release/terms`, `GET/POST/DELETE /api/v1/series/{id}/search-terms` and `term` on
+     `POST /api/v1/release/search` are Catasonarr's own.
+
+
+182. **catarr stays a library, for now.** Hugo: what if catarr were a Spring Boot app of its own, answering Catasonarr
+     and, later, Cataradarr, with both apps as light as possible and everything they share in one backend? Weighed:
+     **for** it, one place for what both share for real (one indexer quarantine, one download client poller seeing
+     series and films, one TRaSH cache, one Plex sign-in), a fix deployed once, lighter apps, and it fits the cata*
+     services on Pulsar; **against** it, the clients' compatibility that decided 180 (Prowlarr, Overseerr and the
+     others call `/api/v3/indexer`, `/qualityprofile`, `/downloadclient` on each app, with Sonarr's and Radarr's own
+     fields, so each app would become a gateway), each app's own settings (every call and collection would need the
+     app), calls both ways (`ProfileRules`, the tasks; the decision engine in part B grades hundreds of releases a
+     search), one point of failure for both, deployments no longer atomic (catarr's API must accept old and new
+     apps), and one more pod, JVM, image, ArgoCD app, dashboard and alerts. **For now catarr stays a library**
+     (Hugo); once **both apps are stable**, this is looked at again (Hugo), first for what needs state shared for
+     real (indexers' health, the download clients followed, Plex), for instance over Pulsar topics. Decision 180's
+     boundary (`ProfileRules`, `Jobs`, `CatarrEvents`, the collection prefix) is the one a service would have.

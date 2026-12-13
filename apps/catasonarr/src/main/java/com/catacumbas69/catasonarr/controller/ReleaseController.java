@@ -19,6 +19,7 @@ import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
 import com.catacumbas69.catasonarr.service.FlowSubjects;
+import com.catacumbas69.catasonarr.service.SeriesNames;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -107,7 +108,7 @@ public class ReleaseController {
                                             @RequestParam(required = false) Integer seriesId,
                                             @RequestParam(required = false) Integer seasonNumber,
                                             Principal principal, HttpServletRequest request) {
-        Found found = run(episodeId, seriesId, seasonNumber, ReleaseSearchService.Progress.NONE,
+        Found found = run(episodeId, seriesId, seasonNumber, null, ReleaseSearchService.Progress.NONE,
                 RequestActor.of(principal, request));
         return resources(found.search().decisions(), found.trackingId());
     }
@@ -129,7 +130,7 @@ public class ReleaseController {
                                                   @RequestParam(required = false) Integer seriesId,
                                                   @RequestParam(required = false) Integer seasonNumber,
                                                   Principal principal, HttpServletRequest request) {
-        Found found = run(episodeId, seriesId, seasonNumber, ReleaseSearchService.Progress.NONE,
+        Found found = run(episodeId, seriesId, seasonNumber, null, ReleaseSearchService.Progress.NONE,
                 RequestActor.of(principal, request));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("releases", resources(found.search().decisions(), found.trackingId()));
@@ -144,6 +145,7 @@ public class ReleaseController {
      * @param episodeId the episode
      * @param seriesId the series, with {@code seasonNumber}
      * @param seasonNumber the season
+     * @param term what to ask the indexers for instead, as written (orch.md decision 181); none for the usual search
      * @param principal who
      * @param request the request
      * @return {@code id} of the search
@@ -153,6 +155,7 @@ public class ReleaseController {
     public Map<String, Object> start(@RequestParam(required = false) Integer episodeId,
                                      @RequestParam(required = false) Integer seriesId,
                                      @RequestParam(required = false) Integer seasonNumber,
+                                     @RequestParam(required = false) String term,
                                      Principal principal, HttpServletRequest request) {
         check(episodeId, seriesId, seasonNumber);
         String actor = RequestActor.of(principal, request);
@@ -163,7 +166,7 @@ public class ReleaseController {
         running.put(id, l);
         runner.submit(() -> {
             try {
-                Found found = run(episodeId, seriesId, seasonNumber, l, actor);
+                Found found = run(episodeId, seriesId, seasonNumber, term, l, actor);
                 found.search().indexers().forEach(l::answered);
                 l.releases = resources(found.search().decisions(), found.trackingId());
             } catch (RuntimeException e) {
@@ -193,6 +196,36 @@ public class ReleaseController {
                 .sorted(Comparator.comparing(ReleaseSearchService.IndexerOutcome::name, String.CASE_INSENSITIVE_ORDER))
                 .toList());
         out.put("releases", l.done ? l.releases : null);
+        return out;
+    }
+
+    /**
+     * What the interactive search's field offers (orch.md decision 181, Catasonarr's own): the text it starts with,
+     * and the series' titles to choose from, those saved for its searches marked.
+     *
+     * @param episodeId the episode
+     * @param seriesId the series, with {@code seasonNumber}
+     * @param seasonNumber the season
+     * @return {@code seriesId}, {@code term}, {@code suffix} (what follows the title in it, e.g. {@code S01}) and
+     *     {@code titles} (each {@code title} and {@code kind})
+     */
+    @Operation(summary = "The interactive search's text and the series' titles (Catasonarr's own)")
+    @GetMapping("/api/v1/release/terms")
+    public Map<String, Object> terms(@RequestParam(required = false) Integer episodeId,
+                                     @RequestParam(required = false) Integer seriesId,
+                                     @RequestParam(required = false) Integer seasonNumber) {
+        check(episodeId, seriesId, seasonNumber);
+        Episode episode = episodeId == null ? null : library.episodes(List.of(episodeId)).stream().findFirst()
+                .orElseThrow(() -> new NotFoundException("Episode " + episodeId));
+        int id = episode == null ? seriesId : episode.seriesId();
+        Series series = library.series(id).orElseThrow(() -> new NotFoundException("Series " + id));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("seriesId", id);
+        String term = ReleaseSearchService.defaultTerm(series, episode, seasonNumber == null ? 0 : seasonNumber);
+        String title = ReleaseSearchService.defaultTerm(series, null, 0).replaceFirst(" S00$", "");
+        out.put("term", term);
+        out.put("suffix", term.startsWith(title) ? term.substring(title.length()).strip() : "");
+        out.put("titles", SeriesNames.choices(series));
         return out;
     }
 
@@ -252,7 +285,7 @@ public class ReleaseController {
     }
 
     /** Searches in a new flow, told by {@code search.started} and {@code search.finished} (decision 138). */
-    private Found run(Integer episodeId, Integer seriesId, Integer seasonNumber,
+    private Found run(Integer episodeId, Integer seriesId, Integer seasonNumber, String term,
                       ReleaseSearchService.Progress progress, String actor) {
         check(episodeId, seriesId, seasonNumber);
         String flow = Flow.newId();
@@ -262,13 +295,16 @@ public class ReleaseController {
         asked.put("episodeId", episodeId);
         asked.put("seriesId", seriesId);
         asked.put("seasonNumber", seasonNumber);
+        if (term != null && !term.isBlank()) {
+            asked.put("term", term.strip());
+        }
         return Flow.with(flow, () -> {
             events.action("search", "started", subject, actor, asked);
             Map<String, Object> details = new LinkedHashMap<>(asked);
             try {
                 ReleaseSearchService.Search found = episodeId != null
-                        ? search.episode(episodeId, true, true, progress)
-                        : search.season(seriesId, seasonNumber, false, true, true, progress);
+                        ? search.episode(episodeId, true, true, progress, term)
+                        : search.season(seriesId, seasonNumber, false, true, true, progress, term);
                 details.put("outcome", "completed");
                 details.put("releases", found.decisions().size());
                 details.put("approved", found.decisions().stream().filter(DownloadDecision::approved).count());

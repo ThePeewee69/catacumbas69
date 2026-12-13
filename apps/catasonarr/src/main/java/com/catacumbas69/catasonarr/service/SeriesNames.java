@@ -3,9 +3,11 @@ package com.catacumbas69.catasonarr.service;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.SeriesTitles;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -98,13 +100,28 @@ public final class SeriesNames {
     }
 
     /**
-     * Every name a series is known by, the one it goes by first: what the indexers are asked for, one after the
-     * other until one finds releases.
+     * What the indexers are asked for, one after the other until one finds releases: the titles saved for its
+     * searches first (orch.md decision 181), then every name a series is known by, the one it goes by first.
      *
      * @param series the series
      * @return its names, without repeats
      */
     public static List<String> searchTitles(Series series) {
+        Set<String> names = new LinkedHashSet<>();
+        if (series.searchTerms() != null) {
+            series.searchTerms().forEach(term -> add(names, term));
+        }
+        knownTitles(series).forEach(name -> add(names, name));
+        return new ArrayList<>(names);
+    }
+
+    /**
+     * Every name a series is known by, the one it goes by first (not the titles saved for its searches).
+     *
+     * @param series the series
+     * @return its names, without repeats
+     */
+    public static List<String> knownTitles(Series series) {
         Set<String> names = new LinkedHashSet<>();
         add(names, series.title());
         SeriesTitles t = series.titles();
@@ -117,13 +134,56 @@ public final class SeriesNames {
     }
 
     /**
-     * Every name of a series, to recognise it in a release's name.
+     * A title the interactive search offers to search by (orch.md decision 181).
+     *
+     * @param title the title
+     * @param kind {@code saved} (saved for its searches), {@code goesBy}, {@code original}, {@code portuguese},
+     *     {@code english}, {@code tvmaze} or {@code alternate} (TVmaze's other names)
+     */
+    public record Choice(String title, String kind) {
+    }
+
+    /**
+     * Every title of a series to search by, each once: those saved for its searches first, then the one it goes by,
+     * its other names and TVmaze's alternative titles.
+     *
+     * @param series the series
+     * @return the titles
+     */
+    public static List<Choice> choices(Series series) {
+        Map<String, Choice> out = new LinkedHashMap<>();
+        if (series.searchTerms() != null) {
+            series.searchTerms().forEach(term -> choice(out, term, "saved"));
+        }
+        choice(out, series.title(), "goesBy");
+        SeriesTitles t = series.titles();
+        if (t != null) {
+            choice(out, t.original(), ORIGINAL);
+            choice(out, t.portuguese(), PORTUGUESE);
+            choice(out, t.english(), ENGLISH);
+            choice(out, t.tvmaze(), TVMAZE);
+        }
+        if (series.alternateTitles() != null) {
+            series.alternateTitles().forEach(a -> choice(out, a.title(), "alternate"));
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    private static void choice(Map<String, Choice> out, String title, String kind) {
+        if (!blank(title)) {
+            out.putIfAbsent(title.strip().toLowerCase(Locale.ROOT), new Choice(title.strip(), kind));
+        }
+    }
+
+    /**
+     * Every name of a series, to recognise it in a release's name; the titles saved for its searches are not
+     * (orch.md decision 181).
      *
      * @param series the series
      * @return its names
      */
     public static List<String> allTitles(Series series) {
-        List<String> names = new ArrayList<>(searchTitles(series));
+        List<String> names = new ArrayList<>(knownTitles(series));
         SeriesTitles t = series.titles();
         if (t != null && !blank(t.portuguese()) && !names.contains(t.portuguese())) {
             names.add(t.portuguese());

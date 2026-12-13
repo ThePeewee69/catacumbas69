@@ -56,6 +56,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * @param monitoring how its episodes were last chosen to be monitored (orch.md decision 163): one of Sonarr's monitor
  *     options, e.g. {@code future}; {@code null} until one is applied, then {@link #monitoringMode()} falls back on
  *     the one it was added with
+ * @param searchTerms titles saved from an interactive search to be searched by too, first (orch.md decision 181);
+ *     only to search, never to recognise a release's series; {@code null} (as before it existed) is none
  */
 @Document("catasonarr_series")
 public record Series(
@@ -98,7 +100,8 @@ public record Series(
         SeriesTitles titles,
         String titleChoice,
         Boolean autoUpgrades,
-        String monitoring) {
+        String monitoring,
+        List<String> searchTerms) {
 
     /** Sonarr's monitor options that say how episodes are chosen (not {@code unknown} nor {@code skip}). */
     public static final Set<String> MONITOR_MODES = Set.of("all", "future", "missing", "existing",

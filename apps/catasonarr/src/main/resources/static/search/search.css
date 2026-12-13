@@ -150,3 +150,109 @@ table.activity.releases th {
     content: '...';
   }
 }
+
+/* Orch.md decision 181: what is searched, the series' titles and saving one; the filter over the releases */
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 0 0 0.8rem;
+}
+
+.search-bar .search-term {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.search-bar label {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  cursor: pointer;
+}
+
+.search-titles {
+  position: relative;
+}
+
+.search-titles summary {
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+  background: var(--field);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+.search-title-list {
+  position: absolute;
+  z-index: 20;
+  min-width: 22rem;
+  max-height: 20rem;
+  padding: 0.4rem;
+  margin: 0.3rem 0 0;
+  overflow: auto;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+}
+
+.search-title-list li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.15rem 0.3rem;
+}
+
+.search-title-pick {
+  flex: 1;
+  padding: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.search-title-pick:hover {
+  text-decoration: underline;
+}
+
+.search-title-list li.saved .search-title-pick {
+  font-weight: 600;
+}
+
+.search-title-x {
+  padding: 0 0.3rem;
+  color: var(--muted);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.search-title-x:hover {
+  color: var(--text);
+}
+
+.release-text-filter {
+  flex: 0 1 18rem;
+}
+
+.search-terms-edit {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.search-terms-edit li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.search-terms-edit li.forgotten span {
+  color: var(--muted);
+  text-decoration: line-through;
+}

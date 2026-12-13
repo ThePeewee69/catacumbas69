@@ -176,7 +176,7 @@ public class ReleaseSearchService implements AutoCloseable {
      * @return the decisions and the indexers' answers
      */
     public Search episode(int episodeId, boolean userInvoked, boolean interactive) {
-        return episode(episodeId, userInvoked, interactive, Progress.NONE);
+        return episode(episodeId, userInvoked, interactive, Progress.NONE, null);
     }
 
     /**
@@ -186,9 +186,10 @@ public class ReleaseSearchService implements AutoCloseable {
      * @param userInvoked asked by someone
      * @param interactive the interactive search
      * @param progress who follows it
+     * @param term what to ask the indexers for instead, as written (decision 181), or {@code null}
      * @return the decisions and the indexers' answers
      */
-    public Search episode(int episodeId, boolean userInvoked, boolean interactive, Progress progress) {
+    public Search episode(int episodeId, boolean userInvoked, boolean interactive, Progress progress, String term) {
         Episode episode = library.episodes(List.of(episodeId)).stream().findFirst()
                 .orElseThrow(() -> new NotFoundException("Episode " + episodeId));
         Series series = library.series(episode.seriesId()).orElseThrow(() -> new NotFoundException("Series "
@@ -198,7 +199,7 @@ public class ReleaseSearchService implements AutoCloseable {
                 : episode.seasonNumber() == 0 ? "special" : "single";
         SearchCriteria c = new SearchCriteria(series, List.of(episode), kind, episode.seasonNumber(),
                 episode.episodeNumber(), episode.airDate(), episode.absoluteEpisodeNumber(), userInvoked, interactive,
-                !userInvoked);
+                !userInvoked, blank(term) ? null : term.strip());
         return run(c, progress);
     }
 
@@ -229,7 +230,7 @@ public class ReleaseSearchService implements AutoCloseable {
      */
     public Search season(int seriesId, int seasonNumber, boolean monitoredOnly, boolean userInvoked,
                          boolean interactive) {
-        return season(seriesId, seasonNumber, monitoredOnly, userInvoked, interactive, Progress.NONE);
+        return season(seriesId, seasonNumber, monitoredOnly, userInvoked, interactive, Progress.NONE, null);
     }
 
     /**
@@ -241,10 +242,11 @@ public class ReleaseSearchService implements AutoCloseable {
      * @param userInvoked asked by someone
      * @param interactive the interactive search
      * @param progress who follows it
+     * @param term what to ask the indexers for instead, as written (decision 181), or {@code null}
      * @return the decisions and the indexers' answers
      */
     public Search season(int seriesId, int seasonNumber, boolean monitoredOnly, boolean userInvoked,
-                         boolean interactive, Progress progress) {
+                         boolean interactive, Progress progress, String term) {
         Series series = library.series(seriesId).orElseThrow(() -> new NotFoundException("Series " + seriesId));
         List<Episode> episodes = library.season(seriesId, seasonNumber).stream()
                 .filter(e -> !monitoredOnly || e.monitored()).toList();
@@ -255,7 +257,7 @@ public class ReleaseSearchService implements AutoCloseable {
             List<DownloadDecision> all = new ArrayList<>();
             List<IndexerOutcome> answers = List.of();
             for (Episode e : episodes) {
-                Search one = episode(e.id(), userInvoked, interactive, progress);
+                Search one = episode(e.id(), userInvoked, interactive, progress, term);
                 all.addAll(one.decisions());
                 answers = one.indexers();
             }
@@ -263,7 +265,7 @@ public class ReleaseSearchService implements AutoCloseable {
         }
         String kind = "anime".equals(series.seriesType()) ? "animeSeason" : "season";
         return run(new SearchCriteria(series, episodes, kind, seasonNumber, 0, null, null, userInvoked,
-                interactive, monitoredOnly), progress);
+                interactive, monitoredOnly, blank(term) ? null : term.strip()), progress);
     }
 
     /**
@@ -393,13 +395,17 @@ public class ReleaseSearchService implements AutoCloseable {
             String params = parameters(c, indexer);
             boolean anime = c.kind().startsWith("anime");
             List<ReleaseInfo> found = new ArrayList<>();
-            if (!"special".equals(c.kind())) {
+            if (c.term() != null) {
+                // What the person wrote, as written: no ids, no season or episode added (decision 181)
+                found.addAll(torznab.search(indexer, "&q=" + URLEncoder.encode(c.term(), StandardCharsets.UTF_8),
+                        anime, MAX_PAGES));
+            } else if (!"special".equals(c.kind())) {
                 String ids = ids(c.series(), p);
                 if (!ids.isEmpty()) {
                     found.addAll(torznab.search(indexer, ids + params, anime, MAX_PAGES));
                 }
             }
-            if (found.isEmpty() && (p.contains("q") || p.isEmpty())) {
+            if (c.term() == null && found.isEmpty() && (p.contains("q") || p.isEmpty())) {
                 // By each of its names, the one it goes by first, then the original and the English (decision 146),
                 // until one finds releases
                 for (String name : SeriesNames.searchTitles(c.series())) {
@@ -474,6 +480,9 @@ public class ReleaseSearchService implements AutoCloseable {
     }
 
     private static String describe(SearchCriteria c) {
+        if (c.term() != null) {
+            return "as \"" + c.term() + "\"";
+        }
         return switch (c.kind()) {
             case "single" -> String.format("S%02dE%02d", c.seasonNumber(), c.episodeNumber());
             case "season", "animeSeason" -> "season " + c.seasonNumber();
@@ -481,6 +490,36 @@ public class ReleaseSearchService implements AutoCloseable {
             case "anime" -> "#" + c.absoluteEpisodeNumber();
             default -> "special " + (c.episodes().isEmpty() ? "" : c.episodes().get(0).title());
         };
+    }
+
+    /**
+     * What the interactive search's field starts with (orch.md decision 181): the name the series goes by and what
+     * is searched, as a release would say it, e.g. {@code Andor S02} or {@code Andor S02E01}.
+     *
+     * @param series the series
+     * @param episode the episode, or {@code null} for a season
+     * @param seasonNumber the season, for a season
+     * @return the text
+     */
+    public static String defaultTerm(Series series, Episode episode, int seasonNumber) {
+        String title = series.title().replaceAll("[^\\p{L}\\p{N}\\s]", " ").replaceAll("\\s+", " ").strip();
+        if (episode == null) {
+            return title + String.format(" S%02d", seasonNumber);
+        }
+        if ("daily".equals(series.seriesType()) && episode.airDate() != null) {
+            return title + " " + episode.airDate().replace('-', ' ');
+        }
+        if ("anime".equals(series.seriesType()) && episode.absoluteEpisodeNumber() != null) {
+            return title + String.format(" %02d", episode.absoluteEpisodeNumber());
+        }
+        if (episode.seasonNumber() == 0 && episode.title() != null) {
+            return title + " " + episode.title();
+        }
+        return title + String.format(" S%02dE%02d", episode.seasonNumber(), episode.episodeNumber());
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
     }
 
     /** Stops the search threads. */

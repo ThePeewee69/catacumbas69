@@ -39,6 +39,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,6 +61,9 @@ public class SeriesService {
     public static final String SEQUENCE = "series";
 
     private static final Logger LOG = LoggerFactory.getLogger(SeriesService.class);
+    /** A season or episode at the end of a search: {@code S01}, {@code S01E02E03}, {@code 1x02}, {@code Season 1}. */
+    private static final Pattern SEASON_AT_END = Pattern.compile(
+            "(?i)(^|\\s+)(S\\d{1,2}(E\\d{1,3})*|\\d{1,2}x\\d{1,3}|season\\s*\\d{1,2})$");
 
     /**
      * What is asked when a series is added: Sonarr's {@code POST /api/v3/series}.
@@ -346,7 +350,8 @@ public class SeriesService {
                 s.runtime(), s.year(), s.firstAired(), s.lastAired(), s.genres(), s.certification(), s.ratings(),
                 s.originalLanguage(), s.images(), s.alternateTitles(), seasons, s.path(), s.qualityProfileId(),
                 s.seasonFolder(), s.monitored(), monitorNewItems, s.useSceneNumbering(), s.seriesType(), s.tags(),
-                s.added(), s.lastInfoSync(), s.addOptions(), s.titles(), s.titleChoice(), s.autoUpgrades(), mode);
+                s.added(), s.lastInfoSync(), s.addOptions(), s.titles(), s.titleChoice(), s.autoUpgrades(), mode,
+                s.searchTerms());
     }
 
     /**
@@ -422,7 +427,7 @@ public class SeriesService {
                 change.useSceneNumbering(), orDefault(change.seriesType(), before.seriesType()),
                 change.tags() == null ? before.tags() : change.tags(), before.added(), before.lastInfoSync(),
                 before.addOptions(), before.titles(), choice, either(change.autoUpgrades(), before.autoUpgrades()),
-                either(change.monitoring(), before.monitoring()));
+                either(change.monitoring(), before.monitoring()), before.searchTerms());
         mongo.save(after);
         applySeasonFlags(id, before.seasons(), seasons, actor);
         events.change("series", "updated", subject(after), actor, describe(before), describe(after));
@@ -454,6 +459,60 @@ public class SeriesService {
             repoint(had.id(), folder, actor);
             throw e;
         }
+    }
+
+    /**
+     * Saves a title to search a series by, from an interactive search (orch.md decision 181): searched first by
+     * every search after, never used to recognise a release's series. A season or episode at its end
+     * ({@code S01}, {@code S01E02}, {@code 1x02}, {@code Season 1}) is left out, as each search adds its own.
+     *
+     * @param id the series
+     * @param term what was searched for
+     * @param actor who asked
+     * @return the title saved
+     */
+    public String addSearchTerm(int id, String term, String actor) {
+        String title = searchTitle(term);
+        Series before = get(id);
+        mongo.updateFirst(Query.query(Criteria.where("id").is(id)), new Update().addToSet("searchTerms", title),
+                Series.class);
+        Series after = get(id);
+        events.change("series", "updated", subject(after), actor, describe(before), describe(after));
+        LOG.info("Search title \"{}\" saved for {} by {}", title, subject(after), actor);
+        return title;
+    }
+
+    /**
+     * Forgets a title saved to search a series by (orch.md decision 181).
+     *
+     * @param id the series
+     * @param term the title saved
+     * @param actor who asked
+     * @return the series
+     */
+    public Series removeSearchTerm(int id, String term, String actor) {
+        Series before = get(id);
+        if (before.searchTerms() == null || !before.searchTerms().contains(term)) {
+            throw new NotFoundException("Search title " + term + " of " + subject(before));
+        }
+        mongo.updateFirst(Query.query(Criteria.where("id").is(id)), new Update().pull("searchTerms", term),
+                Series.class);
+        Series after = get(id);
+        events.change("series", "updated", subject(after), actor, describe(before), describe(after));
+        LOG.info("Search title \"{}\" of {} forgotten by {}", term, subject(after), actor);
+        return after;
+    }
+
+    /** What is saved of a search: the text without a season or episode at its end. */
+    static String searchTitle(String term) {
+        String title = term == null ? "" : SEASON_AT_END.matcher(term.strip()).replaceAll("").strip();
+        if (title.isEmpty()) {
+            throw new BadRequestException("term", "Write a title to save");
+        }
+        if (title.length() > 200) {
+            throw new BadRequestException("term", "At most 200 characters");
+        }
+        return title;
     }
 
     /**
@@ -560,6 +619,7 @@ public class SeriesService {
         d.put("seriesType", s.seriesType());
         d.put("tags", s.tags());
         d.put("autoUpgrades", s.upgradesAutomatically());
+        d.put("searchTerms", s.searchTerms());
         d.put("monitoring", s.monitoringMode());
         d.put("monitoredSeasons", s.seasons().stream().filter(Season::monitored).map(Season::seasonNumber).toList());
         return d;
@@ -739,7 +799,8 @@ public class SeriesService {
                 info.lastAired(), info.genres(), old == null ? null : old.certification(), info.ratings(),
                 info.originalLanguage(), info.images(), info.alternateTitles(), seasons, path, profile, seasonFolder,
                 monitored, monitorNewItems, useSceneNumbering, seriesType, tags, added, lastInfoSync, addOptions,
-                titles, choice, old == null ? null : old.autoUpgrades(), old == null ? null : old.monitoring());
+                titles, choice, old == null ? null : old.autoUpgrades(), old == null ? null : old.monitoring(),
+                old == null ? null : old.searchTerms());
     }
 
     private static Series withSeasons(Series s, List<Season> seasons) {
@@ -749,7 +810,7 @@ public class SeriesService {
                 s.originalLanguage(), s.images(), s.alternateTitles(), seasons, s.path(), s.qualityProfileId(),
                 s.seasonFolder(), s.monitored(), s.monitorNewItems(), s.useSceneNumbering(), s.seriesType(), s.tags(),
                 s.added(), s.lastInfoSync(), s.addOptions(), s.titles(), s.titleChoice(), s.autoUpgrades(),
-                s.monitoring());
+                s.monitoring(), s.searchTerms());
     }
 
     private static String subject(Series s) {

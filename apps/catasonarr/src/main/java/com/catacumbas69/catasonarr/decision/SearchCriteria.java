@@ -18,8 +18,10 @@ import java.util.List;
  * @param userInvokedSearch asked by someone (not the automatic searches)
  * @param interactiveSearch the interactive search, which grabs nothing on its own
  * @param monitoredEpisodesOnly only monitored episodes are wanted
+ * @param term what an interactive search asks the indexers for instead, as written (orch.md decision 181): no ids,
+ *     no season or episode added; {@code null} for the usual search
  */
 public record SearchCriteria(Series series, List<Episode> episodes, String kind, int seasonNumber, int episodeNumber,
                              String airDate, Integer absoluteEpisodeNumber, boolean userInvokedSearch,
-                             boolean interactiveSearch, boolean monitoredEpisodesOnly) {
+                             boolean interactiveSearch, boolean monitoredEpisodesOnly, String term) {
 }

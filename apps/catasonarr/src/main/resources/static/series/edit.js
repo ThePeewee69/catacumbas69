@@ -3,14 +3,19 @@
 /**
  * Changes a series as Sonarr's Edit does (orch.md decision 152): its quality profile, whether new seasons are
  * monitored, its type and season folders. A new profile grades its files again (Wanted → Cutoff unmet); nothing is
- * searched for. The folder and tags are not changed here.
+ * searched for. The folder and tags are not changed here. The titles saved from an interactive search are listed, and
+ * any can be forgotten (orch.md decision 181).
  *
  * @param {object} s the series
  */
 async function editSeriesDialog(s) {
   let profiles;
+  let searchTerms;
   try {
-    profiles = await profilesDefaultFirst();
+    [profiles, searchTerms] = await Promise.all([
+      profilesDefaultFirst(),
+      api('GET', `/api/v1/series/${s.id}/search-terms`).then((a) => a.searchTerms),
+    ]);
   } catch (e) {
     toast(e.message, true);
     return;
@@ -42,6 +47,33 @@ async function editSeriesDialog(s) {
     s.autoUpgrades,
     'Grab better releases of its files below the cutoff by themselves (RSS sync); off, only a search you ask for upgrades them',
   );
+  const forgotten = new Set();
+  const terms = el('ul', { className: 'search-terms-edit' });
+  const drawTerms = () => {
+    terms.replaceChildren(
+      ...(searchTerms.length
+        ? searchTerms.map((t) =>
+            el('li', { className: forgotten.has(t) ? 'forgotten' : '' }, [
+              el('span', { textContent: t }),
+              el('button', {
+                type: 'button',
+                className: 'search-title-x',
+                textContent: forgotten.has(t) ? '↺' : '×',
+                tip: forgotten.has(t) ? `Keep ${t}` : `Stop searching ${s.title} by ${t} (on Save)`,
+                'aria-label': forgotten.has(t) ? `Keep ${t}` : `Forget ${t}`,
+                onclick: () => {
+                  if (!forgotten.delete(t)) {
+                    forgotten.add(t);
+                  }
+                  drawTerms();
+                },
+              }),
+            ]),
+          )
+        : [el('li', { className: 'muted small', textContent: 'None: save one from an interactive search' })]),
+    );
+  };
+  drawTerms();
   const save = async (e) => {
     const change = {
       seriesIds: [s.id],
@@ -54,6 +86,9 @@ async function editSeriesDialog(s) {
     e.currentTarget.disabled = true;
     try {
       await api('PUT', '/api/v3/series/editor', change);
+      for (const t of forgotten) {
+        await api('DELETE', `/api/v1/series/${s.id}/search-terms?term=${encodeURIComponent(t)}`);
+      }
       dialog.close();
       toast(
         change.qualityProfileId === s.qualityProfileId
@@ -84,6 +119,7 @@ async function editSeriesDialog(s) {
       ...formRow('Series type', type),
       ...formRow('Season folders', seasonFolder),
       ...formRow('Upgrade automatically', autoUpgrades),
+      ...formRow('Search titles', terms),
     ]),
     el('p', {
       className: 'muted small',

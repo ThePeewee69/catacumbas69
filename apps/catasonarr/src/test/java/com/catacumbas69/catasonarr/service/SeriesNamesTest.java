@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.SeriesTitles;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** Decision 146: the name a series goes by, and every name it is found by. */
@@ -37,6 +38,16 @@ class SeriesNamesTest {
 
         assertThat(SeriesNames.searchTitles(s)).containsExactly("A Casa de Papel", "La Casa de Papel", "money heist");
         assertThat(SeriesNames.allTitles(s)).contains("A Casa de Papel", "La Casa de Papel", "money heist");
+    }
+
+    @Test
+    void savedSearchTerms_areSearchedFirst_butNeverRecogniseAReleasesSeries() {
+        Series s = mock(Series.class);
+        when(s.title()).thenReturn("Bishoujo Senshi Sailor Moon");
+        when(s.searchTerms()).thenReturn(List.of("Sailor Moon", "bishoujo senshi sailor moon"));
+
+        assertThat(SeriesNames.searchTitles(s)).containsExactly("Sailor Moon", "bishoujo senshi sailor moon");
+        assertThat(SeriesNames.allTitles(s)).containsExactly("Bishoujo Senshi Sailor Moon");
     }
 
     @Test

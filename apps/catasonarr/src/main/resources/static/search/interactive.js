@@ -64,40 +64,202 @@ const ANSWER_ORDER = { searching: 0, ok: 1, failed: 2, timedOut: 3, disabled: 4 
  * Searches every indexer with interactive search on and shows every release found, best first, with why a release
  * was rejected; any can be grabbed. While it runs, each indexer is shown as it answers, with Stop waiting; it waits
  * at most 45 s (orch.md decisions 131 and 133). Only the indexers that work are asked: those that failed lately, or
- * whose test failed, are left out.
+ * whose test failed, are left out. Above the results, the search can be changed and run again: free text, sent as
+ * written, or one of the series' titles; a title can be saved for the series' searches (orch.md decision 181).
  *
  * @param {string} query episodeId=… or seriesId=…&seasonNumber=…
  * @param {string} label what is searched, for the title
  */
 async function interactiveSearch(query, label) {
-  let searchId = null;
+  let current = null;
   let closed = false;
-  const status = el('p', { className: 'muted', textContent: 'Searching the indexers…' });
-  const list = el('ul', { className: 'indexer-progress' });
-  const stop = button('Stop waiting', 'Decide on the releases found so far, without waiting for the others', () =>
-    searchId ? api('POST', `/api/v1/release/search/${searchId}/stop`).catch(() => {}) : null,
-  );
-  const body = el('div', { className: 'search-results' }, [
-    el('div', { className: 'search-status' }, [status, stop]),
-    list,
-  ]);
+  const results = el('div', { className: 'search-results' });
+  const bar = el('div', { className: 'search-bar' });
   const dialog = modal(
     `Interactive search: ${label}`,
-    [body, el('div', { className: 'browser-actions' }, [button('Close', 'Close the search', () => dialog.close())])],
+    [
+      bar,
+      results,
+      el('div', { className: 'browser-actions' }, [button('Close', 'Close the search', () => dialog.close())]),
+    ],
     'wide',
   );
+  const stopCurrent = () => {
+    if (current && current.id) {
+      api('POST', `/api/v1/release/search/${current.id}/stop`).catch(() => {});
+    }
+  };
   dialog.addEventListener('close', () => {
     closed = true;
-    if (searchId) {
-      api('POST', `/api/v1/release/search/${searchId}/stop`).catch(() => {});
+    stopCurrent();
+  });
+  const run = (term) => {
+    stopCurrent();
+    const search = { id: null, term };
+    current = search;
+    releaseSearch(query, search, results, () => closed || current !== search);
+  };
+  searchBar(query, bar, run);
+  run(null);
+}
+
+/**
+ * The bar above the results (orch.md decision 181): what is searched for, the series' titles to pick from, saving a
+ * title for the series, and Search. Left as it came, the usual search runs (ids, then every title); changed, the
+ * text is searched as written, with no ids and nothing added.
+ *
+ * @param {string} query episodeId=… or seriesId=…&seasonNumber=…
+ * @param {HTMLElement} bar where it goes
+ * @param {function(string|null): void} run runs a search: the text, or null for the usual one
+ */
+async function searchBar(query, bar, run) {
+  let terms;
+  try {
+    terms = await api('GET', `/api/v1/release/terms?${query}`);
+  } catch (e) {
+    bar.replaceChildren(el('p', { className: 'muted small', textContent: `Titles not loaded: ${e.message}` }));
+    return;
+  }
+  const input = textField(terms.term, 'What the indexers are asked for: free text, sent as written', {
+    className: 'search-term',
+    spellcheck: false,
+  });
+  const saveTip = 'Also search this series by this title from now on, first (its season or episode is left out)';
+  const save = tickBox(false, saveTip);
+  save.id = 'search-term-save';
+  const titles = el('details', { className: 'search-titles' });
+  const go = async () => {
+    const text = input.value.trim();
+    if (!text) {
+      toast('Write what to search for', true);
+      return;
+    }
+    if (save.checked) {
+      try {
+        const answer = await api('POST', `/api/v1/series/${terms.seriesId}/search-terms`, { term: text });
+        toast(`“${answer.saved}” saved: the series is searched by it too, first`);
+        save.checked = false;
+        terms.titles = await reloadTitles(query, terms);
+        drawTitles();
+      } catch (e) {
+        toast(e.message, true);
+        return;
+      }
+    }
+    run(text === terms.term ? null : text);
+  };
+  const pick = (title) => {
+    input.value = terms.suffix ? `${title} ${terms.suffix}` : title;
+    titles.open = false;
+    input.focus();
+  };
+  const forget = async (title) => {
+    try {
+      await api('DELETE', `/api/v1/series/${terms.seriesId}/search-terms?term=${encodeURIComponent(title)}`);
+      toast(`“${title}” forgotten`);
+      terms.titles = await reloadTitles(query, terms);
+      drawTitles();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const drawTitles = () => {
+    titles.replaceChildren(
+      el('summary', { textContent: 'Titles', tip: "Search by one of the series' titles" }),
+      el(
+        'ul',
+        { className: 'search-title-list' },
+        terms.titles.map((t) =>
+          el('li', { className: t.kind === 'saved' ? 'saved' : '' }, [
+            el('button', {
+              type: 'button',
+              className: 'search-title-pick',
+              textContent: t.title,
+              tip: `Search for ${t.title}${terms.suffix ? ` ${terms.suffix}` : ''}`,
+              onclick: () => pick(t.title),
+            }),
+            el('span', { className: 'muted small', textContent: TITLE_KINDS[t.kind] || t.kind }),
+            t.kind === 'saved'
+              ? el('button', {
+                  type: 'button',
+                  className: 'search-title-x',
+                  textContent: '×',
+                  tip: `Stop searching the series by ${t.title}`,
+                  'aria-label': `Forget ${t.title}`,
+                  onclick: () => forget(t.title),
+                })
+              : null,
+          ]),
+        ),
+      ),
+    );
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      go();
     }
   });
+  drawTitles();
+  bar.replaceChildren(
+    input,
+    titles,
+    el('label', { htmlFor: 'search-term-save', tip: saveTip }, [save, 'Save for the series']),
+    button('Search', 'Search the indexers for this text (left as it came: the usual search)', go, 'primary'),
+  );
+}
+
+/** What each kind of title is called in the list (orch.md decision 181). */
+const TITLE_KINDS = {
+  saved: 'saved',
+  goesBy: 'goes by',
+  original: 'original',
+  portuguese: 'pt-PT',
+  english: 'English',
+  tvmaze: 'TVmaze',
+  alternate: 'alternate',
+};
+
+/**
+ * The series' titles again, after one was saved or forgotten.
+ *
+ * @param {string} query episodeId=… or seriesId=…&seasonNumber=…
+ * @param {object} terms what was loaded before
+ * @returns {Promise<Array<object>>} the titles
+ */
+async function reloadTitles(query, terms) {
+  try {
+    return (await api('GET', `/api/v1/release/terms?${query}`)).titles;
+  } catch {
+    return terms.titles;
+  }
+}
+
+/**
+ * Runs one search and shows its releases in the results.
+ *
+ * @param {string} query episodeId=… or seriesId=…&seasonNumber=…
+ * @param {{id: string|null, term: string|null}} search this search: its id is set once started
+ * @param {HTMLElement} body where the results go
+ * @param {function(): boolean} gone whether the search is no longer shown (closed or another one started)
+ */
+async function releaseSearch(query, search, body, gone) {
+  const status = el('p', {
+    className: 'muted',
+    textContent: search.term ? `Searching the indexers for “${search.term}”…` : 'Searching the indexers…',
+  });
+  const list = el('ul', { className: 'indexer-progress' });
+  const stop = button('Stop waiting', 'Decide on the releases found so far, without waiting for the others', () =>
+    search.id ? api('POST', `/api/v1/release/search/${search.id}/stop`).catch(() => {}) : null,
+  );
+  body.replaceChildren(el('div', { className: 'search-status' }, [status, stop]), list);
   let found;
   try {
-    searchId = (await api('POST', `/api/v1/release/search?${query}`)).id;
+    const term = search.term ? `&term=${encodeURIComponent(search.term)}` : '';
+    search.id = (await api('POST', `/api/v1/release/search?${query}${term}`)).id;
     for (;;) {
-      found = await api('GET', `/api/v1/release/search/${searchId}`);
-      if (found.done || closed) {
+      found = await api('GET', `/api/v1/release/search/${search.id}`);
+      if (found.done || gone()) {
         break;
       }
       // Only the indexers asked: those whose last test passed (orch.md decision 136)
@@ -114,10 +276,12 @@ async function interactiveSearch(query, label) {
       });
     }
   } catch (e) {
-    body.replaceChildren(el('p', { className: 'empty', textContent: `Search failed: ${e.message}` }));
+    if (!gone()) {
+      body.replaceChildren(el('p', { className: 'empty', textContent: `Search failed: ${e.message}` }));
+    }
     return;
   }
-  if (closed) {
+  if (gone()) {
     return;
   }
   if (found.error) {
@@ -176,6 +340,14 @@ async function interactiveSearch(query, label) {
   const tbody = el('tbody');
   const shown = el('span', { className: 'muted small' });
   const approvedOnly = el('input', { type: 'checkbox', checked: choices.approvedOnly, id: 'releases-approved' });
+  const filter = el('input', {
+    type: 'search',
+    className: 'release-text-filter',
+    placeholder: 'Filter',
+    autocomplete: 'off',
+    spellcheck: false,
+    tip: 'Only the releases with every word written, in any column (name, indexer, quality, languages, why rejected…)',
+  });
   const headings = RELEASE_COLUMNS.map(([key, label, tip]) => {
     const th = el('th', key ? { tip: `Sort by ${tip}`, className: 'sortable' } : {}, [label]);
     if (key) {
@@ -190,7 +362,10 @@ async function interactiveSearch(query, label) {
   });
   const draw = () => {
     const approved = releases.filter((r) => r.approved).length;
-    const list = choices.approvedOnly ? releases.filter((r) => r.approved) : [...releases];
+    const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const list = releases.filter(
+      (r) => (!choices.approvedOnly || r.approved) && words.every((w) => releaseText(r).includes(w)),
+    );
     const by = RELEASE_SORT[choices.sort];
     if (by) {
       list.sort((a, b) => {
@@ -213,12 +388,15 @@ async function interactiveSearch(query, label) {
               el('td', {
                 colSpan: 9,
                 className: 'empty',
-                textContent: 'None is approved: untick “Only approved” to see them all, with why they were rejected.',
+                textContent: words.length
+                  ? `Nothing has “${filter.value.trim()}”${choices.approvedOnly ? ' among the approved' : ''}.`
+                  : 'None is approved: untick “Only approved” to see them all, with why they were rejected.',
               }),
             ]),
           ]),
     );
   };
+  filter.addEventListener('input', draw);
   approvedOnly.addEventListener('change', () => {
     choices.approvedOnly = approvedOnly.checked;
     keepReleaseChoices(choices);
@@ -228,6 +406,7 @@ async function interactiveSearch(query, label) {
   body.replaceChildren(
     answers,
     el('div', { className: 'release-filter' }, [
+      filter,
       el(
         'label',
         {
@@ -240,6 +419,30 @@ async function interactiveSearch(query, label) {
     ]),
     el('table', { className: 'activity releases' }, [el('thead', {}, [el('tr', {}, headings)]), tbody]),
   );
+}
+
+/**
+ * Everything a release shows, in small letters, for the filter (orch.md decision 181).
+ *
+ * @param {object} r the release
+ * @returns {string} its text
+ */
+function releaseText(r) {
+  if (r.text == null) {
+    r.text = [
+      r.title,
+      r.indexer,
+      bytes(r.size),
+      qualityName(r.quality),
+      ...(r.languages || []).map((l) => l.name),
+      ...(r.customFormats || []).map((c) => c.name),
+      ...(r.rejections || []),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+  }
+  return r.text;
 }
 
 /** The release table's columns: the sort key, the heading and what it sorts by. */
