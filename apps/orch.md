@@ -842,6 +842,8 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-14, grabbing a release of an unknown series from a client** (decision 184): as Sonarr, by the
+  `episodeId` or `seriesId` sent, else by what was searched; its episodes from its name, else those searched.
 - **2026-12-13, choosing what a release is before grabbing it** (decision 183): a release the interactive search
   could not tie to episodes opens a choice (the season and episodes of the series searched, quality, languages,
   download client) instead of an error; the rules are asked again and a rejection is confirmed.
@@ -3047,3 +3049,16 @@ Catasonarr (2026-11-21):
      `seriesId`, `episodeIds`, `quality`, `languages` and `downloadClientId`, which grabs without asking the rules
      again, as Sonarr. The release found is left as it was (`ReleaseChoice` makes a copy); the grab's event and
      history carry `chosen`. The interactive search's `terms` also answer `seriesTitle`.
+
+184. **Grabbing a release of an unknown series from a client (Ruddarr).** Hugo: grabbing a release the search could not
+     tie to its series (*James Corden 2023 04 27 The Last Last Late Late Show…*, *Unknown Series*) from Ruddarr
+     answered *Server returned 400 status code*: Ruddarr asks first (*may not import automatically*) and then sends
+     only the grab. With his answers: (a) **as Sonarr, and then by the search** (Hugo): `POST /api/v3/release`
+     without `shouldOverride` takes the series from the `episodeId` or `seriesId` the client sends, as Sonarr does;
+     if it sends none, from the series the interactive search was for; its episodes are read from its name with that
+     series (season, episodes, air date). (b) **If the name still does not say them, what was searched** (Hugo): the
+     `episodeId` sent, else the episode searched, or the whole season searched. With no series or no episodes it
+     answers 404 with Sonarr's messages (*Unable to find matching series and episodes, will need to be manually
+     provided*; *Unable to parse episodes in the release, will need to be manually provided*), no longer 400. The
+     rules are not asked again (the client asked); the grab's event and history carry `matchedById`. The page keeps
+     decision 183's choice.

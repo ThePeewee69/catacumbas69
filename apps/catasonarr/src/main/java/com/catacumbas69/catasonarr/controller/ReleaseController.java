@@ -37,6 +37,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -60,12 +61,20 @@ public class ReleaseController {
 
     private static final Duration KEEP = Duration.ofMinutes(30);
 
-    /** A release found, for the grab: its flow and the series searched (decision 183). */
-    private record Cached(RemoteEpisode remote, Instant at, String trackingId, int seriesId) {
+    /** A release found, for the grab: its flow and what was searched (decisions 183 and 184). */
+    private record Cached(RemoteEpisode remote, Instant at, String trackingId, Asked asked) {
+
+        int seriesId() {
+            return asked.seriesId();
+        }
     }
 
-    /** A search's answer, its flow and the series searched. */
-    private record Found(ReleaseSearchService.Search search, String trackingId, int seriesId) {
+    /** What a search asked for: the series, and the episode or the season (decision 184). */
+    private record Asked(int seriesId, Integer episodeId, Integer seasonNumber) {
+    }
+
+    /** A search's answer, its flow and what it asked for. */
+    private record Found(ReleaseSearchService.Search search, String trackingId, Asked asked) {
     }
 
     private final ReleaseSearchService search;
@@ -116,7 +125,7 @@ public class ReleaseController {
                                             Principal principal, HttpServletRequest request) {
         Found found = run(episodeId, seriesId, seasonNumber, null, ReleaseSearchService.Progress.NONE,
                 RequestActor.of(principal, request));
-        return resources(found.search().decisions(), found.trackingId(), found.seriesId());
+        return resources(found.search().decisions(), found.trackingId(), found.asked());
     }
 
     /**
@@ -139,7 +148,7 @@ public class ReleaseController {
         Found found = run(episodeId, seriesId, seasonNumber, null, ReleaseSearchService.Progress.NONE,
                 RequestActor.of(principal, request));
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("releases", resources(found.search().decisions(), found.trackingId(), found.seriesId()));
+        out.put("releases", resources(found.search().decisions(), found.trackingId(), found.asked()));
         out.put("indexers", found.search().indexers());
         return out;
     }
@@ -174,7 +183,7 @@ public class ReleaseController {
             try {
                 Found found = run(episodeId, seriesId, seasonNumber, term, l, actor);
                 found.search().indexers().forEach(l::answered);
-                l.releases = resources(found.search().decisions(), found.trackingId(), found.seriesId());
+                l.releases = resources(found.search().decisions(), found.trackingId(), found.asked());
             } catch (RuntimeException e) {
                 l.error = String.valueOf(e.getMessage());
             } finally {
@@ -315,7 +324,8 @@ public class ReleaseController {
                 details.put("outcome", "completed");
                 details.put("releases", found.decisions().size());
                 details.put("approved", found.decisions().stream().filter(DownloadDecision::approved).count());
-                return new Found(found, flow, episodeId != null ? seriesOf(episodeId) : seriesId);
+                return new Found(found, flow, new Asked(episodeId != null ? seriesOf(episodeId) : seriesId, episodeId,
+                        episodeId != null ? null : seasonNumber));
             } catch (RuntimeException e) {
                 details.put("outcome", "failed");
                 details.put("message", String.valueOf(e.getMessage()));
@@ -343,14 +353,14 @@ public class ReleaseController {
         return library.episodes(List.of(episodeId)).stream().findFirst().map(Episode::seriesId).orElse(0);
     }
 
-    private List<Map<String, Object>> resources(List<DownloadDecision> found, String trackingId, int seriesId) {
+    private List<Map<String, Object>> resources(List<DownloadDecision> found, String trackingId, Asked asked) {
         Instant now = clock.instant();
         cache.values().removeIf(c -> c.at().plus(KEEP).isBefore(now));
         List<Map<String, Object>> out = new ArrayList<>();
         int weight = found.size();
         for (DownloadDecision d : decisions.prioritize(found)) {
             RemoteEpisode r = d.remoteEpisode();
-            cache.put(key(r.release.guid(), r.release.indexerId()), new Cached(r, now, trackingId, seriesId));
+            cache.put(key(r.release.guid(), r.release.indexerId()), new Cached(r, now, trackingId, asked));
             out.add(resource(d, weight--, now));
         }
         return out;
@@ -378,10 +388,14 @@ public class ReleaseController {
             throw new NotFoundException("Couldn't find requested release in cache, cache timeout probably expired.");
         }
         boolean chosen = Boolean.TRUE.equals(body.get("shouldOverride"));
-        RemoteEpisode remote = chosen ? chosen(cached, body) : cached.remote();
-        if (remote.series == null || remote.episodes.isEmpty()) {
-            throw new BadRequestException("guid", "Unable to parse episodes in the release, will need to be"
-                    + " manually provided");
+        RemoteEpisode found = cached.remote();
+        RemoteEpisode remote;
+        if (chosen) {
+            remote = chosen(cached, body);
+        } else if (found.series == null || found.episodes.isEmpty()) {
+            remote = byIds(cached, body);
+        } else {
+            remote = found;
         }
         remote.releaseSource = "InteractiveSearch";
         String actor = RequestActor.of(principal, request);
@@ -421,6 +435,51 @@ public class ReleaseController {
         out.put("customFormatScore", remote.customFormatScore);
         out.put("quality", QueueService.quality(remote.parsed.quality));
         return out;
+    }
+
+    /**
+     * A release its name did not tie to episodes, grabbed by a client such as Ruddarr (orch.md decision 184): as
+     * Sonarr, by the {@code episodeId} or {@code seriesId} the client sends; else by what the search asked. Its
+     * episodes are read from its name with that series; else they are the episode or the season searched.
+     */
+    private RemoteEpisode byIds(Cached cached, Map<String, Object> body) {
+        RemoteEpisode found = cached.remote();
+        Integer episodeId = positive(body.get("episodeId"));
+        Optional<Episode> sent = episodeId == null ? Optional.empty()
+                : library.episodes(List.of(episodeId)).stream().findFirst();
+        Series series = found.series;
+        if (series == null) {
+            Integer seriesId = sent.map(Episode::seriesId).orElseGet(() -> positive(body.get("seriesId")));
+            int id = seriesId != null ? seriesId : cached.seriesId();
+            series = id > 0 ? library.series(id).orElse(null) : null;
+        }
+        if (series == null) {
+            throw new NotFoundException("Unable to find matching series and episodes, will need to be manually"
+                    + " provided");
+        }
+        List<Episode> episodes = found.parsed == null ? List.of() : decisions.episodesFor(found.parsed, series);
+        if (episodes.isEmpty() && sent.isPresent() && sent.get().seriesId() == series.id()) {
+            episodes = List.of(sent.get());
+        }
+        if (episodes.isEmpty() && cached.seriesId() == series.id()) {
+            episodes = asked(cached.asked());
+        }
+        if (episodes.isEmpty()) {
+            throw new NotFoundException("Unable to parse episodes in the release, will need to be manually provided");
+        }
+        RemoteEpisode r = ReleaseChoice.chosen(found, series, episodes,
+                library.season(series.id(), episodes.get(0).seasonNumber()), null, null);
+        r.chosen = false;
+        r.matchedById = true;
+        return r;
+    }
+
+    /** The episodes a search asked for: its episode, or its whole season. */
+    private List<Episode> asked(Asked asked) {
+        if (asked.episodeId() != null) {
+            return library.episodes(List.of(asked.episodeId()));
+        }
+        return asked.seasonNumber() == null ? List.of() : library.season(asked.seriesId(), asked.seasonNumber());
     }
 
     /** The release found, with what was chosen for it: only episodes of the series searched (decision 183). */

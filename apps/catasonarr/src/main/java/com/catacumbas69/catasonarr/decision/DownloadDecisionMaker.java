@@ -20,6 +20,7 @@ import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.History;
 import com.catacumbas69.catasonarr.model.PendingRelease;
+import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.model.Settings;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
 import com.catacumbas69.catasonarr.service.BlocklistService;
@@ -153,6 +154,17 @@ public class DownloadDecisionMaker {
      */
     public List<DownloadDecision> search(List<ReleaseInfo> releases, SearchCriteria criteria) {
         return decisions(releases, criteria);
+    }
+
+    /**
+     * The episodes a parsed name means in a series (orch.md decision 184), as when it is recognised by its name.
+     *
+     * @param parsed the parsed name
+     * @param series the series
+     * @return its episodes, possibly none
+     */
+    public List<Episode> episodesFor(ParsedEpisodeInfo parsed, Series series) {
+        return matcher.episodesFor(parsed, series);
     }
 
     /**

@@ -41,6 +41,8 @@ public final class RemoteEpisode {
     public String releaseSource = "Rss";
     /** Whether someone chose its episodes, quality or languages (orch.md decision 183). */
     public boolean chosen;
+    /** Whether its series and episodes came from the ids a client sent or from what was searched (decision 184). */
+    public boolean matchedById;
 
     /**
      * Its episodes' ids.

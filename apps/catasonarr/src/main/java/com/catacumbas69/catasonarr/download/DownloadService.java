@@ -191,6 +191,10 @@ public class DownloadService {
             details.put("languages", remote.languages.stream().map(Language::name).toList());
             details.put("downloadClientChosen", clientId != null);
         }
+        if (remote.matchedById) {
+            // Tied to its episodes by the ids a client sent or by what was searched, not by its name (decision 184)
+            details.put("matchedById", true);
+        }
         String subject = FlowSubjects.subject(remote.series.title(), remote.episodes);
         events.action("release", "grabbed", subject, actor, details);
         tellAdded(client, torrent, remote, subject, ratio, seedTime, actor);
