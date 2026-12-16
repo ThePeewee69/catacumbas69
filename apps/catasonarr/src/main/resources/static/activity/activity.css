@@ -51,3 +51,9 @@ code.api-key {
 .queue-batch select {
   width: auto;
 }
+
+/* Queue: the filter over every column (orch.md decision 186) */
+.queue-text-filter {
+  flex: 0 1 16rem;
+  width: auto;
+}

@@ -55,6 +55,37 @@ function queueStateText(q) {
   return q.status === 'delay' ? 'held back (delay profile)' : q.trackedDownloadState || q.status;
 }
 
+/**
+ * Everything a queue item shows, in small letters, for the filter (orch.md decision 186).
+ *
+ * @param {object} q the queue item
+ * @returns {string} its text
+ */
+function queueText(q) {
+  return [
+    q.series ? q.series.title : '',
+    q.episode ? `${episodeCode(q.episode)} ${q.episode.title || ''}` : '',
+    q.title,
+    qualityName(q.quality),
+    queueStateText(q),
+    ...(q.statusMessages || []).flatMap((m) => [m.title, ...m.messages]),
+    q.stalled ? 'stalled' : '',
+    q.downloadClient,
+    q.indexer,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
+/** The queue's filter: kept while the queue is read again, empty once another page is opened (decision 186). */
+let queueFilterText = '';
+window.addEventListener('hashchange', () => {
+  if (location.hash !== '#/activity') {
+    queueFilterText = '';
+  }
+});
+
 /** The queue's next reading, so only one is waiting. */
 let queueTimer;
 
@@ -140,11 +171,16 @@ async function queueView(tabs) {
   const present = new Set(data.records.map((q) => q.id));
   [...queueSelected].filter((id) => !present.has(id)).forEach((id) => queueSelected.delete(id));
   const ticks = new Map();
-  const selected = () => data.records.filter((q) => queueSelected.has(q.id));
-  const allTick = tickBox(false, 'Tick every item, or none');
-  allTick.setAttribute('aria-label', 'Select every item');
+  // Only the items the filter shows are ticked or acted on (orch.md decision 186)
+  const shown = () => {
+    const words = queueFilterText.toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length ? data.records.filter((q) => words.every((w) => queueText(q).includes(w))) : data.records;
+  };
+  const selected = () => shown().filter((q) => queueSelected.has(q.id));
+  const allTick = tickBox(false, 'Tick every item shown, or none');
+  allTick.setAttribute('aria-label', 'Select every item shown');
   allTick.addEventListener('change', () => {
-    data.records.forEach((q) => (allTick.checked ? queueSelected.add(q.id) : queueSelected.delete(q.id)));
+    shown().forEach((q) => (allTick.checked ? queueSelected.add(q.id) : queueSelected.delete(q.id)));
     showSelection();
   });
   const seriesPick = el('select', { tip: 'Tick every item of a series' }, [
@@ -155,7 +191,9 @@ async function queueView(tabs) {
   ]);
   seriesPick.setAttribute('aria-label', 'Tick every item of a series');
   seriesPick.addEventListener('change', () => {
-    data.records.filter((q) => String(q.seriesId) === seriesPick.value).forEach((q) => queueSelected.add(q.id));
+    shown()
+      .filter((q) => String(q.seriesId) === seriesPick.value)
+      .forEach((q) => queueSelected.add(q.id));
     seriesPick.value = '';
     showSelection();
   });
@@ -183,9 +221,10 @@ async function queueView(tabs) {
   });
   const showSelection = () => {
     const chosen = selected();
+    const visible = shown().length;
     ticks.forEach((box, id) => (box.checked = queueSelected.has(id)));
-    allTick.checked = chosen.length > 0 && chosen.length === data.records.length;
-    allTick.indeterminate = chosen.length > 0 && chosen.length < data.records.length;
+    allTick.checked = chosen.length > 0 && chosen.length === visible;
+    allTick.indeterminate = chosen.length > 0 && chosen.length < visible;
     count.textContent = chosen.length ? `${chosen.length} selected` : '';
     grabSelected.disabled = !chosen.some((q) => !q.downloadId);
     removeSelected.disabled = chosen.length === 0;
@@ -197,13 +236,46 @@ async function queueView(tabs) {
   const tbody = el('tbody');
   // Each row is made once: a new order only moves them (orch.md decision 142)
   const made = new Map(data.records.map((q) => [q, rowOf(q)]));
+  const total = el('span', { className: 'muted' });
   const draw = () => {
     const headings = sortingHeadings(QUEUE_COLUMNS, order, 'queue', draw);
     headings.firstChild.replaceChildren(allTick);
     headings.firstChild.className = 'select';
     thead.replaceChildren(headings);
-    tbody.replaceChildren(...sortedRecords(data.records, QUEUE_SORT, order).map((q) => made.get(q)));
+    const rows = shown();
+    tbody.replaceChildren(
+      ...(rows.length
+        ? sortedRecords(rows, QUEUE_SORT, order).map((q) => made.get(q))
+        : [
+            el('tr', {}, [
+              el('td', {
+                colSpan: QUEUE_COLUMNS.length,
+                className: 'empty',
+                textContent: `Nothing has “${queueFilterText.trim()}”.`,
+              }),
+            ]),
+          ]),
+    );
+    total.textContent =
+      rows.length === data.records.length
+        ? `${data.totalRecords} items`
+        : `${rows.length} of ${data.totalRecords} items`;
   };
+  const filter = el('input', {
+    type: 'search',
+    className: 'queue-text-filter',
+    placeholder: 'Filter',
+    autocomplete: 'off',
+    spellcheck: false,
+    value: queueFilterText,
+    tip: 'Only the items with every word written, in any column (series, episode, release, quality, state, client…)',
+  });
+  filter.setAttribute('aria-label', 'Filter the queue');
+  filter.addEventListener('input', () => {
+    queueFilterText = filter.value;
+    draw();
+    showSelection();
+  });
   draw();
   const toolbar = el('div', { className: 'toolbar' }, [
     button('Refresh', 'Read the download clients now (done every minute anyway)', async () => {
@@ -213,16 +285,25 @@ async function queueView(tabs) {
     button('RSS sync', 'Read every indexer’s newest releases now and grab what is wanted', () =>
       command({ name: 'RssSync' }, 'RSS sync'),
     ),
-    el('span', { className: 'muted', textContent: `${data.totalRecords} items` }),
+    filter,
+    total,
     el('span', { className: 'queue-batch' }, [seriesPick, count, grabSelected, removeSelected, clearSelection]),
   ]);
   showSelection();
+  // Read again while someone types in the filter: it keeps its focus and caret
+  const typing = document.activeElement?.classList.contains('queue-text-filter')
+    ? [document.activeElement.selectionStart, document.activeElement.selectionEnd]
+    : null;
   page.replaceChildren(
     activityHead(tabs, toolbar),
     data.records.length
       ? el('table', { className: 'activity sticky-head' }, [thead, tbody])
       : el('p', { className: 'empty', textContent: 'Nothing is downloading.' }),
   );
+  if (typing) {
+    filter.focus();
+    filter.setSelectionRange(...typing);
+  }
   onChange = (change) => {
     if (
       ['download', 'queue', 'release', 'episodefile', 'blocklist', 'torrent', 'pendingrelease'].includes(change.entity)

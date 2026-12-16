@@ -38,7 +38,9 @@ the Series page's filters), 164 (the search on one row, the actions on another),
 171 (its own backups), 172 (how far a backup is), 173 (the Series page's order), 174 (how far a load is), 175 (the
 folders' formats), 176 (Fix match; series in another's folder; System → Health), 177 (files to their season
 folders after a change; original names kept), 178 (the Series filters on one row), 179 (no
-tooltip on the series' cards) and 180 (catarr: what it shares with Cataradarr).
+tooltip on the series' cards), 180 (catarr: what it shares with Cataradarr), 181 (the interactive search's filter
+and its own search; titles saved for a series' searches), 183 (choosing what a release is before grabbing it), 184
+(grabbing a release of an unknown series from a client, as Sonarr) and 186 (the queue's filter).
 
 ## Status
 
@@ -233,7 +235,9 @@ episodes (*Unknown Series*, decision 183) asks for them instead: the season and 
 quality, languages and download client; the rules are asked with what was chosen, and a rejection is confirmed.
 
 **Activity** (decision 122): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
-release now; a tick per item, one for all and *Select a series…*, then **Grab selected** or **Remove selected…**,
+release now; *Filter* keeps the items with every word written, in any column, until another page is opened,
+decision 186; a tick per item, one for all shown and *Select a series…*, then **Grab selected** or **Remove selected…**
+on the ticked items shown,
 which removes the torrents and their files from the client too unless unticked, decision 156; **Replace…** on a
 stalled download removes its torrent, blocklists the release, ticked by default, and searches for another,
 decision 157), the history (a page at a time, by event; mark a grab as failed) and the blocklist. Every column sorts

@@ -842,6 +842,8 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-16, the queue's filter** (decision 186): free text over every column, until another page is opened;
+  the batch acts on the items shown.
 - **2026-12-16, a Grafana dashboard with the detail of Pulsar** (decision 185): "Pulsar · detalhe" in the folder
   Pulsar; the broker publishes per producer and per consumer metrics.
 - **2026-12-14, grabbing a release of an unknown series from a client** (decision 184): as Sonarr, by the
@@ -3078,3 +3080,11 @@ Catasonarr (2026-11-21):
      (d) **Every namespace and topic by default, without the system topics** (`__change_events` and the other `/__`
      ones) (Hugo). Nothing of the dashboard he showed (its environments, data sources, namespaces or topics) is in
      the repo.
+
+186. **The queue's filter.** Hugo: Activity → Queue should have a way to filter what is shown. With his answers:
+     (a) **only the queue** (Hugo); (b) **free text** (Hugo): *Filter* keeps the items with every word written, in
+     any column (series, episode and its title, release, quality, state and its messages, *stalled*, client,
+     indexer), as decision 181's filter; *N of M items* says how many are shown, and *Nothing has "…"* when none;
+     (c) **not kept** (Hugo): it stays while the queue is read again (every 20 s, on a change, after an action) and
+     is empty once another page or tab is opened. While someone types, a new reading keeps the field's focus and
+     caret. The tick for all, *Select a series…*, *Grab selected* and *Remove selected…* act only on the items shown.
