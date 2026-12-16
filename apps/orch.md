@@ -842,6 +842,8 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-16, a Grafana dashboard with the detail of Pulsar** (decision 185): "Pulsar · detalhe" in the folder
+  Pulsar; the broker publishes per producer and per consumer metrics.
 - **2026-12-14, grabbing a release of an unknown series from a client** (decision 184): as Sonarr, by the
   `episodeId` or `seriesId` sent, else by what was searched; its episodes from its name, else those searched.
 - **2026-12-13, choosing what a release is before grabbing it** (decision 183): a release the interactive search
@@ -3062,3 +3064,17 @@ Catasonarr (2026-11-21):
      provided*; *Unable to parse episodes in the release, will need to be manually provided*), no longer 400. The
      rules are not asked again (the client asked); the grab's event and history carry `matchedById`. The page keeps
      decision 183's choice.
+
+185. **A Grafana dashboard with the detail of Pulsar.** Hugo: a dashboard like one he showed (a detailed overview of
+     topics, producers, subscriptions and consumers). Built as our own, for meloes' Pulsar, with his answers:
+     (a) **every section, and whatever else is relevant** (Hugo): summary, topics, producers, subscriptions, consumers,
+     storage; added: messages out per topic, messages in the period per topic, a table of subscriptions, acks,
+     redeliveries and delayed messages per subscription, redeliveries per consumer, dead-letters left to look at
+     (`<topic>-<subscription>-DLQ`, subscription `dlq`, decision 154) and the broker's connections. (b) **The broker
+     publishes per producer and per consumer metrics** (Hugo): `exposeProducerLevelMetricsInPrometheus` and
+     `exposeConsumerLevelMetricsInPrometheus` set to true in `standalone.conf` by the init script (the broker must
+     restart). (c) **Folder Pulsar, "Pulsar · detalhe"** (Hugo), uid `pulsar-detalhe`, in its own ConfigMap
+     `dashboards-pulsar-detalhe` (with `dashboards-pulsar` it would pass the 256 KiB a client-side apply keeps).
+     (d) **Every namespace and topic by default, without the system topics** (`__change_events` and the other `/__`
+     ones) (Hugo). Nothing of the dashboard he showed (its environments, data sources, namespaces or topics) is in
+     the repo.

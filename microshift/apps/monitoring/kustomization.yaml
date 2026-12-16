@@ -33,6 +33,13 @@ configMapGenerator:
     options:
       annotations:
         grafana_folder: Pulsar
+  # Its own ConfigMap: with dashboards-pulsar it would pass the 256 KiB a client-side apply keeps (orch.md decision 185)
+  - name: dashboards-pulsar-detalhe
+    files:
+      - dashboards/pulsar-detalhe.json
+    options:
+      annotations:
+        grafana_folder: Pulsar
   - name: dashboards-jvm
     files:
       - dashboards/jvm-micrometer.json

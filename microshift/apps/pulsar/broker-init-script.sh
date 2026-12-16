@@ -20,6 +20,20 @@ if [ "$(grep -c '^advertisedAddress=' /conf/standalone.conf)" != "1" ]; then
   exit 1
 fi
 
+# Métricas por producer e por consumer, para o dashboard «Pulsar · detalhe» (orch.md decisão 185). Como o
+# advertisedAddress acima, a chave é SUBSTITUÍDA quando já existe no standalone.conf e só acrescentada quando não.
+for key in exposeProducerLevelMetricsInPrometheus exposeConsumerLevelMetricsInPrometheus; do
+  if grep -q "^${key}=" /conf/standalone.conf; then
+    sed -i "s/^${key}=.*/${key}=true/" /conf/standalone.conf
+  else
+    printf '\n%s=true\n' "${key}" >> /conf/standalone.conf
+  fi
+  if [ "$(grep -c "^${key}=true$" /conf/standalone.conf)" != "1" ]; then
+    echo "[init] ERRO: ${key} não ficou true exatamente uma vez em standalone.conf" >&2
+    exit 1
+  fi
+done
+
 # Limpeza só a pedido: PULSAR_WIPE_DATA=true no initContainer do Deployment apaga /pulsar/data neste arranque.
 # Usar só se o bookie não arrancar ou não encontrar os ledgers — perde-se tudo. Voltar a pôr false depois.
 PULSAR_DATA=/pulsar/data
