@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -302,18 +303,41 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
         return asked;
     }
 
-    /** Asks an app's replicas for their state; not audited, it changes nothing (decision 188). */
+    /**
+     * Asks an app's replicas for their state; not audited, it changes nothing (decision 188). Nothing here waits: it
+     * is called by the panel's requests and by Pulsar's own threads when a reader opens, and opening the producer can
+     * take Pulsar's whole operation timeout.
+     */
     private void report(String app) {
         ConsumerCommand command = new ConsumerCommand(UUID.randomUUID().toString(), ConsumerCommand.ALL,
                 ConsumerCommand.ALL, ConsumerCommand.REPORT, "catapulsar", clock.instant().toString());
         try {
-            producer(app).sendAsync(command).exceptionally(error -> {
-                LOG.debug("State of {}'s consumers not asked for: {}", app, error.getMessage());
+            producerAsync(app).thenCompose(producer -> producer.sendAsync(command)).exceptionally(error -> {
+                LOG.debug("State of {}'s replicas not asked for: {}", app, error.getMessage());
                 return null;
             });
-        } catch (PulsarClientException | RuntimeException e) {
-            LOG.debug("State of {}'s consumers not asked for: {}", app, e.getMessage());
+        } catch (RuntimeException e) {
+            LOG.debug("State of {}'s replicas not asked for: {}", app, e.getMessage());
         }
+    }
+
+    /** The producer of an app's commands, opened without waiting if it is not open. */
+    private CompletableFuture<Producer<ConsumerCommand>> producerAsync(String app) {
+        Producer<ConsumerCommand> existing = producers.get(app);
+        if (existing != null && existing.isConnected()) {
+            return CompletableFuture.completedFuture(existing);
+        }
+        return client.newProducer(Schema.JSON(ConsumerCommand.class))
+                .topic(CatacumbasTopics.commands(app))
+                .sendTimeout((int) SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .createAsync()
+                .thenApply(created -> {
+                    Producer<ConsumerCommand> previous = producers.put(app, created);
+                    if (previous != null && previous != created) {
+                        previous.closeAsync();
+                    }
+                    return created;
+                });
     }
 
     private Producer<ConsumerCommand> producer(String app) throws PulsarClientException {
