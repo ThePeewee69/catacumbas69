@@ -12,4 +12,4 @@ resources:
   - catapulsar-route.yaml
 images:
   - name: registry.catacumbas69.com/catapulsar
-    newTag: "1.1.0-4c890c5"
+    newTag: "1.1.0-35cde91"
