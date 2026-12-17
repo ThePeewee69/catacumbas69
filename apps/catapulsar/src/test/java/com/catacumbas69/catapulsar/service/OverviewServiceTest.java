@@ -107,8 +107,10 @@ class OverviewServiceTest {
         // Decision 189
         String other = "non-persistent://home/media/orders";
         when(topics.getList("home/media")).thenReturn(List.of(ORDERS, other));
-        when(topics.getStats(ORDERS)).thenReturn(stats(1));
-        when(topics.getStats(other)).thenReturn(stats(0));
+        TopicStats persistentStats = stats(1); // built first: a mock is not set up inside another's stubbing
+        TopicStats nonPersistentStats = stats(0);
+        when(topics.getStats(ORDERS)).thenReturn(persistentStats);
+        when(topics.getStats(other)).thenReturn(nonPersistentStats);
         TopicInfo persistent = new TopicInfo("orders", true, 0, null, 0L, 60, -1L, 0);
         TopicInfo nonPersistent = new TopicInfo("orders", false, 0, null, null, null, null, null);
         TopicInfo empty = new TopicInfo("later", true, 4, null, 0L, 60, -1L, 0);
