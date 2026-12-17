@@ -1,5 +1,6 @@
 package com.catacumbas69.catapulsar.controller;
 
+import com.catacumbas69.catacommons.consumers.ConnectionStatus;
 import com.catacumbas69.catapulsar.dto.ConsumerCommandRequest;
 import com.catacumbas69.catapulsar.dto.ConsumerStatusResponse;
 import com.catacumbas69.catapulsar.dto.DeadLetterRequest;
@@ -23,8 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The Consumers panel (orch.md decision 154): the apps' consumers per replica with pause, resume and check, and the
- * actions on dead-letter topics.
+ * The Consumers panel (orch.md decision 154): the apps' consumers per replica with pause, resume and check, their
+ * connections (decision 191), and the actions on dead-letter topics.
  */
 @Tag(name = "Consumers")
 @RestController
@@ -54,6 +55,30 @@ public class ConsumersController {
     @GetMapping("/consumers")
     public List<ConsumerStatusResponse> consumers() {
         return consumers.list();
+    }
+
+    /**
+     * Lists every connection of every replica of every app (orch.md decision 191).
+     *
+     * @return the connections, by app, instance and connection
+     */
+    @Operation(summary = "The apps' connections, per replica")
+    @GetMapping("/connections")
+    public List<ConnectionStatus> connections() {
+        return consumers.connections();
+    }
+
+    /**
+     * Asks every replica of every app to check its connections now; the results come within seconds.
+     *
+     * @param http current request, for the audit log
+     * @return {@code {"apps": [...]}}, the apps asked
+     */
+    @Operation(summary = "Check every app's connections now")
+    @PostMapping("/connections/check")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Map<String, List<String>> checkConnections(HttpServletRequest http) {
+        return Map.of("apps", consumers.checkAll(RequestActor.of(http)));
     }
 
     /**

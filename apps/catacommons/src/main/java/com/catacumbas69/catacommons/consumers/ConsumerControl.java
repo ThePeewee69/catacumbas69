@@ -7,9 +7,6 @@ import com.catacumbas69.catacommons.pulsar.CatacumbasTopics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,11 +16,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import org.apache.pulsar.client.api.Message;
-import org.apache.pulsar.client.api.MessageId;
 import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.PulsarClient;
-import org.apache.pulsar.client.api.Reader;
 import org.apache.pulsar.client.api.Schema;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,13 +35,15 @@ import org.springframework.context.ApplicationListener;
  *       asked), on every change (a pause, MongoDB not answering, a resume) and when Catapulsar asks for it
  *       ({@code report}); no longer every few seconds (decision 188). On shutdown, once nothing else can be
  *       published, a tombstone for each, so the replica leaves the Consumers panel at once.</li>
- *   <li>The connections are checked when the app is ready and at every full hour, besides when asked; a dependency
- *       that does not answer pauses the gates that need it automatically (decision 187).</li>
+ *   <li>The connections are checked by the {@link ConnectionMonitor} when the app is ready, at every full hour and
+ *       when asked; a dependency that does not answer pauses the gates that need it automatically (decisions 187,
+ *       191).</li>
  *   <li>Every {@code resume-check-interval}, the gates paused automatically are resumed once their dependencies
  *       answer.</li>
- *   <li>{@link ConsumerCommand}s ({@code pause}, {@code resume}, {@code check}) are read from
- *       {@code catacumbas69/<app>/consumer-commands}, from the latest message, by every replica.</li>
- *   <li>Changes and checks are published as {@code consumer.paused|resumed|checked} events, so Cataudit has them.</li>
+ *   <li>{@link ConsumerCommand}s ({@code pause}, {@code resume}, {@code check}, {@code report}) come from the
+ *       monitor, which reads {@code catacumbas69/<app>/commands} (decision 191).</li>
+ *   <li>Changes are published as {@code consumer.paused|resumed} events, so Cataudit has them; a check is the
+ *       monitor's {@code connection.checked}.</li>
  *   <li>Each gate is a gauge {@code catacumbas69_consumer_paused{app, consumer}}, 1 while paused, automatically or
  *       by hand, for Prometheus' alert (orch.md decision 154).</li>
  * </ul>
@@ -55,7 +51,8 @@ import org.springframework.context.ApplicationListener;
  * <p>Status and commands go through Pulsar, not MongoDB: the usual reason to pause is MongoDB being down.
  * Probes run on virtual threads, never on the catacommons thread.
  */
-public class ConsumerControl implements ApplicationListener<ApplicationReadyEvent>, AutoCloseable {
+public class ConsumerControl implements ApplicationListener<ApplicationReadyEvent>, ConnectionMonitor.Listener,
+        AutoCloseable {
 
     /** Entity of the events this class publishes. */
     public static final String ENTITY = "consumer";
@@ -66,7 +63,7 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     private final PulsarClient client;
     private final String app;
     private final InstanceId instance;
-    private final List<ConnectionProbe> probes;
+    private final ConnectionMonitor monitor;
     private final EventPublisher events;
     private final ScheduledExecutorService scheduler;
     private final CatacommonsProperties.Consumers settings;
@@ -76,8 +73,6 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     private final Object publishing = new Object();
 
     private volatile Producer<ConsumerStatus> statusProducer;
-    private volatile Reader<ConsumerCommand> commandReader;
-    private volatile ConnectionCheck lastCheck;
     private volatile boolean closed;
     private volatile MeterRegistry meters;
 
@@ -87,23 +82,24 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
      * @param client Pulsar client
      * @param app app name
      * @param instance this replica
-     * @param probes the app's connection checks
+     * @param monitor the app's connections, which also brings the commands (orch.md decision 191)
      * @param events publishes the changes
      * @param scheduler runs the periodic work
      * @param settings intervals and defaults
      * @param clock time source
      */
-    public ConsumerControl(PulsarClient client, String app, InstanceId instance, List<ConnectionProbe> probes,
+    public ConsumerControl(PulsarClient client, String app, InstanceId instance, ConnectionMonitor monitor,
                            EventPublisher events, ScheduledExecutorService scheduler,
                            CatacommonsProperties.Consumers settings, Clock clock) {
         this.client = client;
         this.app = app;
         this.instance = instance;
-        this.probes = List.copyOf(probes);
+        this.monitor = monitor;
         this.events = events;
         this.scheduler = scheduler;
         this.settings = settings;
         this.clock = clock;
+        monitor.listen(this);
     }
 
     /**
@@ -175,62 +171,41 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
      * @return the check, or {@code null}
      */
     public ConnectionCheck lastCheck() {
-        return lastCheck;
+        return monitor.lastCheck();
     }
 
     /**
-     * Opens the status producer and the command reader, starts the periodic work, and checks the connections now
-     * and at every full hour (orch.md decision 187).
+     * Opens the status producer and starts the automatic resumes; the monitor checks the connections now and at every
+     * full hour, and a dependency down pauses the gates that need it ({@link #onCheck}).
      *
      * @param event the application is ready
      */
     @Override
     public void onApplicationEvent(ApplicationReadyEvent event) {
         openStatusProducer();
-        openCommandReader();
         every(settings.resumeCheckInterval().toMillis(),
                 () -> Thread.ofVirtual().start(this::resumeWhereDependenciesAnswer));
-        Thread.ofVirtual().start(() -> check(app));
-        atNextHour();
-    }
-
-    /** Checks the connections at the next full hour, and so on (orch.md decision 187). */
-    private void atNextHour() {
-        if (closed) {
-            return;
-        }
-        Instant now = clock.instant();
-        Instant next = now.truncatedTo(ChronoUnit.HOURS).plus(1, ChronoUnit.HOURS);
-        later(Duration.between(now, next).toMillis(), () -> {
-            if (!closed) {
-                Thread.ofVirtual().start(() -> check(app));
-                atNextHour();
-            }
-        });
     }
 
     /**
-     * Runs every probe now, keeps the result and publishes it ({@code consumer.checked}). A gate that needs a
-     * dependency that does not answer is paused automatically, and resumed once it answers (orch.md decision 187).
+     * Checks every connection now, through the monitor; a gate that needs a dependency that does not answer is paused
+     * automatically, and resumed once it answers (orch.md decision 187).
      *
-     * @param actor who asked, or the app for the checks at start and at every full hour
+     * @param actor who asked, or the app
      * @return the check
      */
     public ConnectionCheck check(String actor) {
-        Map<String, ProbeResult> results = new LinkedHashMap<>();
-        for (ConnectionProbe probe : probes) {
-            results.put(probe.name(), safeProbe(probe));
-        }
-        ConnectionCheck check = new ConnectionCheck(clock.instant().toString(), actor, results);
-        lastCheck = check;
-        Map<String, Object> details = new LinkedHashMap<>();
-        results.forEach((name, result) -> {
-            details.put(name + ".up", result.up());
-            details.put(name + ".millis", result.millis());
-            details.put(name + ".error", result.error());
-        });
-        publishEvent("checked", instance.id(), actor, details);
-        results.forEach((name, result) -> {
+        return monitor.check(actor);
+    }
+
+    /**
+     * Pauses automatically the gates whose dependency did not answer at a check, and publishes every gate.
+     *
+     * @param check the check's results
+     */
+    @Override
+    public void onCheck(ConnectionCheck check) {
+        check.results().forEach((name, result) -> {
             if (!result.up()) {
                 gates.stream().filter(gate -> gate.dependencies().contains(name)).forEach(gate -> {
                     if (gate.pauseAutomatically(name + " unavailable at the check: " + result.error())) {
@@ -240,7 +215,17 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
             }
         });
         publishAll();
-        return check;
+    }
+
+    /**
+     * Carries out a command meant for this replica, passed on by the monitor: {@code pause}, {@code resume},
+     * {@code report}; a {@code check} is the monitor's, and comes back as {@link #onCheck}.
+     *
+     * @param command the command
+     */
+    @Override
+    public void onCommand(ConsumerCommand command) {
+        handle(command);
     }
 
     /**
@@ -259,7 +244,7 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
                     .forEach(g -> g.pauseManually(actor));
             case ConsumerCommand.RESUME -> gates.stream().filter(g -> command.forConsumer(g.name()))
                     .forEach(g -> g.resumeManually(actor));
-            case ConsumerCommand.CHECK -> Thread.ofVirtual().start(() -> check(actor));
+            case ConsumerCommand.CHECK -> LOG.debug("Check asked by {}: the connection monitor runs it", actor);
             case ConsumerCommand.REPORT -> publishAll();
             default -> LOG.warn("Unknown consumer command '{}' ignored", command.action());
         }
@@ -276,6 +261,26 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     }
 
     /**
+     * Records a failure of a connection seen while working, e.g. a write to MongoDB that failed: the Connections tab
+     * shows it down at once (orch.md decision 191).
+     *
+     * @param connection e.g. {@link ConnectionProbe#MONGODB}
+     * @param error why
+     */
+    public void failed(String connection, String error) {
+        monitor.failed(connection, error);
+    }
+
+    /**
+     * Records an operation on a connection that worked: one that was down is up again.
+     *
+     * @param connection e.g. {@link ConnectionProbe#MONGODB}
+     */
+    public void succeeded(String connection) {
+        monitor.succeeded(connection);
+    }
+
+    /**
      * Checks a consumer's dependencies now, to tell an outage from a failure of the message itself: a message that
      * failed while a dependency is down must not count towards the DLQ.
      *
@@ -283,28 +288,17 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
      * @return why it cannot work (e.g. {@code mongodb unavailable: …}), or empty when every dependency answers
      */
     public Optional<String> unavailable(ConsumerGate gate) {
-        for (ConnectionProbe probe : probes) {
-            if (gate.dependencies().contains(probe.name())) {
-                ProbeResult result = safeProbe(probe);
-                if (!result.up()) {
-                    return Optional.of(probe.name() + " unavailable: " + result.error());
-                }
+        for (String name : gate.dependencies()) {
+            ProbeResult result = monitor.probe(name);
+            if (!result.up()) {
+                return Optional.of(name + " unavailable: " + result.error());
             }
         }
         return Optional.empty();
     }
 
     private boolean dependenciesAnswer(ConsumerGate gate) {
-        return probes.stream().filter(probe -> gate.dependencies().contains(probe.name()))
-                .allMatch(probe -> safeProbe(probe).up());
-    }
-
-    private static ProbeResult safeProbe(ConnectionProbe probe) {
-        try {
-            return probe.probe();
-        } catch (RuntimeException e) {
-            return ProbeResult.down(0, e.getMessage());
-        }
+        return gate.dependencies().stream().allMatch(name -> monitor.probe(name).up());
     }
 
     private void changed(ConsumerGate gate, String action, String actor, boolean automatic) {
@@ -336,7 +330,7 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
             if (producer == null || closed) {
                 return;
             }
-            producer.newMessage().key(key(gate)).value(gate.status(instance.id(), lastCheck)).sendAsync()
+            producer.newMessage().key(key(gate)).value(gate.status(instance.id(), monitor.lastCheck())).sendAsync()
                     .exceptionally(error -> {
                         LOG.debug("Consumer status not published: {}", error.getMessage());
                         return null;
@@ -371,35 +365,6 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
                 });
     }
 
-    private void openCommandReader() {
-        if (closed) {
-            return;
-        }
-        client.newReader(Schema.JSON(ConsumerCommand.class))
-                .topic(CatacumbasTopics.consumerCommands(app))
-                .subscriptionName(app + "-commands-" + instance.id())
-                .readerName(consumerName())
-                .startMessageId(MessageId.latest)
-                .readerListener((reader, message) -> onCommand(message))
-                .createAsync()
-                .whenComplete((reader, error) -> {
-                    if (error != null) {
-                        LOG.warn("Consumer commands topic not read yet, retrying: {}", error.getMessage());
-                        later(settings.statusInterval().toMillis(), this::openCommandReader);
-                        return;
-                    }
-                    commandReader = reader;
-                });
-    }
-
-    private void onCommand(Message<ConsumerCommand> message) {
-        try {
-            handle(message.getValue());
-        } catch (RuntimeException e) {
-            LOG.warn("Consumer command {} not handled: {}", message.getMessageId(), e.getMessage());
-        }
-    }
-
     private void every(long millis, Runnable task) {
         try {
             scheduler.scheduleWithFixedDelay(() -> {
@@ -424,7 +389,7 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
 
     /**
      * Writes a tombstone for every gate, after the last status (none is sent once this starts), and closes the
-     * producer and the reader: the replica leaves the Consumers panel at once (orch.md decision 187).
+     * producer: the replica leaves the Consumers panel at once (orch.md decision 187).
      */
     @Override
     public void close() {
@@ -446,10 +411,6 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
                 }
             }
             producer.closeAsync();
-        }
-        Reader<ConsumerCommand> reader = commandReader;
-        if (reader != null) {
-            reader.closeAsync();
         }
     }
 }

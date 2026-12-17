@@ -294,7 +294,9 @@ public class AuditConsumer implements ApplicationListener<ApplicationReadyEvent>
             return Outcome.DEAD_LETTER;
         }
         try {
-            if (store.insert(event.get())) {
+            boolean inserted = store.insert(event.get());
+            control.succeeded(ConnectionProbe.MONGODB); // back up at once in the Connections tab (decision 191)
+            if (inserted) {
                 stored.increment();
                 return Outcome.STORED;
             }
@@ -302,6 +304,7 @@ public class AuditConsumer implements ApplicationListener<ApplicationReadyEvent>
             return Outcome.DUPLICATE;
         } catch (DataAccessResourceFailureException | TransientDataAccessException e) {
             retries.increment();
+            control.failed(ConnectionProbe.MONGODB, e.getMessage()); // down at once in the Connections tab
             if (gate.pauseAutomatically("MongoDB unavailable: " + e.getMessage())) {
                 LOG.warn("MongoDB unavailable, audit consumer paused until it answers: {}", e.getMessage());
             }

@@ -65,6 +65,19 @@ spec:
             summary: "Consumer {{ $labels.consumer }} of {{ $labels.app }} is paused"
             description: >-
               Paused automatically (a dependency such as MongoDB is down) or by hand. See Catapulsar → Consumers.
+        - alert: CatacumbasConnectionDown
+          # orch.md decision 191: each replica's connections, checked at start, at every full hour and when asked;
+          # a failure while working marks one down at once
+          expr: min by (app, connection, external) (catacumbas69_connection_up) == 0
+          for: 15m
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "{{ $labels.app }} cannot reach {{ $labels.connection }}"
+            description: >-
+              Down for 15 minutes at the last check or operation (external={{ $labels.external }}: a service outside
+              the platform pauses nothing). See Catapulsar → Consumers → Connections.
         # ── Services ──
         - alert: CatacumbasServiceDown
           expr: |

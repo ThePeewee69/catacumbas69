@@ -77,6 +77,10 @@ Engineering rules: [`../orch.md`](../orch.md). Architecture decisions: [`../docs
   `interval` (15 s); a lease in the document makes one replica take each. Then `subscription.deleted` is published
   (subject = topic; details = subscription, bridge, backlog left; actor = who deleted or changed the bridge).
   Bridge consumers are named `cataponte@<instance>/<bridge>`, so Pulsar's statistics say which replica is connected.
+- **Connections** (orch.md decision 191): like every app, each replica says how its connections are (`mongodb`,
+  `pulsar-broker`, `pulsar-admin`) on `catacumbas69/cataponte/connections`, checked when it starts, at every full
+  hour and when Catapulsar asks through `catacumbas69/cataponte/commands`; a MongoDB failure seen by the API marks it
+  down at once. Shown in Catapulsar → Consumers → Connections.
 - **Collections**: `cataponte_bridges`, `cataponte_areas`, `cataponte_subscription_cleanups`, `cataponte_traffic_minutes`, `cataponte_traffic_totals` and
   `cataponte_worker_status`. Their indexes are created shortly after start-up (retried while MongoDB is down).
 

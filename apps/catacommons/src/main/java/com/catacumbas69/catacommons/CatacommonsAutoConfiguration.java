@@ -4,12 +4,15 @@ import com.catacumbas69.catacommons.audit.AuditBridgeRegistrar;
 import com.catacumbas69.catacommons.audit.CataponteLocation;
 import com.catacumbas69.catacommons.audit.HttpSystemBridgeRegistry;
 import com.catacumbas69.catacommons.audit.SystemBridgeRegistry;
+import com.catacumbas69.catacommons.consumers.ConnectionMonitor;
 import com.catacumbas69.catacommons.consumers.ConnectionProbe;
+import com.catacumbas69.catacommons.consumers.ConnectionProbes;
 import com.catacumbas69.catacommons.consumers.ConsumerCommand;
 import com.catacumbas69.catacommons.consumers.ConsumerControl;
 import com.catacumbas69.catacommons.consumers.DeadLetterWriter;
 import com.catacumbas69.catacommons.consumers.InstanceId;
 import com.catacumbas69.catacommons.consumers.PulsarAdminProbe;
+import com.catacumbas69.catacommons.consumers.PulsarBrokerProbe;
 import com.catacumbas69.catacommons.events.CloudEvent;
 import com.catacumbas69.catacommons.events.EventPublisher;
 import com.catacumbas69.catacommons.pulsar.CatacumbasTopics;
@@ -215,26 +218,71 @@ public class CatacommonsAutoConfiguration {
     }
 
     /**
-     * Declares the consumer commands topic.
+     * Declares the app's commands topic, in every app (orch.md decision 191).
      *
      * @return the topic spec
      */
     @Bean
-    @ConditionalOnProperty(prefix = "catacommons.consumers", name = "enabled", havingValue = "true")
-    public TopicSpec catacommonsConsumerCommandsTopic() {
-        return TopicSpec.of(CatacumbasTopics.CONSUMER_COMMANDS, Schema.JSON(ConsumerCommand.class));
+    @ConditionalOnProperty(prefix = "catacommons.connections", name = "enabled", havingValue = "true",
+            matchIfMissing = true)
+    public TopicSpec catacommonsCommandsTopic() {
+        return TopicSpec.of(CatacumbasTopics.COMMANDS, Schema.JSON(ConsumerCommand.class));
     }
 
     /**
-     * Checks Pulsar's admin API for the consumers.
+     * Checks Pulsar's admin API.
      *
      * @param admin the app's admin client
      * @return the probe
      */
     @Bean
-    @ConditionalOnProperty(prefix = "catacommons.consumers", name = "enabled", havingValue = "true")
+    @ConditionalOnProperty(prefix = "catacommons.connections", name = "enabled", havingValue = "true",
+            matchIfMissing = true)
     public PulsarAdminProbe pulsarAdminProbe(PulsarAdmin admin) {
         return new PulsarAdminProbe(admin);
+    }
+
+    /**
+     * Checks the app's own connection to the Pulsar broker (orch.md decision 191).
+     *
+     * @param client the app's Pulsar client
+     * @param properties catacommons configuration, for the app's events topic
+     * @return the probe
+     */
+    @Bean
+    @ConditionalOnProperty(prefix = "catacommons.connections", name = "enabled", havingValue = "true",
+            matchIfMissing = true)
+    public PulsarBrokerProbe pulsarBrokerProbe(PulsarClient client, CatacommonsProperties properties) {
+        return new PulsarBrokerProbe(client, CatacumbasTopics.events(properties.app()));
+    }
+
+    /**
+     * Watches the app's connections and reads its commands, in every app (orch.md decision 191).
+     *
+     * @param client the app's Pulsar client
+     * @param properties catacommons configuration
+     * @param instance this replica
+     * @param probes the fixed connections (MongoDB and the services outside from the app, Pulsar from here)
+     * @param sources the connections that change while the app runs
+     * @param events publishes the changes
+     * @param scheduler runs the periodic work
+     * @param clock the app's clock, if any
+     * @param meters the app's meter registry, if any, for the up gauge
+     * @return the monitor, closed on shutdown
+     */
+    @Bean(destroyMethod = "close")
+    @ConditionalOnProperty(prefix = "catacommons.connections", name = "enabled", havingValue = "true",
+            matchIfMissing = true)
+    public ConnectionMonitor connectionMonitor(PulsarClient client, CatacommonsProperties properties,
+                                               InstanceId instance, ObjectProvider<ConnectionProbe> probes,
+                                               ObjectProvider<ConnectionProbes> sources, EventPublisher events,
+                                               CatacommonsScheduler scheduler, ObjectProvider<Clock> clock,
+                                               ObjectProvider<MeterRegistry> meters) {
+        ConnectionMonitor monitor = new ConnectionMonitor(client, properties.app(), instance,
+                probes.orderedStream().toList(), sources.orderedStream().toList(), events, scheduler.executor(),
+                properties.consumers().statusInterval(), clock.getIfAvailable(Clock::systemUTC));
+        meters.ifAvailable(monitor::bindMeters); // the up gauge, for Prometheus' alert
+        return monitor;
     }
 
     /**
@@ -256,7 +304,7 @@ public class CatacommonsAutoConfiguration {
      * @param client the app's Pulsar client
      * @param properties catacommons configuration
      * @param instance this replica
-     * @param probes the connection checks (MongoDB from the app, Pulsar from here)
+     * @param monitor the app's connections, which brings the commands (orch.md decision 191)
      * @param events publishes the changes
      * @param scheduler runs the periodic work
      * @param clock the app's clock, if any
@@ -266,11 +314,11 @@ public class CatacommonsAutoConfiguration {
     @Bean(destroyMethod = "close")
     @ConditionalOnProperty(prefix = "catacommons.consumers", name = "enabled", havingValue = "true")
     public ConsumerControl consumerControl(PulsarClient client, CatacommonsProperties properties, InstanceId instance,
-                                           ObjectProvider<ConnectionProbe> probes, EventPublisher events,
+                                           ConnectionMonitor monitor, EventPublisher events,
                                            CatacommonsScheduler scheduler, ObjectProvider<Clock> clock,
                                            ObjectProvider<MeterRegistry> meters) {
         ConsumerControl control = new ConsumerControl(client, properties.app(), instance,
-                probes.orderedStream().toList(), events, scheduler.executor(), properties.consumers(),
+                monitor, events, scheduler.executor(), properties.consumers(),
                 clock.getIfAvailable(Clock::systemUTC));
         meters.ifAvailable(control::bindMeters); // the paused gauge, for Prometheus' alert (orch.md decision 154)
         return control;

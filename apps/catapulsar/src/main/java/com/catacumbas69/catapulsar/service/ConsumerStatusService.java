@@ -1,6 +1,7 @@
 package com.catacumbas69.catapulsar.service;
 
 import com.catacumbas69.catacommons.CatacommonsScheduler;
+import com.catacumbas69.catacommons.consumers.ConnectionStatus;
 import com.catacumbas69.catacommons.consumers.ConsumerApps;
 import com.catacumbas69.catacommons.consumers.ConsumerCommand;
 import com.catacumbas69.catacommons.consumers.ConsumerStatus;
@@ -42,12 +43,12 @@ import org.springframework.web.server.ResponseStatusException;
  * The apps' consumers for the Consumers panel (orch.md decisions 67, 154, 187): reads each app's non-persistent
  * {@code catacumbas69/<app>/consumers} with a reader named after Catapulsar ({@code catapulsar-consumers-<instance>}),
  * keeping each replica's latest status, and publishes the panel's commands on
- * {@code catacumbas69/<app>/consumer-commands}. Nothing is kept by Pulsar, and the replicas no longer repeat their
+ * {@code catacumbas69/<app>/commands}. Nothing is kept by Pulsar, and the replicas no longer repeat their
  * state (decision 188): Catapulsar asks for it ({@code report}) when it starts and while the panel is open, at most
  * every {@link #REPORT_EVERY}, waiting {@link #REPORT_WAIT} for the answers. A replica is shown while it answers:
  * one that says goodbye (a tombstone) leaves at once, one that answered neither the last report nor the one
  * before is gone and not shown (decision 187). The apps are
- * found, not named: every minute, those whose namespace has a {@code consumer-commands} topic ({@link ConsumerApps},
+ * found, not named: every minute, those whose namespace has a {@code commands} topic ({@link ConsumerApps},
  * decision 118), so a new app appears on its own. Each request
  * is audited as {@code consumer.<action>-requested}; the app records what it did. Everything goes through Pulsar, so
  * it works while MongoDB is down.
@@ -68,6 +69,10 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     record Heard(ConsumerStatus status, Instant at) {
     }
 
+    /** What Catapulsar heard last about a replica's connection, and when (orch.md decision 191). */
+    record HeardConnection(ConnectionStatus status, Instant at) {
+    }
+
     private static final Logger LOG = LoggerFactory.getLogger(ConsumerStatusService.class);
     private static final long SEND_TIMEOUT_SECONDS = 10;
     private static final long RETRY_SECONDS = 10;
@@ -79,6 +84,9 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     private final Clock clock;
     private final InstanceId instance;
     private final Map<String, Reader<ConsumerStatus>> readers = new ConcurrentHashMap<>();
+    private final Map<String, Reader<ConnectionStatus>> connectionReaders = new ConcurrentHashMap<>();
+    /** By app, each replica's connection ({@code <instance>/<connection>}) and what was heard about it last. */
+    private final Map<String, Map<String, HeardConnection>> connections = new ConcurrentHashMap<>();
     /** By app, each replica's consumer ({@code <instance>/<consumer>}) and what was heard from it last. */
     private final Map<String, Map<String, Heard>> statuses = new ConcurrentHashMap<>();
     /** When the replicas were last asked for their state; {@code null} before the first time. */
@@ -162,6 +170,53 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     }
 
     /**
+     * Returns every connection of every replica of every app (orch.md decision 191), asking the replicas first as
+     * {@link #list()} does; a replica that answered neither this report nor the one before is left out.
+     *
+     * @return the connections, by app, instance and connection
+     */
+    public List<ConnectionStatus> connections() {
+        Instant asked = reportIfDue();
+        Instant since = asked.minus(REPORT_EVERY);
+        List<ConnectionStatus> result = new ArrayList<>();
+        connections.values().forEach(replicas -> {
+            replicas.values().removeIf(heard -> heard.at().isBefore(since));
+            replicas.values().forEach(heard -> result.add(heard.status()));
+        });
+        result.sort(Comparator.comparing(ConnectionStatus::app).thenComparing(ConnectionStatus::instance)
+                .thenComparing(ConnectionStatus::connection));
+        return result;
+    }
+
+    /**
+     * Asks every replica of every app to check its connections now (orch.md decision 191), audited once per app; the
+     * answers come on the connections topics, so the next {@link #connections()} shows them.
+     *
+     * @param user who asked (the signed-in user)
+     * @return the apps asked
+     * @throws ResponseStatusException {@code 503} if Pulsar refuses the command for an app
+     */
+    public List<String> checkAll(String user) {
+        List<String> asked = new ArrayList<>();
+        for (String app : List.copyOf(apps).stream().sorted().toList()) {
+            ConsumerCommand command = new ConsumerCommand(UUID.randomUUID().toString(), ConsumerCommand.ALL,
+                    ConsumerCommand.ALL, ConsumerCommand.CHECK, user, clock.instant().toString());
+            try {
+                producer(app).sendAsync(command).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw unavailable(app, e);
+            } catch (Exception e) {
+                throw unavailable(app, e);
+            }
+            audit.record(user, AuditAction.CHECK_CONNECTIONS, CatacumbasTopics.commands(app), Map.of("app", app));
+            asked.add(app);
+        }
+        reportedAt = null; // the next look asks again, and hears the new results
+        return asked;
+    }
+
+    /**
      * Publishes a command for an app's consumers and audits the request.
      *
      * @param app app name
@@ -196,7 +251,7 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
         details.put("app", app);
         details.put("instance", instance);
         details.put("consumer", consumer);
-        audit.record(user, audited, CatacumbasTopics.consumerCommands(app), details);
+        audit.record(user, audited, CatacumbasTopics.commands(app), details);
     }
 
     /** A replica heard from before {@code since}: it answered neither the last report nor the one before. */
@@ -246,7 +301,7 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
             return existing;
         }
         Producer<ConsumerCommand> created = client.newProducer(Schema.JSON(ConsumerCommand.class))
-                .topic(CatacumbasTopics.consumerCommands(app))
+                .topic(CatacumbasTopics.commands(app))
                 .sendTimeout((int) SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .create();
         Producer<ConsumerCommand> previous = producers.put(app, created);
@@ -274,6 +329,7 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
         if (closed) {
             return;
         }
+        openConnections(app);
         Map<String, Heard> replicas = statuses.computeIfAbsent(app, a -> new ConcurrentHashMap<>());
         client.newReader(Schema.JSON(ConsumerStatus.class))
                 .topic(CatacumbasTopics.consumers(app))
@@ -292,6 +348,60 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
                     readers.put(app, reader);
                     report(app); // the replicas no longer repeat their state: ask for it (decision 188)
                 });
+    }
+
+    private void openConnections(String app) {
+        if (connectionReaders.containsKey(app)) {
+            return;
+        }
+        Map<String, HeardConnection> replicas = connections.computeIfAbsent(app, a -> new ConcurrentHashMap<>());
+        client.newReader(Schema.JSON(ConnectionStatus.class))
+                .topic(CatacumbasTopics.connections(app))
+                .subscriptionName(connectionsReaderName())
+                .readerName(connectionsReaderName())
+                .startMessageId(MessageId.latest)
+                .readerListener((reader, message) -> rememberConnection(replicas, message, clock.instant()))
+                .createAsync()
+                .whenComplete((reader, error) -> {
+                    if (error != null) {
+                        LOG.warn("Connections of {} not read yet, retrying in {} s: {}", app, RETRY_SECONDS,
+                                error.getMessage());
+                        later(() -> openConnections(app));
+                        return;
+                    }
+                    if (closed) {
+                        reader.closeAsync();
+                        return;
+                    }
+                    connectionReaders.put(app, reader);
+                    report(app);
+                });
+    }
+
+    /** Catapulsar's name on the connections topics (orch.md decision 191). */
+    String connectionsReaderName() {
+        return "catapulsar-connections-" + instance.id();
+    }
+
+    /** Keeps a replica's connection and when it was heard; a tombstone (no value) is one that is gone. */
+    static void rememberConnection(Map<String, HeardConnection> replicas, Message<ConnectionStatus> message,
+                                   Instant now) {
+        String key = message.getKey();
+        if (key == null) {
+            return;
+        }
+        ConnectionStatus status;
+        try {
+            status = message.getValue();
+        } catch (RuntimeException e) {
+            LOG.debug("Connection status {} not read: {}", key, e.getMessage());
+            return;
+        }
+        if (status == null) {
+            replicas.remove(key);
+        } else {
+            replicas.put(key, new HeardConnection(status, now));
+        }
     }
 
     /** Catapulsar's name on the consumers topics, so Pulsar's statistics say who reads them (decision 187). */
@@ -332,6 +442,7 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     public void destroy() {
         closed = true;
         readers.values().forEach(Reader::closeAsync);
+        connectionReaders.values().forEach(Reader::closeAsync);
         producers.values().forEach(Producer::closeAsync);
     }
 }

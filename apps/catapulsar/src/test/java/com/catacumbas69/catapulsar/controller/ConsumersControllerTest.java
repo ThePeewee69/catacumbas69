@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.catacumbas69.catacommons.consumers.ConnectionStatus;
 import com.catacumbas69.catapulsar.dto.ConsumerStatusResponse;
 import com.catacumbas69.catapulsar.service.ConsumerStatusService;
 import com.catacumbas69.catapulsar.service.DeadLetterService;
@@ -45,6 +46,22 @@ class ConsumersControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].state").value("PAUSED_AUTO"))
                 .andExpect(jsonPath("$[0].stale").value(false));
+    }
+
+    @Test
+    void listsTheConnections_andChecksThemAll() throws Exception {
+        // Decision 191
+        when(consumers.connections()).thenReturn(List.of(new ConnectionStatus("catasonarr", "pod-1", "plex", true,
+                false, "x", "y", "operation", 0, "Unable to reach Plex")));
+        when(consumers.checkAll(any())).thenReturn(List.of("cataponte", "catasonarr"));
+
+        mvc.perform(get("/api/v1/connections"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].connection").value("plex"))
+                .andExpect(jsonPath("$[0].external").value(true));
+        mvc.perform(post("/api/v1/connections/check"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.apps[1]").value("catasonarr"));
     }
 
     @Test

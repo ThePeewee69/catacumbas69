@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.catacumbas69.catacommons.CatacommonsScheduler;
+import com.catacumbas69.catacommons.consumers.ConnectionStatus;
 import com.catacumbas69.catacommons.consumers.ConsumerStatus;
 import com.catacumbas69.catacommons.consumers.InstanceId;
 import java.time.Clock;
@@ -42,7 +43,7 @@ class ConsumerStatusServiceTest {
     void cataudit_isFound() throws Exception {
         when(admin.namespaces().getNamespaces("catacumbas69")).thenReturn(List.of("catacumbas69/cataudit"));
         when(admin.topics().getList("catacumbas69/cataudit"))
-                .thenReturn(List.of("persistent://catacumbas69/cataudit/consumer-commands"));
+                .thenReturn(List.of("persistent://catacumbas69/cataudit/commands"));
         service.discover();
     }
 
@@ -69,7 +70,7 @@ class ConsumerStatusServiceTest {
         when(admin.namespaces().getNamespaces("catacumbas69"))
                 .thenReturn(List.of("catacumbas69/cataudit", "catacumbas69/catasonarr"));
         when(admin.topics().getList("catacumbas69/catasonarr"))
-                .thenReturn(List.of("persistent://catacumbas69/catasonarr/consumer-commands"));
+                .thenReturn(List.of("persistent://catacumbas69/catasonarr/commands"));
         service.discover();
         assertThatThrownBy(() -> service.send("catasonarr", "*", "pages", "pause", "10.0.0.1"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Command not sent");
@@ -99,6 +100,25 @@ class ConsumerStatusServiceTest {
         ConsumerStatusService.remember(replicas, message("pod-1/audit", running), NOW);
         assertThat(replicas).containsEntry("pod-1/audit", new ConsumerStatusService.Heard(running, NOW));
         ConsumerStatusService.remember(replicas, message("pod-1/audit", null), NOW);
+        assertThat(replicas).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aConnectionGone_isForgottenAtOnce() {
+        // Decision 191: each replica's connections, with a tombstone for one gone
+        Map<String, ConsumerStatusService.HeardConnection> replicas = new HashMap<>();
+        ConnectionStatus mongo = new ConnectionStatus("cataudit", "pod-1", "mongodb", false, true, NOW.toString(),
+                NOW.toString(), "cataudit", 3, null);
+        Message<ConnectionStatus> up = mock(Message.class);
+        when(up.getKey()).thenReturn("pod-1/mongodb");
+        when(up.getValue()).thenReturn(mongo);
+        Message<ConnectionStatus> gone = mock(Message.class);
+        when(gone.getKey()).thenReturn("pod-1/mongodb");
+
+        ConsumerStatusService.rememberConnection(replicas, up, NOW);
+        assertThat(replicas.get("pod-1/mongodb").status()).isEqualTo(mongo);
+        ConsumerStatusService.rememberConnection(replicas, gone, NOW);
         assertThat(replicas).isEmpty();
     }
 

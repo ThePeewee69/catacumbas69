@@ -91,6 +91,7 @@ function refreshPart() {
           work.push(this.loadConsumers(true));
           if (this.cons.tab === 'deadletters') work.push(this.loadDeadLetters(true));
           if (this.cons.tab === 'housekeeping') work.push(this.loadHousekeeping(true));
+          if (this.cons.tab === 'connections') work.push(this.loadConnections(true));
         } else if (this.backupsView) {
           work.push(this.loadBackups(true));
         } else if (this.sel.topic && this.tab === 'stats' && this.stats) {

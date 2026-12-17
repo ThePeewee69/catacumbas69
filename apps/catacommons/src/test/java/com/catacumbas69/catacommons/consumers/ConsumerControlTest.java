@@ -34,8 +34,12 @@ class ConsumerControlTest {
         }
     };
     private final EventPublisher events = mock(EventPublisher.class);
-    private final ConsumerControl control = new ConsumerControl(mock(PulsarClient.class), "cataudit",
-            new InstanceId("cataudit"), List.of(mongo), events, mock(ScheduledExecutorService.class),
+    private final InstanceId instance = new InstanceId("cataudit");
+    private final ConnectionMonitor monitor = new ConnectionMonitor(mock(PulsarClient.class), "cataudit", instance,
+            List.of(mongo), List.of(), events, mock(ScheduledExecutorService.class), Duration.ofSeconds(10),
+            Clock.systemUTC());
+    private final ConsumerControl control = new ConsumerControl(mock(PulsarClient.class), "cataudit", instance,
+            monitor, events, mock(ScheduledExecutorService.class),
             new CatacommonsProperties.Consumers(true, Duration.ofSeconds(10), Duration.ofSeconds(5), 10),
             Clock.systemUTC());
     private final ConsumerGate gate = control.register("audit", "persistent://catacumbas69/cataudit/audit",
@@ -87,12 +91,23 @@ class ConsumerControlTest {
 
     @Test
     void check_runsEveryProbe_andPublishesTheResult() {
+        // Decision 191: the connection monitor runs the check, for the consumers and the Connections tab
         ConnectionCheck check = control.check("10.0.0.1");
 
         assertThat(check.results()).containsKey(ConnectionProbe.MONGODB);
         assertThat(check.allUp()).isFalse();
         assertThat(control.lastCheck()).isEqualTo(check);
-        verify(events).publish(eq(ConsumerControl.ENTITY), eq("checked"), eq(control.instance()), any());
+        verify(events).publish(eq(ConnectionMonitor.ENTITY), eq("checked"), eq(control.instance()), any());
+    }
+
+    @Test
+    void aCheckAskedThroughTheCommandsTopic_reachesTheConsumers() throws Exception {
+        monitor.handle(new ConsumerCommand("c5", "*", "*", ConsumerCommand.CHECK, "10.0.0.1", null));
+
+        for (int i = 0; i < 50 && !gate.isPaused(); i++) {
+            Thread.sleep(20); // the check runs on a virtual thread
+        }
+        assertThat(gate.state()).isEqualTo(ConsumerGate.PAUSED_AUTO);
     }
 
     @Test
@@ -122,7 +137,7 @@ class ConsumerControlTest {
     @Test
     void aReport_changesNothing() {
         // Decision 188: Catapulsar asks for the state; the replica only publishes it
-        control.handle(new ConsumerCommand("c4", "*", "*", ConsumerCommand.REPORT, "catapulsar", null));
+        monitor.handle(new ConsumerCommand("c4", "*", "*", ConsumerCommand.REPORT, "catapulsar", null));
         assertThat(gate.isPaused()).isFalse();
         verify(events, never()).publish(any(), any(), any(), any());
     }

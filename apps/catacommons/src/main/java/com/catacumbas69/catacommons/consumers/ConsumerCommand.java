@@ -1,8 +1,9 @@
 package com.catacumbas69.catacommons.consumers;
 
 /**
- * A command for an app's consumers, published by Catapulsar on {@code catacumbas69/<app>/consumer-commands} and read
- * by every replica of the app (orch.md decision 67).
+ * A command for an app's replicas, published by Catapulsar on {@code catacumbas69/<app>/commands} and read by every
+ * replica of the app (orch.md decisions 67, 191): {@code pause} and {@code resume} are for its consumers,
+ * {@code check} and {@code report} for its connections and its consumers.
  *
  * @param id command id
  * @param instance target replica, or {@code *} for all
@@ -22,12 +23,12 @@ public record ConsumerCommand(String id, String instance, String consumer, Strin
     /** Resume a paused consumer. */
     public static final String RESUME = "resume";
 
-    /** Check the connections now. */
+    /** Check the connections now; a dependency down pauses the consumers that need it. */
     public static final String CHECK = "check";
 
     /**
-     * Publish the consumers' status now: Catapulsar asks when it starts and while its Consumers panel is open, and a
-     * replica that does not answer is not shown (orch.md decision 188).
+     * Publish the connections' and consumers' status now: Catapulsar asks when it starts and while its Consumers panel
+     * is open, and a replica that does not answer is not shown (orch.md decisions 188, 191).
      */
     public static final String REPORT = "report";
 

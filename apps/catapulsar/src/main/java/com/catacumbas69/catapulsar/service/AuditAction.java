@@ -43,6 +43,8 @@ public enum AuditAction {
     RESUME_CONSUMER("consumer", "resume-requested"),
     /** A connection check of an app's consumers was requested. */
     CHECK_CONSUMER("consumer", "check-requested"),
+    /** Check every connection of every app's replicas, from the Connections tab (orch.md decision 191). */
+    CHECK_CONNECTIONS("connection", "check-requested"),
     /** A dead letter was sent back to its original topic (details: messageId, to). */
     SEND_BACK_DEAD_LETTER("dead-letter", "sent-back"),
     /** A dead letter was discarded (details: messageId, or count for all). */

@@ -18,7 +18,7 @@ They are separate from the kube-prometheus-stack of the K3s cluster (`apps/monit
 
 | Target | How | What |
 |---|---|---|
-| The apps | `apps-podmonitor.yaml`: every pod labelled `app.kubernetes.io/part-of: catacumbas69`, `/actuator/prometheus` | JVM, HTTP, Pulsar client, MongoDB driver, `cataponte_*` (with `cataponte_bridge_state`), `cataudit_*`, `catacommons_*`, `catacumbas69_consumer_paused`; label `app` = the app's name |
+| The apps | `apps-podmonitor.yaml`: every pod labelled `app.kubernetes.io/part-of: catacumbas69`, `/actuator/prometheus` | JVM, HTTP, Pulsar client, MongoDB driver, `cataponte_*` (with `cataponte_bridge_state`), `cataudit_*`, `catacommons_*`, `catacumbas69_consumer_paused`, `catacumbas69_connection_up` (orch.md decision 191); label `app` = the app's name |
 | Pulsar broker | `pulsar-podmonitor.yaml`: `/metrics/` on port `admin` | Topics, backlog, rates, BookKeeper, and per producer and per consumer (decision 185); `job="broker"` and `kubernetes_pod_name`, as the Pulsar dashboards expect |
 | Containers | The chart's kubelet ServiceMonitor (cAdvisor) | CPU, memory, network of every container |
 | Pod state | kube-state-metrics | Restarts, Ready, requests and limits |
@@ -36,7 +36,7 @@ manager, the scheduler, etcd and kube-proxy (disabled in the values, with their 
 ## Alerts (orch.md decision 154)
 
 Prometheus evaluates the chart's rules and ours, `catacumbas69-alerts.yaml` (Catavigia's checks before it was
-removed): `PulsarDeadLetters`, `PulsarBacklog` (above 10 000), `CataponteBridgeFailed`, `CatacumbasConsumerPaused`
+removed): `PulsarDeadLetters`, `PulsarBacklog` (above 10 000), `CataponteBridgeFailed`, `CatacumbasConsumerPaused`, `CatacumbasConnectionDown` (a connection of an app down for 15 min, orch.md decision 191)
 (warning) and `CatacumbasServiceDown`, `PulsarBrokerDown`, `PulsarStorageFailing`, `MongoDBNoMajority` (critical;
 only StatefulSets with members, as the operator's `catacumbas69-arb` has 0 when there are no arbiters, decision 159),
 each after 2 minutes in a row; and Catasonarr's (orch.md decision 157), from its own metrics:

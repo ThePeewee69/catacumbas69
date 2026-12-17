@@ -32,8 +32,15 @@ public final class CatacumbasTopics {
      */
     public static final String CONSUMERS = "consumers";
 
-    /** Local name of an app's consumer commands topic (orch.md decision 67). */
-    public static final String CONSUMER_COMMANDS = "consumer-commands";
+    /**
+     * Local name of an app's commands topic (orch.md decision 191): Catapulsar's commands to the app's replicas, for
+     * its consumers and its connections; every app has one. It replaces {@code consumer-commands} (decision 67),
+     * deleted once, by hand.
+     */
+    public static final String COMMANDS = "commands";
+
+    /** Local name of an app's connection status topic, non-persistent (orch.md decision 191). */
+    public static final String CONNECTIONS = "connections";
 
     private CatacumbasTopics() {
     }
@@ -80,7 +87,7 @@ public final class CatacumbasTopics {
 
     /**
      * Returns an app's consumer status topic (orch.md decision 187): non-persistent, nothing is kept; each replica
-     * says its state every few seconds and whoever reads it hears it within that time.
+     * says its state when it changes and when asked (decision 188).
      *
      * @param app app name
      * @return {@code non-persistent://catacumbas69/<app>/consumers}
@@ -90,13 +97,23 @@ public final class CatacumbasTopics {
     }
 
     /**
-     * Returns an app's consumer commands topic.
+     * Returns an app's connection status topic (orch.md decision 191): non-persistent, like {@link #consumers}.
      *
      * @param app app name
-     * @return {@code persistent://catacumbas69/<app>/consumer-commands}
+     * @return {@code non-persistent://catacumbas69/<app>/connections}
      */
-    public static String consumerCommands(String app) {
-        return topic(app, CONSUMER_COMMANDS);
+    public static String connections(String app) {
+        return "non-persistent://" + namespace(app) + "/" + CONNECTIONS;
+    }
+
+    /**
+     * Returns an app's commands topic (orch.md decision 191).
+     *
+     * @param app app name
+     * @return {@code persistent://catacumbas69/<app>/commands}
+     */
+    public static String commands(String app) {
+        return topic(app, COMMANDS);
     }
 
     /**

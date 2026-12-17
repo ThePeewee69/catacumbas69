@@ -1,5 +1,7 @@
 package com.catacumbas69.catarr.controller;
 
+import com.catacumbas69.catacommons.consumers.ConnectionMonitor;
+import com.catacumbas69.catacommons.consumers.ConnectionProbe;
 import com.catacumbas69.catarr.dto.MessageResponse;
 import com.catacumbas69.catarr.dto.ValidationFailure;
 import com.catacumbas69.catarr.metadata.MetadataUnavailableException;
@@ -8,6 +10,7 @@ import com.catacumbas69.catarr.service.NotFoundException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -25,6 +28,19 @@ import org.springframework.web.server.ResponseStatusException;
 public class ApiExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    /** The app's connections, so a MongoDB failure shows at once in the Connections tab (orch.md decision 191). */
+    private ConnectionMonitor connections;
+
+    /**
+     * Gives the app's connections, so a MongoDB failure seen here marks MongoDB down at once (orch.md decision 191).
+     *
+     * @param connections the connection monitor, if the app has one
+     */
+    @Autowired(required = false)
+    public void setConnectionMonitor(ConnectionMonitor connections) {
+        this.connections = connections;
+    }
 
     /**
      * A refused request.
@@ -82,6 +98,9 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DataAccessResourceFailureException.class)
     public ResponseEntity<MessageResponse> mongo(DataAccessResourceFailureException e) {
         LOG.warn("MongoDB unavailable: {}", e.getMessage());
+        if (connections != null) {
+            connections.failed(ConnectionProbe.MONGODB, e.getMessage());
+        }
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new MessageResponse("MongoDB unavailable"));
     }
 

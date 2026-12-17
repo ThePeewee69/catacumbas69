@@ -1,5 +1,7 @@
 package com.catacumbas69.cataponte.controller;
 
+import com.catacumbas69.catacommons.consumers.ConnectionMonitor;
+import com.catacumbas69.catacommons.consumers.ConnectionProbe;
 import com.catacumbas69.cataponte.service.AreaNotFoundException;
 import com.catacumbas69.cataponte.service.BridgeConflictException;
 import com.catacumbas69.cataponte.service.BridgeNotFoundException;
@@ -8,6 +10,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pulsar.client.admin.PulsarAdminException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -27,6 +30,19 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @Slf4j
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    /** The app's connections, so a MongoDB failure shows at once in the Connections tab (orch.md decision 191). */
+    private ConnectionMonitor connections;
+
+    /**
+     * Gives the app's connections, so a MongoDB failure seen here marks MongoDB down at once (orch.md decision 191).
+     *
+     * @param connections the connection monitor, if the app has one
+     */
+    @Autowired(required = false)
+    public void setConnectionMonitor(ConnectionMonitor connections) {
+        this.connections = connections;
+    }
 
     private static final String ERRORS = "errors";
 
@@ -112,6 +128,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DataAccessResourceFailureException.class)
     public ProblemDetail handleDatabaseUnavailable(DataAccessResourceFailureException ex) {
         log.warn("MongoDB unavailable: {}", ex.getMessage());
+        if (connections != null) {
+            connections.failed(ConnectionProbe.MONGODB, ex.getMessage());
+        }
         return problem(HttpStatus.SERVICE_UNAVAILABLE, "Database unavailable",
                 "The bridge store is temporarily unavailable; try again shortly");
     }

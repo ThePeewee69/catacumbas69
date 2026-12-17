@@ -187,3 +187,18 @@
   text-align: center;
   padding: 24px;
 }
+
+/* Every replica's connections (orch.md decision 191) */
+.connections-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+
+.tab-count-down {
+  background: var(--danger);
+  color: #fff;
+}

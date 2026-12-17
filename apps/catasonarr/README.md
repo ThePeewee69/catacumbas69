@@ -534,3 +534,8 @@ in [`microshift/apps/catacumbas69-apps/README.md`](../../microshift/apps/catacum
 
 Prometheus watches its readiness: `CatacumbasServiceDown` (critical) fires when no replica is ready, and
 `CatacumbasConsumerPaused` when its pages consumer is paused (orch.md decision 154).
+
+Its connections (orch.md decision 191) are checked when it starts, at every full hour and when Catapulsar asks: `mongodb`, `pulsar-broker`, `pulsar-admin`, and outside the platform each download client that is on
+(`download-client:<name>`), each indexer with RSS or a search on (`indexer:<name>`), `jackett` and `plex` when they are
+on, each tested as its Test button does without keeping the result; shown in Catapulsar → Consumers → Connections,
+alerted on after 15 min down (`CatacumbasConnectionDown`), pausing nothing.

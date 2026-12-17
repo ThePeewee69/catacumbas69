@@ -11,8 +11,12 @@ function consumersPart() {
     consumersView: false,
 
     cons: {
-      tab: 'consumers', // 'consumers' | 'deadletters' | 'housekeeping'
+      tab: 'consumers', // 'consumers' | 'connections' | 'deadletters' | 'housekeeping'
       list: [],
+      connections: [], // every replica's connections (orch.md decision 191)
+      connLoading: false,
+      connError: '',
+      checking: false,
       loading: false,
       error: '',
       dlqs: [], // { topic, from, backlog, missing }
@@ -37,6 +41,7 @@ function consumersPart() {
       if (tab) this.cons.tab = tab;
       this.loadConsumers();
       this.loadDeadLetters();
+      if (this.cons.tab === 'connections') this.loadConnections();
     },
 
     /**
@@ -121,9 +126,79 @@ function consumersPart() {
     },
 
     /**
+     * Loads every connection of every replica of every app (orch.md decision 191).
+     * @param {boolean} [quiet] no spinner, errors kept silent (auto-refresh)
+     */
+    async loadConnections(quiet = false) {
+      if (!quiet) this.cons.connLoading = true;
+      try {
+        const list = await this.api('/api/v1/connections');
+        if (JSON.stringify(list) !== JSON.stringify(this.cons.connections)) this.cons.connections = list;
+        this.cons.connError = '';
+      } catch (e) {
+        if (!quiet) this.cons.connError = e.message;
+      } finally {
+        this.cons.connLoading = false;
+      }
+    },
+
+    /**
+     * Groups the connections by app, the ones down first, then by replica and name.
+     * @returns {{app: string, down: number, rows: object[]}[]} one group per app
+     */
+    connectionGroups() {
+      const byApp = new Map();
+      for (const c of this.cons.connections) {
+        if (!byApp.has(c.app)) byApp.set(c.app, []);
+        byApp.get(c.app).push(c);
+      }
+      return [...byApp.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([app, rows]) => ({
+          app,
+          down: rows.filter((r) => !r.up).length,
+          rows: rows.sort(
+            (a, b) =>
+              Number(a.up) - Number(b.up) ||
+              a.instance.localeCompare(b.instance) ||
+              Number(a.external) - Number(b.external) ||
+              a.connection.localeCompare(b.connection),
+          ),
+        }));
+    },
+
+    /**
+     * Asks every replica of every app to check its connections now (audited), then reads the results.
+     */
+    async checkAllConnections() {
+      this.cons.checking = true;
+      try {
+        const r = await this.api('/api/v1/connections/check', { method: 'POST' });
+        this.notify(`Check asked of ${(r?.apps || []).join(', ') || 'no app'}; results in a few seconds`);
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await this.loadConnections(true);
+      } catch (e) {
+        this.notify('Check not asked: ' + e.message, 'error');
+      } finally {
+        this.cons.checking = false;
+      }
+    },
+
+    /**
+     * Describes who checked a connection last.
+     * @param {object} c the connection
+     * @returns {string} e.g. "check by 10.0.0.1", "start or hourly check", "seen while working"
+     */
+    connectionCheckedBy(c) {
+      if (c.checkedBy === 'operation') return 'seen while working';
+      if (c.checkedBy === c.app) return 'start, hourly or automatic check';
+      return 'check by ' + c.checkedBy;
+    },
+
+    /**
      * Describes one probe of a replica's last connection check.
      * @param {object} check the replica's last connection check
-     * @param {'mongodb'|'pulsar'} name which probe
+     * @param {'mongodb'|'pulsar-admin'} name which probe
      * @returns {string} e.g. "✓ 3 ms" or "✕ timeout"
      */
     probeLabel(check, name) {

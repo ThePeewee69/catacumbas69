@@ -842,6 +842,9 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-17, each replica's connections** (decision 191): a Connections tab, every app checks MongoDB, Pulsar
+  and the services outside at start, hourly and when asked; `connection.lost|restored`, alert after 15 min; one
+  `commands` topic per app.
 - **2026-12-17, a topic's full name, to copy** (decision 190): in the topic view, the breadcrumb and the
   namespace's list.
 - **2026-12-17, what each topic is** (decision 189): Catapulsar lists non-persistent topics and partitioned
@@ -3164,3 +3167,31 @@ Catasonarr (2026-11-21):
      consumer control on (`catacommons.consumers.enabled=true`); Catapulsar processes no messages, and Cataponte's
      bridges have their own control in the Bridges panel. Hugo wants **each Cataponte bridge as a consumer** in
      the Consumers panel: to be designed next.
+
+191. **Each replica's connections, in a tab of their own.** Hugo: Catapulsar and Cataponte talk to Pulsar and
+     MongoDB too, so their connections should show, even without consumers. With his answers: (a) a tab
+     **Connections** in Catapulsar's Consumers panel; (b) every replica checks Pulsar's broker (the client),
+     Pulsar's admin API, MongoDB and **the services outside** of each app: Catasonarr's download clients, indexers,
+     Jackett and Plex; Catapulsar's Cataponte, Cataudit, Grafana and Alertmanager; (c) **when**: at start, at every
+     full hour and when asked (no check every minute); (d) **between checks, a failure seen while working marks the
+     connection down** (and an operation that works marks it up again); (e) a connection that goes down or comes
+     back is an **audited event** (`connection.lost`, `connection.restored`) and a **Grafana alert**
+     (`CatacumbasConnectionDown`, down for 15 min); (f) **Check all** checks every app; (g) a connection outside
+     the platform **pauses nothing**; (h) **one commands topic per app**, `commands`, in every app, for the
+     consumers and the connections (it replaces `consumer-commands`, deleted once, by hand, after the deploy);
+     (i) the state goes on a **non-persistent `connections` topic** of its own. Decided on my own, to be
+     confirmed: the checks of the services outside use the Test button of each (Catasonarr: the download clients
+     that are on, the indexers with RSS or a search on, Jackett and Plex when on; the result is not kept, so an
+     indexer's own health is untouched); Catapulsar's use its health indicators and Grafana's `/api/health`; the
+     MongoDB probe is a class in each app (catacommons does not depend on Spring Data MongoDB); the Pulsar probe
+     names are now `pulsar-admin` and `pulsar-broker` (the broker probe looks the app's events topic up through
+     the client, 5 s at most); a check is now `connection.checked`, no longer `consumer.checked`; error messages
+     are masked (`apikey=`, `token=`, `X-Plex-Token=`, `password=`, `user:password@`) before they go on the topic
+     or in an event; one alert for every connection (`warning`, labels `app`, `connection`, `external`); the
+     failures seen while working come from the exception handlers that already answer `503` when MongoDB is down
+     (Catapulsar, Cataponte, Catasonarr) and from Cataudit's consumer (whose writes also mark MongoDB up again).
+     Answers along the way: Cataponte's consumers are its bridges (one per bridge and replica), controlled so far
+     in the Bridges panel; that is why it never had a `consumers` topic. **Decision 192, to do next**: each bridge
+     (the `audit-<app>` ones too) as a consumer in the Consumers panel, Pause/Resume/Check as the others (a pause is
+     not stored and the Bridges panel shows it); it pauses by itself while MongoDB is down (it stops delivering, the
+     source's backlog grows) and while its destination refuses (today's hold-and-retry kept, the gate shows it).

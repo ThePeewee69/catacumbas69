@@ -30,10 +30,10 @@ Catasonarr ─┘                       └─ audit-catasonarr ─┘        (S
   checked when Cataudit starts and at every full hour: MongoDB not answering pauses the consumer the same way, before
   any message fails (orch.md decision 187).
 - **Control** (orch.md decision 67): the consumer can be paused, resumed and its connections checked by hand from
-  Catapulsar's Consumers panel, through `catacumbas69/cataudit/consumer-commands`; its state is published on the non-persistent
+  Catapulsar's Consumers panel, through `catacumbas69/cataudit/commands`; its state is published on the non-persistent
   `catacumbas69/cataudit/consumers` when it starts, at every check, on every change and when Catapulsar asks
   (decisions 187, 188). A manual pause is resumed only by hand. Each change is audited as
-  `consumer.paused|resumed|checked`.
+  `consumer.paused|resumed` (a check is `connection.checked`, orch.md decision 191; a write that fails or works again also marks MongoDB down or up in the Connections tab).
 - **Storage**: `cataudit_events` holds the CloudEvent fields plus `app`, `entity` and `action` taken from the
   type `com.catacumbas69.<app>.<entity>.<action>.v1`, and `receivedAt`. `before`, `after` and `details` are
   stored as lists of `{key, value}` pairs, because their keys contain dots (`source.topic`) and MongoDB map

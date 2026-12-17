@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.catacumbas69.catacommons.CatacommonsProperties;
 import com.catacumbas69.catacommons.CatacommonsScheduler;
+import com.catacumbas69.catacommons.consumers.ConnectionMonitor;
 import com.catacumbas69.catacommons.consumers.ConsumerControl;
 import com.catacumbas69.catacommons.consumers.ConsumerGate;
 import com.catacumbas69.catacommons.consumers.DeadLetterWriter;
@@ -43,8 +44,12 @@ class AuditConsumerTest {
             """;
 
     private final AuditStore store = mock(AuditStore.class);
-    private final ConsumerControl control = new ConsumerControl(mock(PulsarClient.class), "cataudit",
-            new InstanceId("cataudit"), List.of(), mock(EventPublisher.class), mock(ScheduledExecutorService.class),
+    private final InstanceId instance = new InstanceId("cataudit");
+    private final ConnectionMonitor monitor = new ConnectionMonitor(mock(PulsarClient.class), "cataudit", instance,
+            List.of(), List.of(), mock(EventPublisher.class), mock(ScheduledExecutorService.class),
+            Duration.ofSeconds(10), Clock.systemUTC());
+    private final ConsumerControl control = new ConsumerControl(mock(PulsarClient.class), "cataudit", instance,
+            monitor, mock(EventPublisher.class), mock(ScheduledExecutorService.class),
             new CatacommonsProperties.Consumers(true, Duration.ofSeconds(10), Duration.ofSeconds(5), 10),
             Clock.systemUTC());
     @SuppressWarnings("unchecked")

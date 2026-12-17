@@ -1,10 +1,12 @@
 package com.catacumbas69.catapulsar.controller;
 
-import com.catacumbas69.catapulsar.service.InvalidSettingException;
-import com.catacumbas69.catapulsar.service.PartitionedTopicExistsException;
+import com.catacumbas69.catacommons.consumers.ConnectionMonitor;
+import com.catacumbas69.catacommons.consumers.ConnectionProbe;
 import com.catacumbas69.catapulsar.service.CataponteUnavailableException;
 import com.catacumbas69.catapulsar.service.CatauditUnavailableException;
+import com.catacumbas69.catapulsar.service.InvalidSettingException;
 import com.catacumbas69.catapulsar.service.MonitoringUnavailableException;
+import com.catacumbas69.catapulsar.service.PartitionedTopicExistsException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
@@ -17,6 +19,7 @@ import org.apache.pulsar.client.admin.PulsarAdminException;
 import org.apache.pulsar.client.api.PulsarClientException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
@@ -42,6 +45,19 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    /** The app's connections, so a MongoDB failure shows at once in the Connections tab (orch.md decision 191). */
+    private ConnectionMonitor connections;
+
+    /**
+     * Gives the app's connections, so a MongoDB failure seen here marks MongoDB down at once (orch.md decision 191).
+     *
+     * @param connections the connection monitor, if the app has one
+     */
+    @Autowired(required = false)
+    public void setConnectionMonitor(ConnectionMonitor connections) {
+        this.connections = connections;
+    }
     private static final String ERRORS = "errors";
 
     @Override
@@ -221,6 +237,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DataAccessResourceFailureException.class)
     public ProblemDetail handleDatabaseUnavailable(DataAccessResourceFailureException ex) {
         LOG.warn("MongoDB unavailable: {}", ex.getMessage());
+        if (connections != null) {
+            connections.failed(ConnectionProbe.MONGODB, ex.getMessage());
+        }
         return problem(HttpStatus.SERVICE_UNAVAILABLE, "Database unavailable", "MongoDB cannot be reached");
     }
 
