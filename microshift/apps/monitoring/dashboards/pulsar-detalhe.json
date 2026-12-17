@@ -1472,7 +1472,7 @@
       "id": 22,
       "type": "table",
       "title": "Mensagens no período por tópico",
-      "description": "",
+      "description": "Tipo: persistent ou non-persistent, tirado do nome do tópico (decisão 189). Retenção, TTL e compaction não vêm nas métricas: veem-se no Catapulsar.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1552,7 +1552,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (topic) (increase(pulsar_in_messages_total{namespace=~\"$namespace\", topic=~\"$topic\"}[$__range]))",
+          "expr": "label_replace(sum by (topic) (increase(pulsar_in_messages_total{namespace=~\"$namespace\", topic=~\"$topic\"}[$__range])), \"tipo\", \"$1\", \"topic\", \"(persistent|non-persistent)://.*\")",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -1565,7 +1565,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (topic) (pulsar_msg_backlog{namespace=~\"$namespace\", topic=~\"$topic\"})",
+          "expr": "label_replace(sum by (topic) (pulsar_msg_backlog{namespace=~\"$namespace\", topic=~\"$topic\"}), \"tipo\", \"$1\", \"topic\", \"(persistent|non-persistent)://.*\")",
           "legendFormat": "",
           "refId": "B",
           "range": false,
@@ -1578,7 +1578,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (topic) (pulsar_storage_size{namespace=~\"$namespace\", topic=~\"$topic\"})",
+          "expr": "label_replace(sum by (topic) (pulsar_storage_size{namespace=~\"$namespace\", topic=~\"$topic\"}), \"tipo\", \"$1\", \"topic\", \"(persistent|non-persistent)://.*\")",
           "legendFormat": "",
           "refId": "C",
           "range": false,
@@ -1591,7 +1591,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "avg by (topic) (pulsar_average_msg_size{namespace=~\"$namespace\", topic=~\"$topic\"})",
+          "expr": "label_replace(avg by (topic) (pulsar_average_msg_size{namespace=~\"$namespace\", topic=~\"$topic\"}), \"tipo\", \"$1\", \"topic\", \"(persistent|non-persistent)://.*\")",
           "legendFormat": "",
           "refId": "D",
           "range": false,
@@ -1610,8 +1610,17 @@
             "excludeByName": {
               "Time": true
             },
+            "indexByName": {
+              "topic": 0,
+              "tipo": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5
+            },
             "renameByName": {
               "topic": "Tópico",
+              "tipo": "Tipo",
               "Value #A": "Recebidas",
               "Value #B": "Em backlog",
               "Value #C": "Storage",

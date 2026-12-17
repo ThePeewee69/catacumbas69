@@ -21,7 +21,7 @@ function statePart() {
 
     topics: [],
 
-    sel: { tenant: null, namespace: null, topic: null },
+    sel: { tenant: null, namespace: null, topic: null, persistent: true },
 
     tab: 'stats',
 
@@ -30,6 +30,9 @@ function statePart() {
     subscriptions: [],
 
     newTopic: '',
+
+    /** The kind of topic the sidebar creates (orch.md decision 189): persistent or not, and its partitions. */
+    newTopicKind: { persistent: true, partitions: 0 },
 
     newSub: '',
 

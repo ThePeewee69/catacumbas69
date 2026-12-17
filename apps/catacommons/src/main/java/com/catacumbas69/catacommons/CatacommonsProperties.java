@@ -60,10 +60,8 @@ public record CatacommonsProperties(
      *                            {@code eventsBacklogQuota}
      * @param eventsBacklogQuota unconsumed backlog allowed per topic; above it publishing fails
      *                           ({@code producer_exception})
-     * @param compactionThreshold backlog size that triggers automatic compaction of compacted topics
-     * @param consumersRetentionTime how long the compacted consumer status topic keeps its messages (orch.md
-     *                               decision 106); the compacted view, the latest status of each consumer, is
-     *                               kept regardless. The settings topic keeps everything
+     * @param compactionThreshold backlog size that triggers automatic compaction of compacted topics (the settings
+     *                            topic; the consumer status topic is non-persistent since orch.md decision 187)
      */
     public record Provisioning(
             @DefaultValue("true") boolean enabled,
@@ -72,8 +70,7 @@ public record CatacommonsProperties(
             @NotNull @DefaultValue("7d") Duration eventsRetentionTime,
             @NotNull @DefaultValue("2GB") DataSize eventsRetentionSize,
             @NotNull @DefaultValue("1GB") DataSize eventsBacklogQuota,
-            @NotNull @DefaultValue("1MB") DataSize compactionThreshold,
-            @NotNull @DefaultValue("7d") Duration consumersRetentionTime) {
+            @NotNull @DefaultValue("1MB") DataSize compactionThreshold) {
 
         /**
          * Tells whether Pulsar accepts the backlog quota: it refuses ({@code 412}) a quota equal to or above the
@@ -127,7 +124,8 @@ public record CatacommonsProperties(
      * Control of the app's own consumers (orch.md decisions 66–68, 154).
      *
      * @param enabled {@code true} in apps with consumers to control; declares the status and commands topics
-     * @param statusInterval how often each replica publishes its consumers' status
+     * @param statusInterval how long to wait before trying again to open the consumers' status and commands topics
+     *                       (the status is no longer published every few seconds, orch.md decision 188)
      * @param resumeCheckInterval how often a consumer paused automatically checks whether it can resume
      * @param maxDeliveries deliveries before a message goes to the DLQ, unless the shared setting
      *                      {@code dlq.max-deliveries} says otherwise

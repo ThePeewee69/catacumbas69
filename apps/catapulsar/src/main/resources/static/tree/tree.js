@@ -51,7 +51,7 @@ function treePart() {
     async selectTenant(t) {
       this.closePanels();
       this.setTreeOpen(t, true);
-      this.sel = { tenant: t, namespace: null, topic: null };
+      this.sel = { tenant: t, namespace: null, topic: null, persistent: true };
       this.loadOverview();
       this.namespaces = [];
       this.topics = [];
@@ -75,7 +75,7 @@ function treePart() {
     async selectNamespace(ns) {
       this.closePanels();
       this.setTreeOpen(`${this.sel.tenant}/${ns}`, true);
-      this.sel = { ...this.sel, namespace: ns, topic: null };
+      this.sel = { ...this.sel, namespace: ns, topic: null, persistent: true };
       this.loadOverview();
       this.topics = [];
       this.stats = null;
@@ -178,10 +178,11 @@ function treePart() {
     },
 
     /**
-     * Gives the topics the tree shows under a namespace.
+     * Gives the topics the tree shows under a namespace, each partitioned topic followed by its partitions.
      * @param {string} tenant tenant name
      * @param {string} ns namespace name
-     * @returns {string[]} the live list when the namespace is selected, else the last one loaded
+     * @returns {object[]} what each topic is (TopicInfo, orch.md decision 189): the live list when the namespace is
+     *     selected, else the last one loaded
      */
     treeTopics(tenant, ns) {
       return tenant === this.sel.tenant && ns === this.sel.namespace
@@ -221,31 +222,51 @@ function treePart() {
     },
 
     /**
+     * Tells whether a topic of the tree is the one selected.
+     * @param {string} tenant its tenant
+     * @param {string} ns its namespace
+     * @param {object} topic what the topic is (TopicInfo)
+     * @returns {boolean} whether it is selected
+     */
+    isTreeTopicSelected(tenant, ns, topic) {
+      return (
+        this.sel.tenant === tenant &&
+        this.sel.namespace === ns &&
+        this.sel.topic === topic.name &&
+        this.sel.persistent === topic.persistent
+      );
+    },
+
+    /**
      * Click on a topic of any open namespace; closes the drawer on phones.
      * @param {string} tenant its tenant
      * @param {string} ns its namespace
-     * @param {string} topic topic
+     * @param {object} topic what the topic is (TopicInfo)
      */
     async clickTreeTopic(tenant, ns, topic) {
       this.drawerOpen = false;
       if (this.sel.tenant !== tenant) await this.selectTenant(tenant);
       if (this.sel.namespace !== ns) await this.selectNamespace(ns);
-      await this.selectTopic(topic);
+      await this.selectTopic(topic.name, topic.persistent);
     },
 
     /**
-     * Deletes a topic of any open namespace, after a confirmation.
+     * Deletes a topic of any open namespace (a partitioned topic with its partitions), after a confirmation.
      * @param {string} tenant its tenant
      * @param {string} ns its namespace
-     * @param {string} topic topic name
+     * @param {object} topic what the topic is (TopicInfo)
      * @returns {Promise<void>} settles when the topic is deleted or the user cancels
      */
     async deleteTreeTopic(tenant, ns, topic) {
-      if (tenant === this.sel.tenant && ns === this.sel.namespace) return this.deleteTopic(topic);
-      if (!confirm(`Delete topic "${topic}"?\nAll messages and subscriptions will be removed.`)) return;
+      if (tenant === this.sel.tenant && ns === this.sel.namespace)
+        return this.deleteTopic(topic.name, topic.persistent);
+      const parts = topic.partitions > 0 ? ` and its ${topic.partitions} partitions` : '';
+      if (!confirm(`Delete topic "${topic.name}"${parts}?\nAll messages and subscriptions will be removed.`)) return;
       try {
-        await this.api(`/api/v1/topics/${tenant}/${ns}/${topic}`, { method: 'DELETE' });
-        this.notify(`Topic "${topic}" deleted`);
+        await this.api(this.topicUrl({ tenant, namespace: ns, topic: topic.name, persistent: topic.persistent }), {
+          method: 'DELETE',
+        });
+        this.notify(`Topic "${topic.name}" deleted`);
         await this.loadTreeTopics(tenant, ns);
       } catch (e) {
         this.notify('Error: ' + e.message, 'error');

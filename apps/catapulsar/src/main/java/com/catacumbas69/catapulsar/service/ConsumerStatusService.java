@@ -4,12 +4,12 @@ import com.catacumbas69.catacommons.CatacommonsScheduler;
 import com.catacumbas69.catacommons.consumers.ConsumerApps;
 import com.catacumbas69.catacommons.consumers.ConsumerCommand;
 import com.catacumbas69.catacommons.consumers.ConsumerStatus;
+import com.catacumbas69.catacommons.consumers.InstanceId;
 import com.catacumbas69.catacommons.pulsar.CatacumbasTopics;
 import com.catacumbas69.catapulsar.dto.ConsumerStatusResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -22,11 +22,13 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.apache.pulsar.client.admin.PulsarAdmin;
 import org.apache.pulsar.client.admin.PulsarAdminException;
+import org.apache.pulsar.client.api.Message;
+import org.apache.pulsar.client.api.MessageId;
 import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.PulsarClient;
 import org.apache.pulsar.client.api.PulsarClientException;
+import org.apache.pulsar.client.api.Reader;
 import org.apache.pulsar.client.api.Schema;
-import org.apache.pulsar.client.api.TableView;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -37,10 +39,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The apps' consumers for the Consumers panel (orch.md decisions 67, 154): reads each app's compacted
- * {@code catacumbas69/<app>/consumers} with a {@link TableView}, and publishes the panel's commands on
- * {@code catacumbas69/<app>/consumer-commands}. The apps are found, not named: every minute, those whose namespace
- * has a {@code consumers} topic ({@link ConsumerApps}, decision 118), so a new app appears on its own. Each request
+ * The apps' consumers for the Consumers panel (orch.md decisions 67, 154, 187): reads each app's non-persistent
+ * {@code catacumbas69/<app>/consumers} with a reader named after Catapulsar ({@code catapulsar-consumers-<instance>}),
+ * keeping each replica's latest status, and publishes the panel's commands on
+ * {@code catacumbas69/<app>/consumer-commands}. Nothing is kept by Pulsar, and the replicas no longer repeat their
+ * state (decision 188): Catapulsar asks for it ({@code report}) when it starts and while the panel is open, at most
+ * every {@link #REPORT_EVERY}, waiting {@link #REPORT_WAIT} for the answers. A replica is shown while it answers:
+ * one that says goodbye (a tombstone) leaves at once, one that answered neither the last report nor the one
+ * before is gone and not shown (decision 187). The apps are
+ * found, not named: every minute, those whose namespace has a {@code consumer-commands} topic ({@link ConsumerApps},
+ * decision 118), so a new app appears on its own. Each request
  * is audited as {@code consumer.<action>-requested}; the app records what it did. Everything goes through Pulsar, so
  * it works while MongoDB is down.
  */
@@ -50,8 +58,15 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     /** How often the apps are looked for again. */
     static final long DISCOVER_SECONDS = 60;
 
-    /** A replica that has not reported for this long is shown as gone. */
-    static final Duration STALE_AFTER = Duration.ofSeconds(30);
+    /** The replicas are asked for their state at most this often, while the panel is open (decision 188). */
+    static final Duration REPORT_EVERY = Duration.ofSeconds(10);
+
+    /** How long a request for the panel waits for the answers to a report it sent (decision 188). */
+    static final Duration REPORT_WAIT = Duration.ofMillis(1500);
+
+    /** What Catapulsar heard last from a replica's consumer, and when. */
+    record Heard(ConsumerStatus status, Instant at) {
+    }
 
     private static final Logger LOG = LoggerFactory.getLogger(ConsumerStatusService.class);
     private static final long SEND_TIMEOUT_SECONDS = 10;
@@ -62,7 +77,12 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     private final CatacommonsScheduler scheduler;
     private final AuditService audit;
     private final Clock clock;
-    private final Map<String, TableView<ConsumerStatus>> views = new ConcurrentHashMap<>();
+    private final InstanceId instance;
+    private final Map<String, Reader<ConsumerStatus>> readers = new ConcurrentHashMap<>();
+    /** By app, each replica's consumer ({@code <instance>/<consumer>}) and what was heard from it last. */
+    private final Map<String, Map<String, Heard>> statuses = new ConcurrentHashMap<>();
+    /** When the replicas were last asked for their state; {@code null} before the first time. */
+    private volatile Instant reportedAt;
     private final Map<String, Producer<ConsumerCommand>> producers = new ConcurrentHashMap<>();
     private final Set<String> apps = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
@@ -75,18 +95,20 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
      * @param scheduler runs the retries
      * @param audit audit log
      * @param clock time source
+     * @param instance this replica of Catapulsar, to name its readers
      */
     public ConsumerStatusService(PulsarClient client, PulsarAdmin admin, CatacommonsScheduler scheduler,
-                                 AuditService audit, Clock clock) {
+                                 AuditService audit, Clock clock, InstanceId instance) {
         this.client = client;
         this.admin = admin;
         this.scheduler = scheduler;
         this.audit = audit;
         this.clock = clock;
+        this.instance = instance;
     }
 
     /**
-     * Looks for the apps now and every minute, in the background, and opens the views of new ones.
+     * Looks for the apps now and every minute, in the background, and opens the readers of new ones.
      *
      * @param event the application is ready
      */
@@ -100,7 +122,7 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     }
 
     /**
-     * Looks for the apps with a consumers topic and opens the views of the new ones. When Pulsar does not answer,
+     * Looks for the apps with consumer control and opens the readers of the new ones. When Pulsar does not answer,
      * the apps already found stay.
      */
     void discover() {
@@ -120,15 +142,20 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     }
 
     /**
-     * Returns every consumer of every app, by app, consumer and instance.
+     * Returns every consumer of every app, by app, consumer and instance. Asks the replicas for their state first if
+     * they were not asked within {@link #REPORT_EVERY}, and waits {@link #REPORT_WAIT} for the answers; a replica
+     * that answered neither this report nor the one before is gone and left out (orch.md decisions 187, 188).
      *
-     * @return the consumers; an app whose topic was not read yet has none
+     * @return the consumers; an app not heard from yet has none
      */
     public List<ConsumerStatusResponse> list() {
-        Instant now = clock.instant();
+        Instant asked = reportIfDue();
+        Instant since = asked.minus(REPORT_EVERY);
         List<ConsumerStatusResponse> result = new ArrayList<>();
-        views.values().forEach(view -> view.values().forEach(status ->
-                result.add(ConsumerStatusResponse.of(status, isStale(status, now)))));
+        statuses.values().forEach(replicas -> {
+            replicas.values().removeIf(heard -> isGone(heard, since));
+            replicas.values().forEach(heard -> result.add(ConsumerStatusResponse.of(heard.status(), false)));
+        });
         result.sort(Comparator.comparing(ConsumerStatusResponse::app).thenComparing(ConsumerStatusResponse::consumer)
                 .thenComparing(ConsumerStatusResponse::instance));
         return result;
@@ -172,11 +199,44 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
         audit.record(user, audited, CatacumbasTopics.consumerCommands(app), details);
     }
 
-    static boolean isStale(ConsumerStatus status, Instant now) {
+    /** A replica heard from before {@code since}: it answered neither the last report nor the one before. */
+    static boolean isGone(Heard heard, Instant since) {
+        return heard.at().isBefore(since);
+    }
+
+    /**
+     * Asks every replica of every app for its state, unless they were asked within {@link #REPORT_EVERY}; when it
+     * asks, it waits {@link #REPORT_WAIT} for the answers.
+     *
+     * @return when they were last asked
+     */
+    synchronized Instant reportIfDue() {
+        Instant now = clock.instant();
+        Instant last = reportedAt;
+        if (last != null && last.plus(REPORT_EVERY).isAfter(now)) {
+            return last;
+        }
+        reportedAt = now;
+        apps.forEach(this::report);
         try {
-            return status.updatedAt() == null || Instant.parse(status.updatedAt()).isBefore(now.minus(STALE_AFTER));
-        } catch (DateTimeParseException e) {
-            return true;
+            Thread.sleep(REPORT_WAIT.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return now;
+    }
+
+    /** Asks an app's replicas for their state; not audited, it changes nothing (decision 188). */
+    private void report(String app) {
+        ConsumerCommand command = new ConsumerCommand(UUID.randomUUID().toString(), ConsumerCommand.ALL,
+                ConsumerCommand.ALL, ConsumerCommand.REPORT, "catapulsar", clock.instant().toString());
+        try {
+            producer(app).sendAsync(command).exceptionally(error -> {
+                LOG.debug("State of {}'s consumers not asked for: {}", app, error.getMessage());
+                return null;
+            });
+        } catch (PulsarClientException | RuntimeException e) {
+            LOG.debug("State of {}'s consumers not asked for: {}", app, e.getMessage());
         }
     }
 
@@ -214,18 +274,49 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
         if (closed) {
             return;
         }
-        client.newTableView(Schema.JSON(ConsumerStatus.class))
+        Map<String, Heard> replicas = statuses.computeIfAbsent(app, a -> new ConcurrentHashMap<>());
+        client.newReader(Schema.JSON(ConsumerStatus.class))
                 .topic(CatacumbasTopics.consumers(app))
+                .subscriptionName(readerName())
+                .readerName(readerName())
+                .startMessageId(MessageId.latest)
+                .readerListener((reader, message) -> remember(replicas, message, clock.instant()))
                 .createAsync()
-                .whenComplete((view, error) -> {
+                .whenComplete((reader, error) -> {
                     if (error != null) {
                         LOG.warn("Consumer status of {} not read yet, retrying in {} s: {}", app, RETRY_SECONDS,
                                 error.getMessage());
                         later(() -> openOrRetry(app));
                         return;
                     }
-                    views.put(app, view);
+                    readers.put(app, reader);
+                    report(app); // the replicas no longer repeat their state: ask for it (decision 188)
                 });
+    }
+
+    /** Catapulsar's name on the consumers topics, so Pulsar's statistics say who reads them (decision 187). */
+    String readerName() {
+        return "catapulsar-consumers-" + instance.id();
+    }
+
+    /** Keeps a replica's status and when it was heard; a tombstone (no value) is a replica that stopped. */
+    static void remember(Map<String, Heard> replicas, Message<ConsumerStatus> message, Instant now) {
+        String key = message.getKey();
+        if (key == null) {
+            return;
+        }
+        ConsumerStatus status;
+        try {
+            status = message.getValue();
+        } catch (RuntimeException e) {
+            LOG.debug("Consumer status {} not read: {}", key, e.getMessage());
+            return;
+        }
+        if (status == null) {
+            replicas.remove(key);
+        } else {
+            replicas.put(key, new Heard(status, now));
+        }
     }
 
     private void later(Runnable task) {
@@ -236,11 +327,11 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
         }
     }
 
-    /** Closes the views and producers. */
+    /** Closes the readers and producers. */
     @Override
     public void destroy() {
         closed = true;
-        views.values().forEach(TableView::closeAsync);
+        readers.values().forEach(Reader::closeAsync);
         producers.values().forEach(Producer::closeAsync);
     }
 }

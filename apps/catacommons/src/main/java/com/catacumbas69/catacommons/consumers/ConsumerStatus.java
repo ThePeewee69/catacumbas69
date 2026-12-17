@@ -1,8 +1,9 @@
 package com.catacumbas69.catacommons.consumers;
 
 /**
- * State of one consumer in one replica, published on the compacted topic {@code catacumbas69/<app>/consumers}
- * with the key {@code <instance>/<consumer>} (orch.md decision 67). A tombstone is written on shutdown.
+ * State of one consumer in one replica, published every few seconds on the non-persistent topic
+ * {@code catacumbas69/<app>/consumers} with the key {@code <instance>/<consumer>} (orch.md decisions 67, 187). A
+ * tombstone (no value) is written on shutdown.
  *
  * @param app app name
  * @param instance replica, host name plus a random suffix

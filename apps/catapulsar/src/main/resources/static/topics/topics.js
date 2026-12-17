@@ -1,6 +1,31 @@
 // A topic: its stats, its subscriptions (with their bridges and consumers), creating and deleting topics and
 // subscriptions.
 
+/** The most partitions a topic can be created with (PulsarController.MAX_PARTITIONS). */
+const TOPIC_MAX_PARTITIONS = 32;
+
+/**
+ * Writes a time in minutes shortly.
+ * @param {number} minutes minutes; negative for ever
+ * @returns {string} e.g. 45m, 12h, 7d or ∞
+ */
+function fmtMinutes(minutes) {
+  if (minutes < 0) return '∞';
+  if (minutes % 1440 === 0) return `${minutes / 1440}d`;
+  if (minutes % 60 === 0) return `${minutes / 60}h`;
+  return `${minutes}m`;
+}
+
+/**
+ * Writes a time in seconds shortly.
+ * @param {number} seconds seconds
+ * @returns {string} e.g. 30s, 5m, 1h or 2d
+ */
+function fmtSeconds(seconds) {
+  if (seconds % 60 !== 0) return `${seconds}s`;
+  return fmtMinutes(seconds / 60);
+}
+
 /**
  * The part of the page's Alpine component for a topic: its state and methods, joined to the others
  * by app() (main.js).
@@ -14,10 +39,11 @@ function topicsPart() {
     /**
      * Selects a topic of the selected namespace and shows its view: statistics, subscriptions and the bridges reading it.
      * @param {string} t topic name
+     * @param {boolean} [persistent] false for a non-persistent topic (orch.md decision 189)
      */
-    async selectTopic(t) {
+    async selectTopic(t, persistent = true) {
       this.closePanels(); // leaving the Bridges or Audit panel
-      this.sel = { ...this.sel, topic: t };
+      this.sel = { ...this.sel, topic: t, persistent: persistent !== false };
       this.tab = 'stats';
       this.stats = null;
       this.produce = { payload: '', key: '', lastId: null };
@@ -29,14 +55,23 @@ function topicsPart() {
     },
 
     /**
-     * Creates the topic typed under the selected namespace.
+     * Creates the topic typed under the selected namespace, of the kind chosen beside it (orch.md decision 189).
      */
     async createTopic() {
       if (!this.newTopic.trim()) return;
+      const persistent = String(this.newTopicKind.persistent) !== 'false'; // a select gives "true" or "false"
+      const partitions = Math.max(
+        0,
+        Math.min(TOPIC_MAX_PARTITIONS, Math.trunc(Number(this.newTopicKind.partitions) || 0)),
+      );
+      const url = this.topicUrl({ ...this.sel, topic: this.newTopic, persistent });
       try {
-        await this.api(`/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.newTopic}`, { method: 'POST' });
-        this.notify(`Topic "${this.newTopic}" created`);
+        await this.api(partitions > 0 ? `${url}?partitions=${partitions}` : url, { method: 'POST' });
+        const kind = (persistent ? '' : 'non-persistent ') + (partitions > 0 ? `${partitions}-partition ` : '');
+        const gone = persistent ? '' : ' (Pulsar removes it when nobody uses it)';
+        this.notify(`Topic "${this.newTopic}" created, ${kind || 'persistent '}topic${gone}`);
         this.newTopic = '';
+        this.newTopicKind = { persistent: true, partitions: 0 };
         await this.selectNamespace(this.sel.namespace);
       } catch (e) {
         this.notify('Error: ' + e.message, 'error');
@@ -44,15 +79,16 @@ function topicsPart() {
     },
 
     /**
-     * Deletes a topic of the selected namespace, after a confirmation.
+     * Deletes a topic of the selected namespace (a partitioned topic with its partitions), after a confirmation.
      * @param {string} t topic name
+     * @param {boolean} [persistent] false for a non-persistent topic
      */
-    async deleteTopic(t) {
-      if (!confirm(`Delete topic "${t}"?\nAll messages and subscriptions will be removed.`)) return;
+    async deleteTopic(t, persistent = true) {
+      if (!confirm(this.deleteTopicQuestion(t, persistent))) return;
       try {
-        await this.api(`/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${t}`, { method: 'DELETE' });
+        await this.api(this.topicUrl({ ...this.sel, topic: t, persistent }), { method: 'DELETE' });
         this.notify(`Topic "${t}" deleted`);
-        if (this.sel.topic === t) this.sel.topic = null;
+        if (this.sel.topic === t && this.sel.persistent === (persistent !== false)) this.sel.topic = null;
         await this.selectNamespace(this.sel.namespace);
       } catch (e) {
         this.notify('Error: ' + e.message, 'error');
@@ -66,7 +102,7 @@ function topicsPart() {
       this.loading.stats = true;
       this.stats = null;
       try {
-        this.stats = await this.api(`/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.sel.topic}/stats`);
+        this.stats = await this.api(`${this.topicUrl()}/stats`);
       } catch (e) {
         this.notify('Error loading stats: ' + e.message, 'error');
       } finally {
@@ -76,10 +112,15 @@ function topicsPart() {
 
     /** Reloads the statistics in place (no spinner); dropped if the user picked another topic meanwhile. */
     async refreshStats() {
-      const { tenant, namespace, topic } = this.sel;
+      const asked = { ...this.sel };
+      const { tenant, namespace, topic, persistent } = asked;
       try {
-        const stats = await this.api(`/api/v1/topics/${tenant}/${namespace}/${topic}/stats`);
-        const sameTopic = this.sel.tenant === tenant && this.sel.namespace === namespace && this.sel.topic === topic;
+        const stats = await this.api(`${this.topicUrl(asked)}/stats`);
+        const sameTopic =
+          this.sel.tenant === tenant &&
+          this.sel.namespace === namespace &&
+          this.sel.topic === topic &&
+          this.sel.persistent === persistent;
         if (sameTopic && (this.tab === 'stats' || this.tab === 'backlog')) this.stats = stats;
       } catch {
         /* keep the last values; the next tick retries */
@@ -88,10 +129,13 @@ function topicsPart() {
 
     /** Reloads the subscription list in place; dropped if another topic was selected meanwhile. */
     async refreshSubs() {
-      const { tenant, namespace, topic } = this.sel;
+      const asked = { ...this.sel };
+      const { namespace, topic, persistent } = asked;
       try {
-        const subs = await this.api(`/api/v1/topics/${tenant}/${namespace}/${topic}/subscriptions`);
-        if (this.sel.topic === topic && this.sel.namespace === namespace && ['subs', 'backlog'].includes(this.tab)) {
+        const subs = await this.api(`${this.topicUrl(asked)}/subscriptions`);
+        const sameTopic =
+          this.sel.topic === topic && this.sel.namespace === namespace && this.sel.persistent === persistent;
+        if (sameTopic && ['subs', 'backlog'].includes(this.tab)) {
           this.replaceIfChanged('subscriptions', subs);
         }
       } catch {
@@ -106,9 +150,7 @@ function topicsPart() {
       if (!this.sel.topic) return;
       this.loading.subs = true;
       try {
-        this.subscriptions = await this.api(
-          `/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.sel.topic}/subscriptions`,
-        );
+        this.subscriptions = await this.api(`${this.topicUrl()}/subscriptions`);
       } catch {
         this.subscriptions = [];
       } finally {
@@ -123,10 +165,7 @@ function topicsPart() {
       if (!this.newSub.trim()) return;
       this.loading.newSub = true;
       try {
-        await this.api(
-          `/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.sel.topic}/subscriptions/${this.newSub}`,
-          { method: 'POST' },
-        );
+        await this.api(`${this.topicUrl()}/subscriptions/${this.newSub}`, { method: 'POST' });
         this.notify(`Subscription "${this.newSub}" created`);
         this.newSub = '';
         await this.loadSubs();
@@ -144,10 +183,7 @@ function topicsPart() {
     async deleteSub(sub) {
       if (!confirm(`Delete subscription "${sub}"?`)) return;
       try {
-        await this.api(
-          `/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.sel.topic}/subscriptions/${sub}`,
-          { method: 'DELETE' },
-        );
+        await this.api(`${this.topicUrl()}/subscriptions/${sub}`, { method: 'DELETE' });
         this.notify(`Subscription "${sub}" deleted`);
         await this.loadSubs();
       } catch (e) {
@@ -186,7 +222,107 @@ function topicsPart() {
      */
     currentTopicName() {
       const t = this.sel.topic || '';
-      return t.includes('://') ? t : `persistent://${this.sel.tenant}/${this.sel.namespace}/${t}`;
+      const scheme = this.sel.persistent === false ? 'non-persistent' : 'persistent';
+      return t.includes('://') ? t : `${scheme}://${this.sel.tenant}/${this.sel.namespace}/${t}`;
+    },
+
+    /**
+     * Gives the API address of a topic: a non-persistent one is under /topics/non-persistent/ (orch.md decision 189).
+     * @param {{tenant: string, namespace: string, topic: string, persistent: ?boolean}} [t] the topic; the selected
+     *     one by default
+     * @returns {string} e.g. /api/v1/topics/non-persistent/home/media/events
+     */
+    topicUrl(t = this.sel) {
+      const domain = t.persistent === false ? 'non-persistent/' : '';
+      return `/api/v1/topics/${domain}${t.tenant}/${t.namespace}/${t.topic}`;
+    },
+
+    /**
+     * Finds what a topic of the selected namespace is, from the topic list.
+     * @param {string} [name] local name; the selected topic by default
+     * @param {boolean} [persistent] false for a non-persistent topic
+     * @returns {?object} its kind (TopicInfo), or null when it is not listed
+     */
+    topicInfo(name = this.sel.topic, persistent = this.sel.persistent) {
+      return this.topics.find((t) => t.name === name && t.persistent === (persistent !== false)) ?? null;
+    },
+
+    /**
+     * Tells what can be done on the selected topic (orch.md decision 189): a non-persistent topic keeps no messages,
+     * so it has no backlog to peek, skip or clear and its subscriptions are not made or removed here; a partitioned
+     * topic's backlog is looked at partition by partition.
+     * @param {'backlog'|'subs'} what the backlog (peek, skip, clear) or changing subscriptions
+     * @returns {boolean} whether it can be done
+     */
+    topicAllows(what) {
+      if (this.sel.persistent === false) return false;
+      if (what === 'backlog') return !(this.topicInfo()?.partitions > 0);
+      return true;
+    },
+
+    /**
+     * The confirmation asked before deleting a topic.
+     * @param {string} t topic name
+     * @param {boolean} [persistent] false for a non-persistent topic
+     * @returns {string} the question
+     */
+    deleteTopicQuestion(t, persistent = true) {
+      const n = this.topicInfo(t, persistent)?.partitions ?? 0;
+      const parts = n > 0 ? ` and its ${n} partitions` : '';
+      return `Delete topic "${t}"${parts}?\nAll messages and subscriptions will be removed.`;
+    },
+
+    /**
+     * Short labels saying what a topic is (orch.md decision 189), each with its explanation.
+     * @param {?object} info the topic's kind (TopicInfo)
+     * @param {boolean} [tiny] the sidebar's letters (P, NP, ×3, C, R 7d, T 1h; the retention's size only in the
+     *     explanation) instead of the list's words
+     * @returns {{text: string, title: string, kind: string}[]} the labels; none when the kind is not known
+     */
+    topicTags(info, tiny = false) {
+      if (!info) return [];
+      const tags = [];
+      tags.push(
+        info.persistent
+          ? { kind: 'p', text: tiny ? 'P' : 'persistent', title: 'Persistent: messages are stored until read' }
+          : {
+              kind: 'np',
+              text: tiny ? 'NP' : 'non-persistent',
+              title: 'Non-persistent: nothing is stored, a message nobody is reading is lost',
+            },
+      );
+      if (info.partitions > 0) {
+        tags.push({
+          kind: 'part',
+          text: tiny ? `×${info.partitions}` : `${info.partitions} part.`,
+          title: `Partitioned topic: ${info.partitions} partitions`,
+        });
+      }
+      if (info.compacted) {
+        tags.push({
+          kind: 'compact',
+          text: tiny ? 'C' : 'compact',
+          title: `Compacted when its backlog passes ${this.fmtBytes(info.compactionThreshold)}: only the last message of each key is kept`,
+        });
+      }
+      if (info.retentionMinutes != null && info.retentionMinutes !== 0) {
+        const time = fmtMinutes(info.retentionMinutes);
+        const size = info.retentionSizeMb > 0 ? ` / ${info.retentionSizeMb} MB` : '';
+        tags.push({
+          kind: 'ret',
+          text: tiny ? `R ${time}` : `ret ${time}${size}`,
+          title: `Retention: read messages are kept ${info.retentionMinutes < 0 ? 'for ever' : 'for ' + time}${size ? ', up to' + size.slice(2) : ''}`,
+        });
+      }
+      if (info.ttlSeconds > 0) {
+        const ttl = fmtSeconds(info.ttlSeconds);
+        tags.push({
+          kind: 'ttl',
+          text: (tiny ? 'T ' : 'TTL ') + ttl,
+          title: `TTL: a message nobody reads is dropped after ${ttl}`,
+        });
+      }
+      return tags;
     },
 
     /**

@@ -19,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.catacumbas69.catapulsar.dto.MessageDTO;
+import com.catacumbas69.catapulsar.dto.TopicInfo;
 import com.catacumbas69.catapulsar.service.AuditAction;
 import com.catacumbas69.catapulsar.service.AuditService;
 import com.catacumbas69.catapulsar.service.MessageService;
@@ -173,13 +174,72 @@ class PulsarControllerTest {
 
     @Test
     void createTopic_explainsAPartitionedTopicWithTheSameName() throws Exception {
-        doThrow(new PartitionedTopicExistsException(TOPIC, 1)).when(admin).createTopic(TOPIC);
+        doThrow(new PartitionedTopicExistsException(TOPIC, 1)).when(admin).createTopic(TOPIC, 0);
 
         mvc.perform(post("/api/v1/topics/home/media/events"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Partitioned topic exists"))
                 .andExpect(jsonPath("$.detail").value(containsString("delete-partitioned-topic -f " + TOPIC)));
         verify(audit, never()).record(any(), any(), any(), any());
+    }
+
+    @Test
+    void topics_sayWhatEachIs() throws Exception {
+        // Decision 189: persistent or not, partitions, compaction, retention and TTL
+        when(admin.listTopics("home", "media")).thenReturn(List.of(
+                new TopicInfo("orders", true, 2, null, 1_048_576L, 10_080, -1L, 0),
+                new TopicInfo("orders-partition-0", true, 0, "orders", 1_048_576L, 10_080, -1L, 0),
+                new TopicInfo("consumers", false, 0, null, null, null, null, null)));
+
+        mvc.perform(get("/api/v1/topics/home/media"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].partitions").value(2))
+                .andExpect(jsonPath("$[0].compacted").value(true))
+                .andExpect(jsonPath("$[1].partitionOf").value("orders"))
+                .andExpect(jsonPath("$[2].persistent").value(false));
+    }
+
+    @Test
+    void aNonPersistentTopic_isReadWrittenAndDeleted_underItsOwnPath() throws Exception {
+        String topic = "non-persistent://home/media/events";
+        when(messages.produce(topic, "hi", null, null)).thenReturn("1:2:-1");
+
+        mvc.perform(get("/api/v1/topics/non-persistent/home/media/events/stats")).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/topics/non-persistent/home/media/events/subscriptions"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/topics/non-persistent/home/media/events/produce")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"payload\":\"hi\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/api/v1/topics/non-persistent/home/media/events")).andExpect(status().isNoContent());
+
+        verify(admin).getTopicStats(topic);
+        verify(admin).listSubscriptions(topic);
+        verify(admin).deleteTopic(topic);
+        verify(audit).record(any(), eq(AuditAction.DELETE_TOPIC), eq(topic), eq(null));
+    }
+
+    @Test
+    void aNonPersistentTopic_hasNoBacklogToPeek() throws Exception {
+        mvc.perform(get("/api/v1/topics/non-persistent/home/media/events/peek/sub"))
+                .andExpect(status().is4xxClientError());
+        verify(messages, never()).peek(any(), any(), anyInt());
+    }
+
+    @Test
+    void createTopic_withPartitions_andAudits() throws Exception {
+        mvc.perform(post("/api/v1/topics/non-persistent/home/media/events").param("partitions", "3"))
+                .andExpect(status().isCreated());
+        verify(admin).createTopic("non-persistent://home/media/events", 3);
+        verify(audit).record(any(), eq(AuditAction.CREATE_TOPIC), eq("non-persistent://home/media/events"),
+                eq(Map.of("partitions", 3)));
+    }
+
+    @Test
+    void createTopic_refusesTooManyPartitions() throws Exception {
+        mvc.perform(post("/api/v1/topics/home/media/events").param("partitions", "33"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", hasItem("partitions")));
+        verify(admin, never()).createTopic(any(), anyInt());
     }
 
     @Test

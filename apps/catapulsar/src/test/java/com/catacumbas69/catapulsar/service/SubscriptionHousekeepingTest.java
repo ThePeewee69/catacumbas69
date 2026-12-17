@@ -40,7 +40,7 @@ class SubscriptionHousekeepingTest {
         housekeeping = new SubscriptionHousekeeping(admin, audit, mongo, Clock.fixed(NOW, ZoneOffset.UTC));
         when(admin.listTenants()).thenReturn(List.of("pulsar", "catacumbas69"));
         when(admin.listNamespaces("catacumbas69")).thenReturn(List.of("catasonarr"));
-        when(admin.listTopics("catacumbas69", "catasonarr")).thenReturn(List.of("pages"));
+        when(admin.listPersistentTopicNames("catacumbas69", "catasonarr")).thenReturn(List.of("pages"));
     }
 
     @Test

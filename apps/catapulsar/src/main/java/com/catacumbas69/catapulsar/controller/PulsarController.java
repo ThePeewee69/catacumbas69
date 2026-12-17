@@ -1,11 +1,13 @@
 package com.catacumbas69.catapulsar.controller;
 
 import static com.catacumbas69.catapulsar.service.PulsarAdminService.persistentTopic;
+import static com.catacumbas69.catapulsar.service.PulsarAdminService.topicName;
 
 import com.catacumbas69.catapulsar.dto.MessageDTO;
 import com.catacumbas69.catapulsar.dto.ProduceRequest;
 import com.catacumbas69.catapulsar.dto.ProduceResponse;
 import com.catacumbas69.catapulsar.dto.PulsarName;
+import com.catacumbas69.catapulsar.dto.TopicInfo;
 import com.catacumbas69.catapulsar.service.AuditAction;
 import com.catacumbas69.catapulsar.service.AuditService;
 import com.catacumbas69.catapulsar.service.MessageService;
@@ -32,13 +34,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Pulsar administration for the UI: tenants, namespaces, topics, subscriptions and messages. Every
  * name in the path is validated before it reaches Pulsar (SEC-4); mutations are audited (OBS-6). Pulsar's own
  * subscriptions (names starting with {@code __}, e.g. {@code __compaction}) can be read and peeked but are never
- * created, deleted or skipped from here.
+ * created, deleted or skipped from here. A non-persistent topic is addressed under
+ * {@code /topics/non-persistent/...} (orch.md decision 189): it can be seen, written to and deleted; it keeps no
+ * messages, so it has no backlog to peek, skip or clear, and no subscriptions to make or remove.
  */
 @Tag(name = "Pulsar")
 @RestController
@@ -46,6 +51,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class PulsarController {
 
     private static final String TOPIC_PATH = "/topics/{tenant}/{namespace}/{topic}";
+    private static final String NON_PERSISTENT = "/topics/non-persistent/";
+    private static final String NP_TOPIC_PATH = NON_PERSISTENT + "{tenant}/{namespace}/{topic}";
+    /** The most partitions a topic can be created with here. */
+    static final int MAX_PARTITIONS = 32;
     private static final String SUBSCRIPTION_PATH = TOPIC_PATH + "/subscriptions/{subscription}";
     private static final String SYSTEM_PREFIX = "__";
 
@@ -93,45 +102,48 @@ public class PulsarController {
     }
 
     /**
-     * Lists the topics of a namespace.
+     * Lists the topics of a namespace, persistent and non-persistent, and what each is (orch.md decision 189).
      *
      * @param tenant tenant name
      * @param namespace namespace name
-     * @return topic names
+     * @return the topics, each partitioned topic followed by its partitions
      * @throws PulsarAdminException if Pulsar rejects the request
      */
-    @Operation(summary = "List topics of a namespace")
+    @Operation(summary = "List topics of a namespace, with what each is")
     @GetMapping("/topics/{tenant}/{namespace}")
-    public List<String> topics(
+    public List<TopicInfo> topics(
             @PathVariable @PulsarName String tenant,
             @PathVariable @PulsarName String namespace) throws PulsarAdminException {
         return admin.listTopics(tenant, namespace);
     }
 
     /**
-     * Creates a non-partitioned persistent topic.
+     * Creates a topic, persistent or not, partitioned or not (orch.md decision 189).
      *
      * @param tenant tenant name
      * @param namespace namespace name
      * @param topic topic name
+     * @param partitions number of partitions; {@code 0} (the default) for a topic without partitions
      * @param request current request, for the audit log
      * @throws PulsarAdminException if Pulsar rejects the request
      */
     @Operation(summary = "Create a topic")
-    @PostMapping(TOPIC_PATH)
+    @PostMapping({TOPIC_PATH, NP_TOPIC_PATH})
     @ResponseStatus(HttpStatus.CREATED)
     public void createTopic(
             @PathVariable @PulsarName String tenant,
             @PathVariable @PulsarName String namespace,
             @PathVariable @PulsarName String topic,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(MAX_PARTITIONS) int partitions,
             HttpServletRequest request) throws PulsarAdminException {
-        String fullTopic = persistentTopic(tenant, namespace, topic);
-        admin.createTopic(fullTopic);
-        audit.record(RequestActor.of(request), AuditAction.CREATE_TOPIC, fullTopic, null);
+        String fullTopic = fullTopic(request, tenant, namespace, topic);
+        admin.createTopic(fullTopic, partitions);
+        audit.record(RequestActor.of(request), AuditAction.CREATE_TOPIC, fullTopic,
+                partitions > 0 ? Map.of("partitions", partitions) : null);
     }
 
     /**
-     * Deletes a topic, including its subscriptions and messages.
+     * Deletes a topic, including its subscriptions and messages; a partitioned topic with its partitions.
      *
      * @param tenant tenant name
      * @param namespace namespace name
@@ -140,34 +152,36 @@ public class PulsarController {
      * @throws PulsarAdminException if Pulsar rejects the request
      */
     @Operation(summary = "Delete a topic")
-    @DeleteMapping(TOPIC_PATH)
+    @DeleteMapping({TOPIC_PATH, NP_TOPIC_PATH})
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteTopic(
             @PathVariable @PulsarName String tenant,
             @PathVariable @PulsarName String namespace,
             @PathVariable @PulsarName String topic,
             HttpServletRequest request) throws PulsarAdminException {
-        String fullTopic = persistentTopic(tenant, namespace, topic);
+        String fullTopic = fullTopic(request, tenant, namespace, topic);
         admin.deleteTopic(fullTopic);
         audit.record(RequestActor.of(request), AuditAction.DELETE_TOPIC, fullTopic, null);
     }
 
     /**
-     * Returns topic statistics.
+     * Returns topic statistics; of a partitioned topic, summed over its partitions.
      *
      * @param tenant tenant name
      * @param namespace namespace name
      * @param topic topic name
+     * @param request current request, for the topic's kind
      * @return the statistics
      * @throws PulsarAdminException if Pulsar rejects the request
      */
     @Operation(summary = "Topic statistics")
-    @GetMapping(TOPIC_PATH + "/stats")
+    @GetMapping({TOPIC_PATH + "/stats", NP_TOPIC_PATH + "/stats"})
     public TopicStats stats(
             @PathVariable @PulsarName String tenant,
             @PathVariable @PulsarName String namespace,
-            @PathVariable @PulsarName String topic) throws PulsarAdminException {
-        return admin.getTopicStats(persistentTopic(tenant, namespace, topic));
+            @PathVariable @PulsarName String topic,
+            HttpServletRequest request) throws PulsarAdminException {
+        return admin.getTopicStats(fullTopic(request, tenant, namespace, topic));
     }
 
     /**
@@ -176,16 +190,18 @@ public class PulsarController {
      * @param tenant tenant name
      * @param namespace namespace name
      * @param topic topic name
+     * @param request current request, for the topic's kind
      * @return subscription names
      * @throws PulsarAdminException if Pulsar rejects the request
      */
     @Operation(summary = "List subscriptions")
-    @GetMapping(TOPIC_PATH + "/subscriptions")
+    @GetMapping({TOPIC_PATH + "/subscriptions", NP_TOPIC_PATH + "/subscriptions"})
     public List<String> subscriptions(
             @PathVariable @PulsarName String tenant,
             @PathVariable @PulsarName String namespace,
-            @PathVariable @PulsarName String topic) throws PulsarAdminException {
-        return admin.listSubscriptions(persistentTopic(tenant, namespace, topic));
+            @PathVariable @PulsarName String topic,
+            HttpServletRequest request) throws PulsarAdminException {
+        return admin.listSubscriptions(fullTopic(request, tenant, namespace, topic));
     }
 
     /**
@@ -252,14 +268,14 @@ public class PulsarController {
      * @throws PulsarClientException if the message cannot be sent
      */
     @Operation(summary = "Produce a message")
-    @PostMapping(TOPIC_PATH + "/produce")
+    @PostMapping({TOPIC_PATH + "/produce", NP_TOPIC_PATH + "/produce"})
     public ProduceResponse produce(
             @PathVariable @PulsarName String tenant,
             @PathVariable @PulsarName String namespace,
             @PathVariable @PulsarName String topic,
             @Valid @RequestBody ProduceRequest body,
             HttpServletRequest request) throws PulsarClientException {
-        String fullTopic = persistentTopic(tenant, namespace, topic);
+        String fullTopic = fullTopic(request, tenant, namespace, topic);
         String messageId = messages.produce(fullTopic, body.payload(), body.key(), body.properties());
         Map<String, Object> details = new HashMap<>();
         details.put("messageId", messageId);
@@ -351,6 +367,16 @@ public class PulsarController {
         messages.clearBacklog(fullTopic, subscription);
         audit.record(RequestActor.of(request), AuditAction.CLEAR_BACKLOG, fullTopic,
                 Map.of("subscription", subscription));
+    }
+
+    /**
+     * Builds the full name of the topic a request is about: non-persistent when it came under
+     * {@code /topics/non-persistent/} (orch.md decision 189), persistent otherwise.
+     */
+    private static String fullTopic(HttpServletRequest request, String tenant, String namespace, String topic) {
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        boolean persistent = pattern == null || !pattern.toString().contains(NON_PERSISTENT);
+        return topicName(persistent, tenant, namespace, topic);
     }
 
     /**

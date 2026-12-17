@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.catacumbas69.catapulsar.dto.OverviewResponse;
+import com.catacumbas69.catapulsar.dto.TopicInfo;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -33,7 +34,8 @@ class OverviewServiceTest {
     private final Tenants tenants = mock(Tenants.class);
     private final Namespaces namespaces = mock(Namespaces.class);
     private final Topics topics = mock(Topics.class);
-    private final OverviewService service = new OverviewService(admin, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final TopicCatalog catalog = mock(TopicCatalog.class);
+    private final OverviewService service = new OverviewService(admin, Clock.fixed(NOW, ZoneOffset.UTC), catalog);
 
     OverviewServiceTest() {
         when(admin.tenants()).thenReturn(tenants);
@@ -98,5 +100,25 @@ class OverviewServiceTest {
         when(stats.getPublishers()).thenReturn((List) List.of());
         when(stats.getMsgRateIn()).thenReturn(1.5);
         return stats;
+    }
+
+    @Test
+    void namespace_saysWhatEachTopicIs_andKeepsANonPersistentTopicApart() throws Exception {
+        // Decision 189
+        String other = "non-persistent://home/media/orders";
+        when(topics.getList("home/media")).thenReturn(List.of(ORDERS, other));
+        when(topics.getStats(ORDERS)).thenReturn(stats(1));
+        when(topics.getStats(other)).thenReturn(stats(0));
+        TopicInfo persistent = new TopicInfo("orders", true, 0, null, 0L, 60, -1L, 0);
+        TopicInfo nonPersistent = new TopicInfo("orders", false, 0, null, null, null, null, null);
+        TopicInfo empty = new TopicInfo("later", true, 4, null, 0L, 60, -1L, 0);
+        when(catalog.list("home", "media")).thenReturn(List.of(empty, persistent, nonPersistent,
+                TopicInfo.partition("later-partition-0", empty)));
+
+        OverviewResponse overview = service.namespace("home", "media");
+
+        assertThat(overview.rows()).extracting(OverviewResponse.Row::kind)
+                .containsExactly(empty, persistent, nonPersistent);
+        assertThat(overview.rows()).extracting(OverviewResponse.Row::name).containsExactly("later", "orders", "orders");
     }
 }

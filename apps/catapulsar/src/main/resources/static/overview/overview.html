@@ -98,8 +98,20 @@
                           <span
                             class="row-name"
                             x-text="row.name"
-                            title="Partitioned topic: open a partition in the sidebar"
+                            title="Not in the topic list yet: reload to open it"
                           ></span>
+                        </template>
+                        <template x-if="row.kind">
+                          <div class="topic-tags overview-topic-tags">
+                            <template x-for="tag in topicTags(row.kind)" :key="tag.kind">
+                              <span
+                                class="topic-tag"
+                                :class="'topic-tag-' + tag.kind"
+                                :title="tag.title"
+                                x-text="tag.text"
+                              ></span>
+                            </template>
+                          </div>
                         </template>
                         <div
                           class="row-sub muted"

@@ -65,25 +65,50 @@
 
                 <template x-if="isTreeOpen(tenant + '/' + ns)">
                   <div>
-                    <template x-for="topic in treeTopics(tenant, ns)" :key="topic">
+                    <template
+                      x-for="topic in treeTopics(tenant, ns)"
+                      :key="(topic.persistent ? 'p:' : 'np:') + topic.name"
+                    >
                       <div
-                        class="tree-item tree-indent2"
+                        class="tree-item"
                         data-testid="tree-topic"
-                        :class="{active: sel.tenant===tenant && sel.namespace===ns && sel.topic===topic}"
+                        :class="{
+                          active: isTreeTopicSelected(tenant, ns, topic),
+                          'tree-indent2': !topic.partitionOf,
+                          'tree-indent3': topic.partitionOf,
+                        }"
                       >
                         <button type="button" class="tree-item-main" @click="clickTreeTopic(tenant, ns, topic)">
-                          <span class="icon" aria-hidden="true">📨</span>
-                          <span class="label" x-text="topic"></span>
+                          <span
+                            class="icon"
+                            aria-hidden="true"
+                            x-text="topic.partitions > 0 ? '🗂️' : topic.partitionOf ? '▫️' : topic.persistent ? '📨' : '💨'"
+                          ></span>
+                          <span class="label" x-text="topic.name"></span>
+                          <template x-if="!topic.partitionOf">
+                            <span class="topic-tags tree-topic-tags">
+                              <template x-for="tag in topicTags(topic, true)" :key="tag.kind">
+                                <span
+                                  class="topic-tag"
+                                  :class="'topic-tag-' + tag.kind"
+                                  :title="tag.title"
+                                  x-text="tag.text"
+                                ></span>
+                              </template>
+                            </span>
+                          </template>
                         </button>
-                        <button
-                          type="button"
-                          class="del-btn"
-                          @click="deleteTreeTopic(tenant, ns, topic)"
-                          title="Delete topic"
-                          :aria-label="'Delete topic ' + topic"
-                        >
-                          ✕
-                        </button>
+                        <template x-if="!topic.partitionOf">
+                          <button
+                            type="button"
+                            class="del-btn"
+                            @click="deleteTreeTopic(tenant, ns, topic)"
+                            title="Delete topic"
+                            :aria-label="'Delete topic ' + topic.name"
+                          >
+                            ✕
+                          </button>
+                        </template>
                       </div>
                     </template>
 
@@ -106,6 +131,29 @@
                       >
                         +
                       </button>
+                    </div>
+                    <div class="tree-new-topic-kind" x-show="sel.tenant===tenant && sel.namespace===ns && newTopic">
+                      <select
+                        aria-label="Kind of the new topic"
+                        data-testid="new-topic-persistent"
+                        x-model="newTopicKind.persistent"
+                        title="Non-persistent: nothing is stored, and Pulsar removes the topic when nobody uses it"
+                      >
+                        <option :value="true">persistent</option>
+                        <option :value="false">non-persistent</option>
+                      </select>
+                      <label class="tree-new-topic-partitions">
+                        <span>part.</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="32"
+                          step="1"
+                          data-testid="new-topic-partitions"
+                          x-model.number="newTopicKind.partitions"
+                          title="0 for a topic without partitions (at most 32)"
+                        />
+                      </label>
                     </div>
                   </div>
                 </template>

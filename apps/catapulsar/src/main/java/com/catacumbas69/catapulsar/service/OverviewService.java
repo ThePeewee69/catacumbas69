@@ -31,16 +31,19 @@ public class OverviewService {
 
     private final PulsarAdmin admin;
     private final Clock clock;
+    private final TopicCatalog catalog;
 
     /**
      * Creates the service.
      *
      * @param admin Pulsar admin client
      * @param clock time source
+     * @param catalog what each topic of a namespace is (orch.md decision 189)
      */
-    public OverviewService(PulsarAdmin admin, Clock clock) {
+    public OverviewService(PulsarAdmin admin, Clock clock, TopicCatalog catalog) {
         this.admin = admin;
         this.clock = clock;
+        this.catalog = catalog;
     }
 
     /**
@@ -96,6 +99,13 @@ public class OverviewService {
         OverviewAssembler assembler = new OverviewAssembler(OverviewScope.NAMESPACE);
         List<String> unread = Collections.synchronizedList(new ArrayList<>());
         readTopics(topicsOf(tenant + "/" + namespace), assembler, unread);
+        try {
+            catalog.list(tenant, namespace).stream()
+                    .filter(kind -> !kind.name().startsWith("__"))
+                    .forEach(assembler::addKind);
+        } catch (PulsarAdminException | RuntimeException e) {
+            LOG.warn("What the topics of {}/{} are not read: {}", tenant, namespace, e.getMessage());
+        }
         return response(OverviewScope.NAMESPACE, tenant, namespace, assembler, unread);
     }
 
@@ -113,8 +123,7 @@ public class OverviewService {
     }
 
     private List<String> topicsOf(String namespace) throws PulsarAdminException {
-        List<String> listed = admin.topics().getList(namespace);
-        return listed == null ? List.of() : listed.stream().filter(t -> !TopicSample.isSystemTopic(t)).toList();
+        return TopicCatalog.allTopics(admin, namespace).stream().filter(t -> !TopicSample.isSystemTopic(t)).toList();
     }
 
     private void readTopics(List<String> topics, OverviewAssembler assembler, List<String> unread) {

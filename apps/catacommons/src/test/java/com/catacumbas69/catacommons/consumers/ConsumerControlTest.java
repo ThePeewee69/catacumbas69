@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.catacumbas69.catacommons.CatacommonsProperties;
@@ -92,6 +93,45 @@ class ConsumerControlTest {
         assertThat(check.allUp()).isFalse();
         assertThat(control.lastCheck()).isEqualTo(check);
         verify(events).publish(eq(ConsumerControl.ENTITY), eq("checked"), eq(control.instance()), any());
+    }
+
+    @Test
+    void aCheck_pausesAutomatically_theGatesWhoseDependencyDoesNotAnswer() {
+        // Decision 187: at start, at every full hour and when asked
+        control.check("cataudit");
+        assertThat(gate.state()).isEqualTo(ConsumerGate.PAUSED_AUTO);
+        assertThat(gate.reason()).contains("mongodb unavailable at the check");
+
+        mongoUp.set(true);
+        control.resumeWhereDependenciesAnswer();
+        assertThat(gate.isPaused()).isFalse();
+    }
+
+    @Test
+    void aCheck_leavesAPauseByHand_andTheGatesWhoseDependenciesAnswer() {
+        ConsumerGate tasks = control.register("tasks", "persistent://catacumbas69/cataudit/tasks", "cataudit",
+                Set.of());
+        gate.pauseManually("hugo");
+
+        control.check("cataudit");
+
+        assertThat(gate.state()).isEqualTo(ConsumerGate.PAUSED_MANUAL);
+        assertThat(tasks.isPaused()).isFalse();
+    }
+
+    @Test
+    void aReport_changesNothing() {
+        // Decision 188: Catapulsar asks for the state; the replica only publishes it
+        control.handle(new ConsumerCommand("c4", "*", "*", ConsumerCommand.REPORT, "catapulsar", null));
+        assertThat(gate.isPaused()).isFalse();
+        verify(events, never()).publish(any(), any(), any(), any());
+    }
+
+    @Test
+    void closing_beforeTheStatusTopicOpened_isQuiet() {
+        control.close();
+        control.close();
+        assertThat(gate.isPaused()).isFalse();
     }
 
     @Test

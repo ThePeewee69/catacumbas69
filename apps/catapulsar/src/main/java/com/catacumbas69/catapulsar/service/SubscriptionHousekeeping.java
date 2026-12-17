@@ -257,7 +257,8 @@ public class SubscriptionHousekeeping {
                     if ("public".equals(tenant) && "functions".equals(namespace)) {
                         continue;
                     }
-                    for (String topic : admin.listTopics(tenant, namespace)) {
+                    // a non-persistent topic's subscriptions go with their consumers: none is left behind
+                    for (String topic : admin.listPersistentTopicNames(tenant, namespace)) {
                         if (topic.startsWith(SYSTEM_PREFIX)) {
                             continue;
                         }

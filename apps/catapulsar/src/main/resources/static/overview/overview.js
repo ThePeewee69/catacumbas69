@@ -59,7 +59,7 @@ function overviewPart() {
     /** Shows the whole-cluster overview (logo and first breadcrumb). */
     showCluster() {
       this.closePanels();
-      this.sel = { tenant: null, namespace: null, topic: null };
+      this.sel = { tenant: null, namespace: null, topic: null, persistent: true };
       this.namespaces = [];
       this.topics = [];
       this.stats = null;
@@ -122,17 +122,20 @@ function overviewPart() {
       if (!topic) return '';
       return this.grafanaLink({
         namespaces: [`${tenant}/${namespace}`],
-        topics: [`persistent://${tenant}/${namespace}/${topic}`],
+        topics: [this.currentTopicName()],
       });
     },
 
     /**
      * Tells whether clicking an overview row opens it.
      * @param {object} row overview row
-     * @returns {boolean} false for partitioned topics (their partitions are opened in the sidebar)
+     * @returns {boolean} true for every tenant and namespace, and for a topic of the list, partitioned or not
+     *     (orch.md decision 189)
      */
     canDrill(row) {
-      return this.overviewScope() !== 'namespace' || this.topics.includes(row.name);
+      if (this.overviewScope() !== 'namespace') return true;
+      const persistent = row.kind ? row.kind.persistent : true;
+      return this.topics.some((t) => t.name === row.name && t.persistent === persistent);
     },
 
     /**
@@ -144,7 +147,7 @@ function overviewPart() {
       const scope = this.overviewScope();
       if (scope === 'cluster') this.selectTenant(row.name);
       else if (scope === 'tenant') this.selectNamespace(row.name);
-      else this.selectTopic(row.name);
+      else this.selectTopic(row.name, row.kind ? row.kind.persistent : true);
     },
 
     /** Reloads tenants, the open tenant's namespaces and the open namespace's topics, silently. */
@@ -174,7 +177,7 @@ function overviewPart() {
      * Reloads whatever is selected: the topic, the namespace, the tenant or the tenant list.
      */
     async reload() {
-      if (this.sel.topic) await this.selectTopic(this.sel.topic);
+      if (this.sel.topic) await this.selectTopic(this.sel.topic, this.sel.persistent);
       else if (this.sel.namespace) await this.selectNamespace(this.sel.namespace);
       else if (this.sel.tenant) await this.selectTenant(this.sel.tenant);
       else await this.loadTenants();

@@ -7,6 +7,9 @@ import com.catacumbas69.catacommons.pulsar.CatacumbasTopics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,9 +35,14 @@ import org.springframework.context.ApplicationListener;
  *
  * <ul>
  *   <li>Each consumer is a {@link ConsumerGate}, registered by the app with the dependencies it needs.</li>
- *   <li>Every {@code status-interval} and on every change, each gate's {@link ConsumerStatus} is published on the
- *       compacted topic {@code catacumbas69/<app>/consumers}, key {@code <instance>/<consumer>}; a tombstone is
- *       written on shutdown.</li>
+ *   <li>Each gate's {@link ConsumerStatus} is published on the non-persistent topic
+ *       {@code catacumbas69/<app>/consumers} (orch.md decision 187), key {@code <instance>/<consumer>}, by the
+ *       producer {@code <app>@<instance>}: when the app is ready, at every check (at start, at every full hour, when
+ *       asked), on every change (a pause, MongoDB not answering, a resume) and when Catapulsar asks for it
+ *       ({@code report}); no longer every few seconds (decision 188). On shutdown, once nothing else can be
+ *       published, a tombstone for each, so the replica leaves the Consumers panel at once.</li>
+ *   <li>The connections are checked when the app is ready and at every full hour, besides when asked; a dependency
+ *       that does not answer pauses the gates that need it automatically (decision 187).</li>
  *   <li>Every {@code resume-check-interval}, the gates paused automatically are resumed once their dependencies
  *       answer.</li>
  *   <li>{@link ConsumerCommand}s ({@code pause}, {@code resume}, {@code check}) are read from
@@ -53,6 +61,7 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     public static final String ENTITY = "consumer";
 
     private static final Logger LOG = LoggerFactory.getLogger(ConsumerControl.class);
+    private static final long TOMBSTONE_SECONDS = 3;
 
     private final PulsarClient client;
     private final String app;
@@ -63,6 +72,8 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     private final CatacommonsProperties.Consumers settings;
     private final Clock clock;
     private final List<ConsumerGate> gates = new CopyOnWriteArrayList<>();
+    /** Held while a status is sent and while shutting down, so none is sent after the tombstones. */
+    private final Object publishing = new Object();
 
     private volatile Producer<ConsumerStatus> statusProducer;
     private volatile Reader<ConsumerCommand> commandReader;
@@ -168,7 +179,8 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     }
 
     /**
-     * Opens the status producer and the command reader, and starts the periodic work.
+     * Opens the status producer and the command reader, starts the periodic work, and checks the connections now
+     * and at every full hour (orch.md decision 187).
      *
      * @param event the application is ready
      */
@@ -176,15 +188,32 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     public void onApplicationEvent(ApplicationReadyEvent event) {
         openStatusProducer();
         openCommandReader();
-        every(settings.statusInterval().toMillis(), this::publishAll);
         every(settings.resumeCheckInterval().toMillis(),
                 () -> Thread.ofVirtual().start(this::resumeWhereDependenciesAnswer));
+        Thread.ofVirtual().start(() -> check(app));
+        atNextHour();
+    }
+
+    /** Checks the connections at the next full hour, and so on (orch.md decision 187). */
+    private void atNextHour() {
+        if (closed) {
+            return;
+        }
+        Instant now = clock.instant();
+        Instant next = now.truncatedTo(ChronoUnit.HOURS).plus(1, ChronoUnit.HOURS);
+        later(Duration.between(now, next).toMillis(), () -> {
+            if (!closed) {
+                Thread.ofVirtual().start(() -> check(app));
+                atNextHour();
+            }
+        });
     }
 
     /**
-     * Runs every probe now, keeps the result and publishes it ({@code consumer.checked}).
+     * Runs every probe now, keeps the result and publishes it ({@code consumer.checked}). A gate that needs a
+     * dependency that does not answer is paused automatically, and resumed once it answers (orch.md decision 187).
      *
-     * @param actor who asked
+     * @param actor who asked, or the app for the checks at start and at every full hour
      * @return the check
      */
     public ConnectionCheck check(String actor) {
@@ -201,6 +230,15 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
             details.put(name + ".error", result.error());
         });
         publishEvent("checked", instance.id(), actor, details);
+        results.forEach((name, result) -> {
+            if (!result.up()) {
+                gates.stream().filter(gate -> gate.dependencies().contains(name)).forEach(gate -> {
+                    if (gate.pauseAutomatically(name + " unavailable at the check: " + result.error())) {
+                        LOG.warn("Consumer {} paused: {} does not answer ({})", gate.name(), name, result.error());
+                    }
+                });
+            }
+        });
         publishAll();
         return check;
     }
@@ -222,6 +260,7 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
             case ConsumerCommand.RESUME -> gates.stream().filter(g -> command.forConsumer(g.name()))
                     .forEach(g -> g.resumeManually(actor));
             case ConsumerCommand.CHECK -> Thread.ofVirtual().start(() -> check(actor));
+            case ConsumerCommand.REPORT -> publishAll();
             default -> LOG.warn("Unknown consumer command '{}' ignored", command.action());
         }
     }
@@ -292,15 +331,17 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
     }
 
     private void publish(ConsumerGate gate) {
-        Producer<ConsumerStatus> producer = statusProducer;
-        if (producer == null) {
-            return;
+        synchronized (publishing) {
+            Producer<ConsumerStatus> producer = statusProducer;
+            if (producer == null || closed) {
+                return;
+            }
+            producer.newMessage().key(key(gate)).value(gate.status(instance.id(), lastCheck)).sendAsync()
+                    .exceptionally(error -> {
+                        LOG.debug("Consumer status not published: {}", error.getMessage());
+                        return null;
+                    });
         }
-        producer.newMessage().key(key(gate)).value(gate.status(instance.id(), lastCheck)).sendAsync()
-                .exceptionally(error -> {
-                    LOG.debug("Consumer status not published: {}", error.getMessage());
-                    return null;
-                });
     }
 
     private String key(ConsumerGate gate) {
@@ -313,11 +354,16 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
         }
         client.newProducer(Schema.JSON(ConsumerStatus.class))
                 .topic(CatacumbasTopics.consumers(app))
+                .producerName(consumerName())
                 .createAsync()
                 .whenComplete((producer, error) -> {
                     if (error != null) {
                         LOG.warn("Consumer status topic not open yet, retrying: {}", error.getMessage());
                         later(settings.statusInterval().toMillis(), this::openStatusProducer);
+                        return;
+                    }
+                    if (closed) {
+                        producer.closeAsync();
                         return;
                     }
                     statusProducer = producer;
@@ -331,6 +377,8 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
         }
         client.newReader(Schema.JSON(ConsumerCommand.class))
                 .topic(CatacumbasTopics.consumerCommands(app))
+                .subscriptionName(app + "-commands-" + instance.id())
+                .readerName(consumerName())
                 .startMessageId(MessageId.latest)
                 .readerListener((reader, message) -> onCommand(message))
                 .createAsync()
@@ -374,17 +422,27 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
         }
     }
 
-    /** Writes a tombstone for every gate and closes the producer and the reader. */
+    /**
+     * Writes a tombstone for every gate, after the last status (none is sent once this starts), and closes the
+     * producer and the reader: the replica leaves the Consumers panel at once (orch.md decision 187).
+     */
     @Override
     public void close() {
-        closed = true;
-        Producer<ConsumerStatus> producer = statusProducer;
+        Producer<ConsumerStatus> producer;
+        synchronized (publishing) {
+            closed = true;
+            producer = statusProducer;
+        }
         if (producer != null) {
             for (ConsumerGate gate : gates) {
                 try {
-                    producer.newMessage().key(key(gate)).value(null).send();
+                    producer.newMessage().key(key(gate)).value(null).sendAsync().get(TOMBSTONE_SECONDS,
+                            TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    LOG.warn("Consumer {} not cleared from the Consumers panel: interrupted", gate.name());
                 } catch (Exception e) {
-                    LOG.debug("Consumer status tombstone not written: {}", e.getMessage());
+                    LOG.warn("Consumer {} not cleared from the Consumers panel: {}", gate.name(), e.getMessage());
                 }
             }
             producer.closeAsync();

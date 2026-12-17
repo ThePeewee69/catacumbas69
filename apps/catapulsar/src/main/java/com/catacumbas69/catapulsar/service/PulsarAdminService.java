@@ -1,5 +1,6 @@
 package com.catacumbas69.catapulsar.service;
 
+import com.catacumbas69.catapulsar.dto.TopicInfo;
 import java.util.List;
 import org.apache.pulsar.client.admin.PulsarAdmin;
 import org.apache.pulsar.client.admin.PulsarAdminException;
@@ -15,16 +16,19 @@ public class PulsarAdminService {
 
     private final PulsarAdmin admin;
     private final ProducerCache producers;
+    private final TopicCatalog catalog;
 
     /**
      * Creates the service.
      *
      * @param admin Pulsar admin client
      * @param producers producer cache, cleared for deleted topics
+     * @param catalog what each topic of a namespace is
      */
-    public PulsarAdminService(PulsarAdmin admin, ProducerCache producers) {
+    public PulsarAdminService(PulsarAdmin admin, ProducerCache producers, TopicCatalog catalog) {
         this.admin = admin;
         this.producers = producers;
+        this.catalog = catalog;
     }
 
     /**
@@ -51,19 +55,47 @@ public class PulsarAdminService {
     }
 
     /**
-     * Lists the persistent topics of a namespace.
+     * Lists the topics of a namespace, persistent and non-persistent, and what each is (orch.md decision 189).
      *
      * @param tenant tenant name
      * @param namespace namespace name
-     * @return topic names without the {@code persistent://tenant/namespace/} prefix
+     * @return the topics, each partitioned topic followed by its partitions
      * @throws PulsarAdminException if Pulsar rejects the request
      */
-    public List<String> listTopics(String tenant, String namespace) throws PulsarAdminException {
-        List<String> topics = admin.topics().getList(tenant + "/" + namespace);
-        if (topics == null) {
-            return List.of();
+    public List<TopicInfo> listTopics(String tenant, String namespace) throws PulsarAdminException {
+        return catalog.list(tenant, namespace);
+    }
+
+    /**
+     * Lists the persistent topics of a namespace, partitions included, without asking what each is.
+     *
+     * @param tenant tenant name
+     * @param namespace namespace name
+     * @return local names, e.g. {@code orders} or {@code orders-partition-0}
+     * @throws PulsarAdminException if Pulsar rejects the request
+     */
+    public List<String> listPersistentTopicNames(String tenant, String namespace) throws PulsarAdminException {
+        return TopicCatalog.allTopics(admin, tenant + "/" + namespace).stream()
+                .filter(TopicCatalog::isPersistent)
+                .map(PulsarAdminService::lastSegment)
+                .toList();
+    }
+
+    /**
+     * Creates a topic, partitioned or not (orch.md decision 189).
+     *
+     * @param topic fully-qualified topic, persistent or not
+     * @param partitions its number of partitions; {@code 0} for a topic without partitions
+     * @throws PartitionedTopicExistsException if a partitioned topic with that name exists (it is not listed
+     *         while its partitions do not exist, so the plain "already exists" would be puzzling)
+     * @throws PulsarAdminException if Pulsar rejects the request (e.g. it already exists)
+     */
+    public void createTopic(String topic, int partitions) throws PulsarAdminException {
+        if (partitions > 0) {
+            admin.topics().createPartitionedTopic(topic, partitions);
+            return;
         }
-        return topics.stream().map(PulsarAdminService::lastSegment).toList();
+        createTopic(topic);
     }
 
     /**
@@ -95,24 +127,31 @@ public class PulsarAdminService {
     }
 
     /**
-     * Deletes a topic, even if it has producers or subscriptions.
+     * Deletes a topic, even if it has producers or subscriptions; a partitioned topic with all its partitions.
      *
      * @param topic fully-qualified topic
      * @throws PulsarAdminException if Pulsar rejects the request
      */
     public void deleteTopic(String topic) throws PulsarAdminException {
         producers.remove(topic);
+        if (partitionsOf(topic) > 0) {
+            admin.topics().deletePartitionedTopic(topic, true);
+            return;
+        }
         admin.topics().delete(topic, true);
     }
 
     /**
-     * Returns topic statistics.
+     * Returns topic statistics; of a partitioned topic, summed over its partitions (orch.md decision 189).
      *
      * @param topic fully-qualified topic
      * @return the statistics
      * @throws PulsarAdminException if Pulsar rejects the request
      */
     public TopicStats getTopicStats(String topic) throws PulsarAdminException {
+        if (partitionsOf(topic) > 0) {
+            return admin.topics().getPartitionedStats(topic, false, false, true, false);
+        }
         // the backlog size of each subscription is only computed when asked for; otherwise Pulsar returns -1
         return admin.topics().getStats(topic, false, true, false);
     }
@@ -159,7 +198,20 @@ public class PulsarAdminService {
      * @return {@code persistent://tenant/namespace/topic}
      */
     public static String persistentTopic(String tenant, String namespace, String topic) {
-        return "persistent://" + tenant + "/" + namespace + "/" + topic;
+        return topicName(true, tenant, namespace, topic);
+    }
+
+    /**
+     * Builds the fully-qualified name of a topic, persistent or not.
+     *
+     * @param persistent {@code false} for a non-persistent topic
+     * @param tenant tenant name
+     * @param namespace namespace name
+     * @param topic topic name
+     * @return {@code persistent://tenant/namespace/topic} or {@code non-persistent://tenant/namespace/topic}
+     */
+    public static String topicName(boolean persistent, String tenant, String namespace, String topic) {
+        return (persistent ? "persistent://" : "non-persistent://") + tenant + "/" + namespace + "/" + topic;
     }
 
     private static String lastSegment(String name) {

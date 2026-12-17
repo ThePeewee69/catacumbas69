@@ -33,8 +33,22 @@ public record OverviewResponse(
      * @param namespaces its namespaces, {@code tenant/namespace}, as Grafana's {@code namespace} variable takes them
      * @param topics on a topic row, its topic or its partitions, full names, as Grafana's {@code topic} variable takes
      *        them; empty on the other rows
+     * @param kind on a topic row, what the topic is (orch.md decision 189); {@code null} on the other rows or when
+     *        Pulsar did not say
      */
-    public record Row(String name, Current current, List<String> namespaces, List<String> topics) {
+    public record Row(String name, Current current, List<String> namespaces, List<String> topics, TopicInfo kind) {
+
+        /**
+         * A row without a topic's kind: a tenant, a namespace or the summary.
+         *
+         * @param name tenant or namespace name ({@code null} for the summary)
+         * @param current its state now
+         * @param namespaces its namespaces
+         * @param topics its topics, full names
+         */
+        public Row(String name, Current current, List<String> namespaces, List<String> topics) {
+            this(name, current, namespaces, topics, null);
+        }
     }
 
     /**

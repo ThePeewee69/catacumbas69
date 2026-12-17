@@ -1,5 +1,35 @@
 [
-  "orders",
-  "orders-archive",
-  "orders-eu"
+  {
+    "name": "orders",
+    "persistent": true,
+    "partitions": 0,
+    "partitionOf": null,
+    "compactionThreshold": 0,
+    "retentionMinutes": 10080,
+    "retentionSizeMb": -1,
+    "ttlSeconds": 0,
+    "compacted": false
+  },
+  {
+    "name": "orders-archive",
+    "persistent": true,
+    "partitions": 0,
+    "partitionOf": null,
+    "compactionThreshold": 0,
+    "retentionMinutes": 10080,
+    "retentionSizeMb": -1,
+    "ttlSeconds": 0,
+    "compacted": false
+  },
+  {
+    "name": "orders-eu",
+    "persistent": true,
+    "partitions": 0,
+    "partitionOf": null,
+    "compactionThreshold": 0,
+    "retentionMinutes": 10080,
+    "retentionSizeMb": -1,
+    "ttlSeconds": 0,
+    "compacted": false
+  }
 ]

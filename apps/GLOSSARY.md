@@ -127,6 +127,7 @@ there is a written reason, **MAY** is optional.
 | **OIDC** | OpenID Connect | The login protocol Dex speaks (decision 98) |
 | **OTel** | OpenTelemetry | The Java agent in every app (OBS-11) |
 | **OTLP** | OpenTelemetry Protocol | How the agent sends traces to Alloy (ports 4317 and 4318) |
+| **P** / **NP** | Persistent / Non-persistent (Pulsar topic) | Catapulsar's labels for a topic that stores its messages or one that stores nothing (decision 189) |
 | **PKCE** | Proof Key for Code Exchange | Used by Grafana's login through Dex |
 | **PSI** | Pressure Stall Information | meloes' CPU, memory and I/O pressure, on the host dashboard |
 | **PUID** / **PGID** | Process user / group id (linuxserver.io images) | Sonarr's 1000/1000; Catasonarr runs as the same (decision 112) |
@@ -145,7 +146,7 @@ there is a written reason, **MAY** is optional.
 | **TMDB** | The Movie Database | Catasonarr's pictures and pt-PT summaries, when its token is set (decision 112) |
 | **TVDB** | TheTVDB | The series ids Sonarr's clients send; Catasonarr finds the series by them in TVmaze (decision 112) |
 | **Torznab** | Torrent indexer API in the Newznab style | How Prowlarr's indexers answer Catasonarr's searches and RSS (decision 122) |
-| **TTL** | Time To Live | MongoDB TTL indexes; claims and status documents that expire; the 1 h message TTL of `catasonarr/pages` (decision 118) |
+| **TTL** | Time To Live | MongoDB TTL indexes; claims and status documents that expire; the 1 h message TTL of `catasonarr/pages` (decision 118); in Catapulsar, a topic's **T** label (decision 189) |
 | **WS** / **WebSocket** | A connection that stays open both ways | Catasonarr's `/api/v1/updates`, through which its pages hear about changes (decision 118) |
 | **UI** | User Interface | Catapulsar's web page; the Grafana, Argo CD and Pulsar UIs |
 | **URI** / **URL** | Uniform Resource Identifier / Locator | MongoDB's connection string; the apps' editable URLs |

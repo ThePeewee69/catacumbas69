@@ -139,7 +139,10 @@ function bridgeFormPart() {
               nss.map(async (nsRaw) => {
                 const ns = nsRaw.includes('/') ? nsRaw.split('/').pop() : nsRaw;
                 const topics = await this.api(`/api/v1/topics/${t}/${ns}`).catch(() => []);
-                return topics.map((tp) => (tp.includes('://') ? tp : `persistent://${t}/${ns}/${tp}`));
+                // what each topic is (orch.md decision 189): its full name, persistent or not
+                return topics.map(
+                  (tp) => `${tp.persistent === false ? 'non-persistent' : 'persistent'}://${t}/${ns}/${tp.name}`,
+                );
               }),
             );
           }),

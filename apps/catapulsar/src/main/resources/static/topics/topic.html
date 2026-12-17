@@ -7,7 +7,26 @@
       <button type="button" class="tab" :class="{active:tab==='subs'}" @click="tab='subs';loadSubs()">
         🔔 Subscriptions
       </button>
-      <button type="button" class="tab" :class="{active:tab==='backlog'}" @click="openBacklogTab()">📋 Backlog</button>
+      <button
+        type="button"
+        class="tab"
+        :class="{active:tab==='backlog'}"
+        x-show="topicAllows('backlog')"
+        @click="openBacklogTab()"
+      >
+        📋 Backlog
+      </button>
+    </div>
+    <div class="topic-tags topic-view-tags" x-show="topicTags(topicInfo()).length">
+      <template x-for="tag in topicTags(topicInfo())" :key="tag.kind">
+        <span class="topic-tag" :class="'topic-tag-' + tag.kind" :title="tag.title" x-text="tag.text"></span>
+      </template>
+      <span class="muted topic-view-note" x-show="sel.persistent === false"
+        >Nothing is stored: no backlog, and subscriptions live only while someone reads.</span
+      >
+      <span class="muted topic-view-note" x-show="sel.persistent !== false && topicInfo()?.partitions > 0"
+        >Figures summed over the partitions; open a partition to look at its backlog.</span
+      >
     </div>
 
     <!-- ── Overview tab ── -->
@@ -126,7 +145,7 @@
                             <button
                               type="button"
                               class="btn btn-danger btn-xs"
-                              x-show="!isSystemSub(name)"
+                              x-show="!isSystemSub(name) && topicAllows('backlog')"
                               :disabled="!(sub.msgBacklog > 0)"
                               :title="sub.msgBacklog > 0 ? 'Skip all ' + fmtNum(sub.msgBacklog) + ' backlog message(s)' : 'Backlog is empty'"
                               @click="clearBacklog(name, sub.msgBacklog)"
@@ -254,7 +273,7 @@
               <button
                 type="button"
                 class="btn btn-danger subs-delete-btn"
-                x-show="!isSystemSub(sub)"
+                x-show="!isSystemSub(sub) && topicAllows('subs')"
                 @click="deleteSub(sub)"
               >
                 Delete
@@ -262,7 +281,7 @@
             </div>
           </template>
         </div>
-        <div class="card">
+        <div class="card" x-show="topicAllows('subs')">
           <div class="card-title"><span class="dot"></span>New Subscription</div>
           <div class="form-row">
             <div class="field">

@@ -2,6 +2,7 @@ package com.catacumbas69.catapulsar.service;
 
 import com.catacumbas69.catapulsar.dto.OverviewResponse.Current;
 import com.catacumbas69.catapulsar.dto.OverviewResponse.Row;
+import com.catacumbas69.catapulsar.dto.TopicInfo;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -37,7 +38,22 @@ public final class OverviewAssembler {
      * @return this assembler
      */
     public OverviewAssembler addEmpty(String name, List<String> namespaces) {
-        row(name).namespaces.addAll(namespaces);
+        row(name, name).namespaces.addAll(namespaces);
+        return this;
+    }
+
+    /**
+     * Tells a namespace overview what a topic is (orch.md decision 189); a topic with nothing read yet, such as a
+     * partitioned topic whose partitions do not exist, still gets its row. Partitions are ignored: their topic's
+     * row is the one that shows.
+     *
+     * @param kind the topic and what it is
+     * @return this assembler
+     */
+    public OverviewAssembler addKind(TopicInfo kind) {
+        if (scope == OverviewScope.NAMESPACE && kind.partitionOf() == null) {
+            row(OverviewScope.topicKey(kind.name(), kind.persistent()), kind.name()).kind = kind;
+        }
         return this;
     }
 
@@ -48,7 +64,7 @@ public final class OverviewAssembler {
      * @return this assembler
      */
     public OverviewAssembler addTopic(TopicSample sample) {
-        RowBuilder row = row(scope.rowOf(sample));
+        RowBuilder row = row(scope.keyOf(sample), scope.rowOf(sample));
         row.add(sample, scope == OverviewScope.NAMESPACE);
         return this;
     }
@@ -59,7 +75,7 @@ public final class OverviewAssembler {
      * @return one row per tenant, namespace or topic
      */
     public List<Row> rows() {
-        return rows.entrySet().stream().map(entry -> entry.getValue().build(entry.getKey())).toList();
+        return rows.values().stream().map(row -> row.build(row.name)).toList();
     }
 
     /**
@@ -73,12 +89,15 @@ public final class OverviewAssembler {
         return sum.build(null);
     }
 
-    private RowBuilder row(String name) {
-        return rows.computeIfAbsent(name == null ? "?" : name, key -> new RowBuilder());
+    private RowBuilder row(String key, String name) {
+        String shown = name == null ? "?" : name;
+        return rows.computeIfAbsent(key == null ? "?" : key, k -> new RowBuilder(shown));
     }
 
     /** Running sums of one row. */
     private static final class RowBuilder {
+        private final String name;
+        private TopicInfo kind;
         private final Set<String> topicKeys = new HashSet<>();
         private final Set<String> subscriptionKeys = new HashSet<>();
         private final Set<String> namespaces = new TreeSet<>();
@@ -93,6 +112,14 @@ public final class OverviewAssembler {
         private long storageSize;
         private int producers;
         private int consumers;
+
+        RowBuilder() {
+            this(null);
+        }
+
+        RowBuilder(String name) {
+            this.name = name;
+        }
 
         void add(TopicSample sample, boolean listTopic) {
             String key = sample.tenant() + "/" + sample.namespace() + "/" + sample.baseName();
@@ -134,7 +161,7 @@ public final class OverviewAssembler {
             Current current = new Current(topicKeys.size(), partitions, backlogMsgs, backlogBytes, msgRateIn,
                     msgRateOut, throughputIn, throughputOut, storageSize, subscriptionKeys.size(), producers,
                     consumers);
-            return new Row(name, current, new ArrayList<>(namespaces), new ArrayList<>(topics));
+            return new Row(name, current, new ArrayList<>(namespaces), new ArrayList<>(topics), kind);
         }
     }
 }

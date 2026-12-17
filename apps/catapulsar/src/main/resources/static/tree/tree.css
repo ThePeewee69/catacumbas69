@@ -184,3 +184,44 @@
   padding: 5px 10px;
   font-size: 12px;
 }
+
+/* Partitions under their partitioned topic, and what each topic is (orch.md decision 189) */
+.tree-indent3 .tree-item-main {
+  padding-left: 60px;
+}
+
+.tree-topic-tags {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+
+.tree-new-topic-kind {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 0 10px 6px 44px;
+  font-size: 12px;
+}
+
+.tree-new-topic-kind select,
+.tree-new-topic-kind input {
+  font-size: 12px;
+  padding: 3px 6px;
+}
+
+.tree-new-topic-kind select {
+  flex: 1;
+  min-width: 0;
+}
+
+.tree-new-topic-partitions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--muted);
+}
+
+.tree-new-topic-partitions input {
+  width: 52px;
+}

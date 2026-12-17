@@ -425,9 +425,9 @@ Every package has a `package-info.java` (DOC-2). Dependencies point downwards on
 - **EVT-6 [MUST]** Namespace policies are set by the app on every start: retention 7 days / 2 GB, backlog
   quota 1 GB with `producer_exception`. The quota MUST be below the retention size (Pulsar answers `412`
   otherwise); `CatacommonsProperties` refuses to start when it is not. Compacted topics get topic policies: a
-  compaction threshold of 1 MB, and their own retention: infinite for the settings, **7 days** for each app's
-  `consumers` status topic (`consumers-retention-time`, decision 106). Retention removes old messages only; the
-  compacted view (the latest value of each key) stays.
+  compaction threshold of 1 MB, and their own retention: infinite for the settings. Each app's `consumers` status
+  topic is **non-persistent** since decision 187 (it had 7 days, decision 106). Retention removes old messages
+  only; the compacted view (the latest value of each key) stays.
 
 Event catalogue (phase 1):
 
@@ -842,6 +842,13 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-17, what each topic is** (decision 189): Catapulsar lists non-persistent topics and partitioned
+  topics with their partitions, with P / NP, partitions, compaction, retention and TTL; topics are created
+  persistent or not, with partitions; Grafana's topics table has a *Tipo* column.
+- **2026-12-17, no more consumer status every 10 s** (decision 188): on change, at start, every hour and when
+  Catapulsar asks (`report`); a replica that does not answer is not shown.
+- **2026-12-17, the consumers' state** (decision 187): non-persistent `consumers` topics (the persistent ones are
+  deleted once, by hand), gone replicas cleared, Catapulsar reads under its name, connections checked at start and every hour.
 - **2026-12-16, the queue's filter** (decision 186): free text over every column, until another page is opened;
   the batch acts on the items shown.
 - **2026-12-16, a Grafana dashboard with the detail of Pulsar** (decision 185): "Pulsar · detalhe" in the folder
@@ -3088,3 +3095,59 @@ Catasonarr (2026-11-21):
      (c) **not kept** (Hugo): it stays while the queue is read again (every 20 s, on a change, after an action) and
      is empty once another page or tab is opened. While someone types, a new reading keeps the field's focus and
      caret. The tick for all, *Select a series…*, *Grab selected* and *Remove selected…* act only on the items shown.
+
+187. **The consumers' state: non-persistent, checked at start and every hour, gone replicas cleared.** Hugo, on the
+     `__compaction` backlog of the `consumers` topics (743 in Catasonarr, 778 in Cataudit) and the *gone* replicas
+     piling up in the Consumers panel: the panel stays (decision 67), but (a) **the bug is fixed**: a replica that
+     shuts down leaves the panel. The tombstone was written on shutdown, but a status sent every 10 s could still be
+     sent after it (nothing stopped the periodic publishing), bringing the replica back; now no status is sent once
+     the shutdown starts, the tombstone waits up to 3 s to be sent, and a failure is a warning, not a debug line.
+     (b) **The topic is non-persistent** (Hugo, once it was clear the latest state is not needed at start: each
+     replica says it every 10 s, and the state lives in the replica): no compaction, no `__compaction` cursor, no
+     retention, no ~65 MB per app (143.5 B/s for 7 days); `consumers-retention-time` is gone. The persistent
+     compacted `consumers` topics of before are deleted once, by hand, after the deploy (Hugo: a one-off, not
+     something each app does when it starts); the apps are now found by their `consumer-commands` topic. (c) **Gone replicas are not shown** (Hugo): one that stops leaves at once (its
+     tombstone), one that dies without a word when it stops answering (decision 188). (d) **Catapulsar reads under its own name** (Hugo: the
+     reader must say which app reads): subscription and reader `catapulsar-consumers-<instance>`, no longer
+     `reader-<random>` and a random consumer name; the apps' status producer is `<app>@<instance>` and their
+     command reader `<app>-commands-<instance>`. (e) **The connections are checked when the app is ready and at
+     every full hour** (Hugo), besides when asked; the actor is the app. (f) **A check where a dependency does not
+     answer pauses automatically** the gates that need it (Hugo), so at start no message is delivered to fail
+     while MongoDB is down; the 5 s pings resume them. (g) **A pause by hand is still lost when the pod restarts**
+     (Hugo). Questions answered along the way: *Pause* stops the Pulsar consumer fetching (nothing is lost, the
+     subscription's backlog grows; messages already received come back); *Check* pings MongoDB and Pulsar's admin
+     API then, the 10 s status only repeats the last check; Cataudit notices MongoDB down when a write fails with a
+     connection error.
+
+188. **No more status every 10 s: on change, at start, every hour, and when asked.** Hugo: the 10 s status makes no
+     sense if MongoDB problems are guaranteed to send an event and the status goes out at start and at every full
+     hour. A replica now publishes its consumers' status when it is ready, at every check (at start, at every full
+     hour, when asked), on every change (a pause by hand, MongoDB not answering, which is also the
+     `consumer.paused` event, a resume) and when asked. With his answers: (a) **Catapulsar asks the replicas**
+     (Hugo): a `report` command on `consumer-commands`, when it finds an app and while the Consumers panel is open,
+     at most every 10 s, and the request for the panel waits 1.5 s for the answers; a `report` is not audited (it
+     changes nothing). (b) **A replica is alive while it answers** (Hugo): one that answered neither the last report
+     nor the one before is gone and not shown; one that stops sends its tombstone and leaves at once.
+     `catacommons.consumers.status-interval` (10 s) stays only as the wait before trying again to open the topics.
+
+189. **What each topic is, in Catapulsar and in Grafana.** Hugo asked to see each topic's kind (persistent,
+     non-persistent, …). With his answers: (a) **Where**: Catapulsar's namespace topic list, its tree, and the
+     topics table of Grafana's *Pulsar · detalhe*. (b) **What**: persistent / non-persistent, partitioned (and how
+     many partitions), compacted, retention and TTL. (c) **Non-persistent topics are listed too** (before, the API
+     dropped the scheme and treated every topic as persistent). (d) **Partitioned topics**: the topic, then its
+     partitions under it. (e) **A non-persistent topic** can be seen, written to and deleted (audited). (f)
+     **Compacted** = the compaction threshold that applies is above zero. (g) **Retention and TTL in the list and the
+     tree** too (two calls per topic each time a namespace opens; with the compaction threshold, three, all at once,
+     waited for at most 5 s). (h) **Grafana**: only persistent / non-persistent, a *Tipo* column read from the topic's
+     name (`label_replace`); retention and TTL are not in the metrics. (i) **Creating a topic**: persistent or not,
+     and its number of partitions. (j) **Short labels**: P / NP, ×3, C, R 7d, T 1h in the tree; *persistent*,
+     *3 part.*, *compact*, *ret 7d*, *TTL 1h* in the list and the topic view. (k) **API**: a non-persistent topic is
+     under `/api/v1/topics/non-persistent/{tenant}/{ns}/{topic}`; the persistent paths are unchanged. Decided on my
+     own, to be confirmed: at most 32 partitions; a partitioned topic opens with its figures summed over its
+     partitions (`getPartitionedStats`) and without the Backlog tab, and is deleted with its partitions; a partition
+     has no delete button of its own; the retention and TTL shown are the applied ones (topic, else namespace, else
+     broker); the bridge form's topic picker now lists non-persistent topics (by their real name) and partitioned
+     topics too; a tenant named `non-persistent` cannot be reached by the persistent paths; the Housekeeping tab
+     looks only at persistent topics (a non-persistent topic's subscriptions go with their consumers), without
+     asking for the policies; the TTL is read with the admin API's blocking call (Pulsar 4.0 has no asynchronous
+     one with `applied`), on virtual threads.

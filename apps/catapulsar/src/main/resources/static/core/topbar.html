@@ -217,6 +217,12 @@
     <span class="crumb-part">
       <span class="crumb-sep" aria-hidden="true">›</span>
       <span class="crumb current" x-text="sel.topic" aria-current="page"></span>
+      <span
+        class="topic-tag topic-tag-np"
+        x-show="sel.persistent === false"
+        title="Non-persistent: nothing is stored, a message nobody is reading is lost"
+        >NP</span
+      >
     </span>
   </template>
 </nav>

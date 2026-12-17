@@ -68,6 +68,15 @@ public record TopicSample(
     }
 
     /**
+     * Tells whether the topic is persistent (orch.md decision 189).
+     *
+     * @return {@code false} for a {@code non-persistent://} topic
+     */
+    public boolean persistent() {
+        return TopicCatalog.isPersistent(topic);
+    }
+
+    /**
      * Tells whether a topic is one of Pulsar's own, such as {@code __change_events}, left out of the overviews.
      *
      * @param topic full topic name

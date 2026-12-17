@@ -1,10 +1,14 @@
 package com.catacumbas69.catapulsar.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import org.apache.pulsar.client.admin.PulsarAdmin;
 import org.apache.pulsar.client.admin.PulsarAdminException;
 import org.apache.pulsar.client.admin.Topics;
@@ -17,7 +21,8 @@ class PulsarAdminServiceTest {
 
     private final PulsarAdmin pulsarAdmin = mock(PulsarAdmin.class);
     private final Topics topics = mock(Topics.class);
-    private final PulsarAdminService service = new PulsarAdminService(pulsarAdmin, mock(ProducerCache.class));
+    private final PulsarAdminService service = new PulsarAdminService(pulsarAdmin, mock(ProducerCache.class),
+            mock(TopicCatalog.class));
 
     PulsarAdminServiceTest() {
         when(pulsarAdmin.topics()).thenReturn(topics);
@@ -39,5 +44,45 @@ class PulsarAdminServiceTest {
         when(topics.getPartitionedTopicMetadata(TOPIC)).thenReturn(new PartitionedTopicMetadata(0));
 
         assertThatThrownBy(() -> service.createTopic(TOPIC)).isInstanceOf(PulsarAdminException.ConflictException.class);
+    }
+
+    @Test
+    void createTopic_withPartitions_createsAPartitionedTopic() throws Exception {
+        service.createTopic(TOPIC, 3);
+
+        verify(topics).createPartitionedTopic(TOPIC, 3);
+        verify(topics, never()).createNonPartitionedTopic(TOPIC);
+    }
+
+    @Test
+    void aPartitionedTopic_isDeletedWithItsPartitions_andItsStatsAreSummed() throws Exception {
+        // Decision 189: a partitioned topic can be opened and deleted
+        when(topics.getPartitionedTopicMetadata(TOPIC)).thenReturn(new PartitionedTopicMetadata(2));
+
+        service.getTopicStats(TOPIC);
+        service.deleteTopic(TOPIC);
+
+        verify(topics).getPartitionedStats(TOPIC, false, false, true, false);
+        verify(topics).deletePartitionedTopic(TOPIC, true);
+        verify(topics, never()).delete(TOPIC, true);
+    }
+
+    @Test
+    void aTopicWithoutPartitions_isReadAndDeletedAsBefore() throws Exception {
+        when(topics.getPartitionedTopicMetadata(TOPIC)).thenReturn(new PartitionedTopicMetadata(0));
+
+        service.getTopicStats(TOPIC);
+        service.deleteTopic(TOPIC);
+
+        verify(topics).getStats(TOPIC, false, true, false);
+        verify(topics).delete(TOPIC, true);
+    }
+
+    @Test
+    void housekeeping_readsOnlyThePersistentTopics_byLocalName() throws Exception {
+        when(topics.getList("home/media")).thenReturn(List.of("persistent://home/media/orders",
+                "non-persistent://home/media/status", "persistent://home/media/sharded-partition-0"));
+
+        assertThat(service.listPersistentTopicNames("home", "media")).containsExactly("orders", "sharded-partition-0");
     }
 }

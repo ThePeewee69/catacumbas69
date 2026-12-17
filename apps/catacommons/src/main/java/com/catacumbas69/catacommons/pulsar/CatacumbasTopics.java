@@ -26,7 +26,10 @@ public final class CatacumbasTopics {
     /** App that owns {@link #AUDIT}. */
     public static final String AUDIT_OWNER = "cataudit";
 
-    /** Local name of an app's compacted consumer status topic (orch.md decision 67). */
+    /**
+     * Local name of an app's consumer status topic (orch.md decision 67): non-persistent since decision 187; the
+     * persistent compacted one of before is deleted once, by hand.
+     */
     public static final String CONSUMERS = "consumers";
 
     /** Local name of an app's consumer commands topic (orch.md decision 67). */
@@ -76,13 +79,14 @@ public final class CatacumbasTopics {
     }
 
     /**
-     * Returns an app's consumer status topic.
+     * Returns an app's consumer status topic (orch.md decision 187): non-persistent, nothing is kept; each replica
+     * says its state every few seconds and whoever reads it hears it within that time.
      *
      * @param app app name
-     * @return {@code persistent://catacumbas69/<app>/consumers}
+     * @return {@code non-persistent://catacumbas69/<app>/consumers}
      */
     public static String consumers(String app) {
-        return topic(app, CONSUMERS);
+        return "non-persistent://" + namespace(app) + "/" + CONSUMERS;
     }
 
     /**

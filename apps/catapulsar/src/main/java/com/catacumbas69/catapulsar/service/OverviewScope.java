@@ -40,4 +40,26 @@ public enum OverviewScope {
     public String rowOf(TopicSample topic) {
         return row.apply(topic);
     }
+
+    /**
+     * Returns the key of the row a topic belongs to: its row's name, except that on a namespace a non-persistent
+     * topic and a persistent one of the same name are two rows (orch.md decision 189).
+     *
+     * @param topic a topic or partition
+     * @return the row's key
+     */
+    public String keyOf(TopicSample topic) {
+        return this == NAMESPACE ? topicKey(rowOf(topic), topic.persistent()) : rowOf(topic);
+    }
+
+    /**
+     * Returns the key of a topic's row on a namespace overview.
+     *
+     * @param name local name without partition suffix
+     * @param persistent {@code false} for a non-persistent topic
+     * @return the key; sorts with its name, a persistent topic before a non-persistent one
+     */
+    public static String topicKey(String name, boolean persistent) {
+        return persistent ? name : name + " (non-persistent)";
+    }
 }

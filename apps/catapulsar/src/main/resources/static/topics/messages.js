@@ -37,13 +37,10 @@ function messagesPart() {
     async saveEdit() {
       this.modal.saving = true;
       try {
-        const res = await this.api(
-          `/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.sel.topic}/produce`,
-          {
-            method: 'POST',
-            body: JSON.stringify({ payload: this.modal.editPayload, key: this.modal.editKey || null }),
-          },
-        );
+        const res = await this.api(`${this.topicUrl()}/produce`, {
+          method: 'POST',
+          body: JSON.stringify({ payload: this.modal.editPayload, key: this.modal.editKey || null }),
+        });
         this.notify('Re-produced → ' + res.messageId);
         this.closeModal();
         await this.loadStats();
@@ -63,10 +60,9 @@ function messagesPart() {
     async skipMessages(n) {
       if (!confirm(`Skip ${n} message(s) from subscription "${this.backlog.sub}"?\nThis is irreversible.`)) return;
       try {
-        await this.api(
-          `/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.sel.topic}/subscriptions/${encodeURIComponent(this.backlog.sub)}/skip/${n}`,
-          { method: 'POST' },
-        );
+        await this.api(`${this.topicUrl()}/subscriptions/${encodeURIComponent(this.backlog.sub)}/skip/${n}`, {
+          method: 'POST',
+        });
         this.notify(`Skipped ${n} message(s) from "${this.backlog.sub}"`);
         await Promise.all([this.peekMessages(), this.refreshStats()]);
       } catch (e) {
@@ -96,10 +92,7 @@ function messagesPart() {
       )
         return;
       try {
-        await this.api(
-          `/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.sel.topic}/subscriptions/${encodeURIComponent(sub)}/clear-backlog`,
-          { method: 'POST' },
-        );
+        await this.api(`${this.topicUrl()}/subscriptions/${encodeURIComponent(sub)}/clear-backlog`, { method: 'POST' });
         this.notify(`Backlog of "${sub}" cleared`);
         await this.refreshStats();
       } catch (e) {
@@ -115,13 +108,10 @@ function messagesPart() {
       this.loading.produce = true;
       this.produce.lastId = null;
       try {
-        const res = await this.api(
-          `/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.sel.topic}/produce`,
-          {
-            method: 'POST',
-            body: JSON.stringify({ payload: this.produce.payload, key: this.produce.key }),
-          },
-        );
+        const res = await this.api(`${this.topicUrl()}/produce`, {
+          method: 'POST',
+          body: JSON.stringify({ payload: this.produce.payload, key: this.produce.key }),
+        });
         this.produce.lastId = res.messageId;
         this.notify('Message sent');
         await this.loadStats();
@@ -170,9 +160,7 @@ function messagesPart() {
       this.backlog.messages = [];
       this.backlog.queried = false;
       try {
-        const messages = await this.api(
-          `/api/v1/topics/${this.sel.tenant}/${this.sel.namespace}/${this.sel.topic}/peek/${encodeURIComponent(sub)}?count=${count}`,
-        );
+        const messages = await this.api(`${this.topicUrl()}/peek/${encodeURIComponent(sub)}?count=${count}`);
         if (this.backlog.sub !== sub) return; // another subscription was clicked meanwhile
         this.backlog.messages = messages;
         this.backlog.queried = true;

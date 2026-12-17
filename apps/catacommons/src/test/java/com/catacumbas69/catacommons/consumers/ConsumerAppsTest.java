@@ -12,16 +12,16 @@ import org.junit.jupiter.api.Test;
 class ConsumerAppsTest {
 
     @Test
-    void discover_theAppsWhoseNamespaceHasAConsumersTopic() throws Exception {
+    void discover_theAppsWhoseNamespaceHasAConsumerCommandsTopic() throws Exception {
         PulsarAdmin admin = mock(PulsarAdmin.class, RETURNS_DEEP_STUBS);
         when(admin.namespaces().getNamespaces("catacumbas69"))
                 .thenReturn(List.of("catacumbas69/cataudit", "catacumbas69/cataponte", "catacumbas69/catasonarr"));
         when(admin.topics().getList("catacumbas69/cataudit")).thenReturn(List.of(
-                "persistent://catacumbas69/cataudit/events", "persistent://catacumbas69/cataudit/consumers"));
+                "persistent://catacumbas69/cataudit/events", "persistent://catacumbas69/cataudit/consumer-commands"));
         when(admin.topics().getList("catacumbas69/cataponte"))
                 .thenReturn(List.of("persistent://catacumbas69/cataponte/events"));
         when(admin.topics().getList("catacumbas69/catasonarr"))
-                .thenReturn(List.of("persistent://catacumbas69/catasonarr/consumers"));
+                .thenReturn(List.of("persistent://catacumbas69/catasonarr/consumer-commands"));
 
         assertThat(ConsumerApps.discover(admin)).containsExactly("catasonarr", "cataudit");
     }

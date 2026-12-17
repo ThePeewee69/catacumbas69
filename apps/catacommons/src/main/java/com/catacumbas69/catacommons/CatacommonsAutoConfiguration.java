@@ -7,7 +7,6 @@ import com.catacumbas69.catacommons.audit.SystemBridgeRegistry;
 import com.catacumbas69.catacommons.consumers.ConnectionProbe;
 import com.catacumbas69.catacommons.consumers.ConsumerCommand;
 import com.catacumbas69.catacommons.consumers.ConsumerControl;
-import com.catacumbas69.catacommons.consumers.ConsumerStatus;
 import com.catacumbas69.catacommons.consumers.DeadLetterWriter;
 import com.catacumbas69.catacommons.consumers.InstanceId;
 import com.catacumbas69.catacommons.consumers.PulsarAdminProbe;
@@ -213,21 +212,6 @@ public class CatacommonsAutoConfiguration {
     @ConditionalOnMissingBean
     public InstanceId catacommonsInstanceId(CatacommonsProperties properties) {
         return new InstanceId(properties.app());
-    }
-
-    /**
-     * Declares the compacted consumer status topic. Its messages are kept for
-     * {@code catacommons.provisioning.consumers-retention-time} only (orch.md decision 106): each replica publishes
-     * its status every few seconds, and the compacted view already holds the latest one.
-     *
-     * @param properties catacommons configuration
-     * @return the topic spec
-     */
-    @Bean
-    @ConditionalOnProperty(prefix = "catacommons.consumers", name = "enabled", havingValue = "true")
-    public TopicSpec catacommonsConsumersTopic(CatacommonsProperties properties) {
-        return TopicSpec.compacted(CatacumbasTopics.CONSUMERS, Schema.JSON(ConsumerStatus.class),
-                properties.provisioning().consumersRetentionTime());
     }
 
     /**
