@@ -842,6 +842,11 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-17, Catapulsar restarted with the Consumers panel open** (fix to decision 188): it waited 1.5 s for the
+  report's answers inside a `synchronized` method; on virtual threads (Java 21) that keeps the carrier thread, and
+  with one CPU there is one, so every request stopped, the liveness probe's too. Now the lock only decides whether to
+  ask, and the wait is outside it. On shutdown the tombstones are written all at once (3 s in all, no longer 3 s
+  each).
 - **2026-12-17, each replica's connections** (decision 191): a Connections tab, every app checks MongoDB, Pulsar
   and the services outside at start, hourly and when asked; `connection.lost|restored`, alert after 15 min; one
   `commands` topic per app.

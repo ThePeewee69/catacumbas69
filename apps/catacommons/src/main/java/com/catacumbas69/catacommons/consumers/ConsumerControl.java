@@ -7,11 +7,13 @@ import com.catacumbas69.catacommons.pulsar.CatacumbasTopics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -399,17 +401,12 @@ public class ConsumerControl implements ApplicationListener<ApplicationReadyEven
             producer = statusProducer;
         }
         if (producer != null) {
+            // all at once, waited for together: a shutdown never waits more than TOMBSTONE_SECONDS
+            List<CompletableFuture<?>> sent = new ArrayList<>();
             for (ConsumerGate gate : gates) {
-                try {
-                    producer.newMessage().key(key(gate)).value(null).sendAsync().get(TOMBSTONE_SECONDS,
-                            TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    LOG.warn("Consumer {} not cleared from the Consumers panel: interrupted", gate.name());
-                } catch (Exception e) {
-                    LOG.warn("Consumer {} not cleared from the Consumers panel: {}", gate.name(), e.getMessage());
-                }
+                sent.add(producer.newMessage().key(key(gate)).value(null).sendAsync());
             }
+            Tombstones.await(sent, TOMBSTONE_SECONDS, "Consumers panel");
             producer.closeAsync();
         }
     }

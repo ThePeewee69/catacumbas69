@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.RejectedExecutionException;
@@ -527,17 +528,12 @@ public class ConnectionMonitor implements ApplicationListener<ApplicationReadyEv
             producer = statusProducer;
         }
         if (producer != null) {
+            // all at once, waited for together: a shutdown never waits more than TOMBSTONE_SECONDS
+            List<CompletableFuture<?>> sent = new ArrayList<>();
             for (String name : states.keySet()) {
-                try {
-                    producer.newMessage().key(key(name)).value(null).sendAsync().get(TOMBSTONE_SECONDS,
-                            TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    LOG.warn("Connection {} not cleared from the Connections tab: interrupted", name);
-                } catch (Exception e) {
-                    LOG.warn("Connection {} not cleared from the Connections tab: {}", name, e.getMessage());
-                }
+                sent.add(producer.newMessage().key(key(name)).value(null).sendAsync());
             }
+            Tombstones.await(sent, TOMBSTONE_SECONDS, "Connections tab");
             producer.closeAsync();
         }
         Reader<ConsumerCommand> reader = commandReader;

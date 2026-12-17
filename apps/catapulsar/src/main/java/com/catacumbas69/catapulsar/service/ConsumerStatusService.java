@@ -21,6 +21,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import org.apache.pulsar.client.admin.PulsarAdmin;
 import org.apache.pulsar.client.admin.PulsarAdminException;
 import org.apache.pulsar.client.api.Message;
@@ -91,6 +92,8 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     private final Map<String, Map<String, Heard>> statuses = new ConcurrentHashMap<>();
     /** When the replicas were last asked for their state; {@code null} before the first time. */
     private volatile Instant reportedAt;
+    /** Held only to decide whether to ask; never while waiting for the answers. */
+    private final ReentrantLock reporting = new ReentrantLock();
     private final Map<String, Producer<ConsumerCommand>> producers = new ConcurrentHashMap<>();
     private final Set<String> apps = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
@@ -260,25 +263,43 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     }
 
     /**
-     * Asks every replica of every app for its state, unless they were asked within {@link #REPORT_EVERY}; when it
-     * asks, it waits {@link #REPORT_WAIT} for the answers.
+     * Asks every replica of every app for its state, unless they were asked within {@link #REPORT_EVERY}, and waits
+     * until {@link #REPORT_WAIT} has passed since they were asked, for the answers.
+     *
+     * <p>The wait is outside the lock: requests run on virtual threads, and a virtual thread that sleeps while holding
+     * a {@code synchronized} monitor keeps its carrier thread (Java 21); with Catapulsar's one CPU there is one
+     * carrier, so every request, the liveness probe's too, stopped while one waited, and Kubernetes restarted the pod
+     * when the Consumers panel was open.
      *
      * @return when they were last asked
      */
-    synchronized Instant reportIfDue() {
+    Instant reportIfDue() {
         Instant now = clock.instant();
-        Instant last = reportedAt;
-        if (last != null && last.plus(REPORT_EVERY).isAfter(now)) {
-            return last;
-        }
-        reportedAt = now;
-        apps.forEach(this::report);
+        Instant asked;
+        boolean due;
+        reporting.lock();
         try {
-            Thread.sleep(REPORT_WAIT.toMillis());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            Instant last = reportedAt;
+            due = last == null || !last.plus(REPORT_EVERY).isAfter(now);
+            asked = due ? now : last;
+            if (due) {
+                reportedAt = now;
+            }
+        } finally {
+            reporting.unlock();
         }
-        return now;
+        if (due) {
+            apps.forEach(this::report);
+        }
+        long left = REPORT_WAIT.toMillis() - Duration.between(asked, now).toMillis();
+        if (left > 0) {
+            try {
+                Thread.sleep(left);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        return asked;
     }
 
     /** Asks an app's replicas for their state; not audited, it changes nothing (decision 188). */
