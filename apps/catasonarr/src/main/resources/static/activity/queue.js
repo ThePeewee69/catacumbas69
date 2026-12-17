@@ -80,9 +80,13 @@ function queueText(q) {
 
 /** The queue's filter: kept while the queue is read again, empty once another page is opened (decision 186). */
 let queueFilterText = '';
+
+/** The series the queue shows, none for all: kept like the filter's words (orch.md decision 193). */
+const queueFilterSeries = new Set();
 window.addEventListener('hashchange', () => {
   if (location.hash !== '#/activity') {
     queueFilterText = '';
+    queueFilterSeries.clear();
   }
 });
 
@@ -123,10 +127,26 @@ async function queueView(tabs) {
     ticks.set(q.id, tick);
     return el('tr', { className: q.trackedDownloadStatus === 'ok' ? '' : q.trackedDownloadStatus }, [
       el('td', { className: 'select' }, [tick]),
-      el('td', {}, [
+      el('td', { className: 'queue-series' }, [
+        // The name shows only this series; ↗ opens it (orch.md decision 193)
         q.series
-          ? el('a', { href: `#/series/${q.seriesId}`, textContent: q.series.title, tip: 'Open the series' })
+          ? el('button', {
+              type: 'button',
+              className: 'series-name',
+              textContent: q.series.title,
+              tip: 'Show only this series in the queue',
+              onclick: () => filterSeries([q.seriesId]),
+            })
           : '?',
+        q.series
+          ? el('a', {
+              href: `#/series/${q.seriesId}`,
+              className: 'open-series',
+              textContent: '↗',
+              tip: 'Open the series',
+              'aria-label': `Open ${q.series.title}`,
+            })
+          : null,
       ]),
       el('td', { textContent: q.episode ? `${episodeCode(q.episode)} ${q.episode.title || ''}` : '' }),
       el('td', { className: 'release-title', textContent: q.title }),
@@ -142,6 +162,11 @@ async function queueView(tabs) {
       el('td', { textContent: q.timeleft || '—' }),
       el('td', { textContent: [q.downloadClient, q.indexer].filter(Boolean).join(' · ') }),
       el('td', { className: 'actions' }, [
+        q.downloadId && q.trackedDownloadState === 'importBlocked' && q.seriesId
+          ? button('Import…', 'Choose its files and import them anyway, whatever they were rejected for', () =>
+              importAnyway(q),
+            )
+          : null,
         q.downloadId
           ? null
           : button('Grab now', 'Grab this held-back release now, without waiting', async () => {
@@ -172,9 +197,13 @@ async function queueView(tabs) {
   [...queueSelected].filter((id) => !present.has(id)).forEach((id) => queueSelected.delete(id));
   const ticks = new Map();
   // Only the items the filter shows are ticked or acted on (orch.md decision 186)
+  // and only the series chosen, when some are (orch.md decision 193)
   const shown = () => {
     const words = queueFilterText.toLowerCase().split(/\s+/).filter(Boolean);
-    return words.length ? data.records.filter((q) => words.every((w) => queueText(q).includes(w))) : data.records;
+    return data.records.filter(
+      (q) =>
+        (!queueFilterSeries.size || queueFilterSeries.has(q.seriesId)) && words.every((w) => queueText(q).includes(w)),
+    );
   };
   const selected = () => shown().filter((q) => queueSelected.has(q.id));
   const allTick = tickBox(false, 'Tick every item shown, or none');
@@ -183,11 +212,18 @@ async function queueView(tabs) {
     shown().forEach((q) => (allTick.checked ? queueSelected.add(q.id) : queueSelected.delete(q.id)));
     showSelection();
   });
+  const seriesInQueue = [
+    ...new Map(data.records.filter((q) => q.series).map((q) => [q.seriesId, q.series.title])).entries(),
+  ].sort((a, b) => a[1].localeCompare(b[1]));
+  // A series no longer in the queue is no longer filtered for
+  [...queueFilterSeries]
+    .filter((id) => !seriesInQueue.some(([s]) => s === id))
+    .forEach((id) => {
+      queueFilterSeries.delete(id);
+    });
   const seriesPick = el('select', { tip: 'Tick every item of a series' }, [
     el('option', { value: '', textContent: 'Select a series…' }),
-    ...[...new Map(data.records.filter((q) => q.series).map((q) => [q.seriesId, q.series.title])).entries()]
-      .sort((a, b) => a[1].localeCompare(b[1]))
-      .map(([id, title]) => el('option', { value: String(id), textContent: title })),
+    ...seriesInQueue.map(([id, title]) => el('option', { value: String(id), textContent: title })),
   ]);
   seriesPick.setAttribute('aria-label', 'Tick every item of a series');
   seriesPick.addEventListener('change', () => {
@@ -219,6 +255,40 @@ async function queueView(tabs) {
     queueSelected.clear();
     showSelection();
   });
+  // Only the series of the ticked items (orch.md decision 193)
+  const onlyTheseSeries = button('Only these series', 'Show only the series of the ticked items', () =>
+    filterSeries([
+      ...new Set(
+        selected()
+          .filter((q) => q.series)
+          .map((q) => q.seriesId),
+      ),
+    ]),
+  );
+  // The series filter: one series, or those set by a name or Only these series (orch.md decision 193)
+  const seriesFilter = el('select', { className: 'queue-series-filter', tip: 'Show only the items of a series' });
+  seriesFilter.setAttribute('aria-label', 'Show only the items of a series');
+  const showSeriesFilter = () => {
+    const several = queueFilterSeries.size > 1;
+    seriesFilter.replaceChildren(
+      el('option', { value: '', textContent: 'All series' }),
+      ...(several ? [el('option', { value: 'several', textContent: `${queueFilterSeries.size} series` })] : []),
+      ...seriesInQueue.map(([id, title]) => el('option', { value: String(id), textContent: title })),
+    );
+    seriesFilter.value = several ? 'several' : queueFilterSeries.size ? String([...queueFilterSeries][0]) : '';
+  };
+  seriesFilter.addEventListener('change', () => {
+    if (seriesFilter.value !== 'several') {
+      filterSeries(seriesFilter.value ? [Number(seriesFilter.value)] : []);
+    }
+  });
+  const filterSeries = (ids) => {
+    queueFilterSeries.clear();
+    ids.forEach((id) => queueFilterSeries.add(id));
+    showSeriesFilter();
+    draw();
+    showSelection();
+  };
   const showSelection = () => {
     const chosen = selected();
     const visible = shown().length;
@@ -229,6 +299,7 @@ async function queueView(tabs) {
     grabSelected.disabled = !chosen.some((q) => !q.downloadId);
     removeSelected.disabled = chosen.length === 0;
     clearSelection.disabled = chosen.length === 0;
+    onlyTheseSeries.disabled = !chosen.some((q) => q.series);
   };
   // Each column sorts in the browser, as the whole queue is here; the order is kept (orch.md decision 139)
   const order = activityOrder('queue', { sort: null, desc: false });
@@ -251,7 +322,9 @@ async function queueView(tabs) {
               el('td', {
                 colSpan: QUEUE_COLUMNS.length,
                 className: 'empty',
-                textContent: `Nothing has “${queueFilterText.trim()}”.`,
+                textContent: queueFilterText.trim()
+                  ? `Nothing has “${queueFilterText.trim()}”.`
+                  : 'Nothing of these series.',
               }),
             ]),
           ]),
@@ -276,6 +349,7 @@ async function queueView(tabs) {
     draw();
     showSelection();
   });
+  showSeriesFilter();
   draw();
   const toolbar = el('div', { className: 'toolbar' }, [
     button('Refresh', 'Read the download clients now (done every minute anyway)', async () => {
@@ -286,8 +360,16 @@ async function queueView(tabs) {
       command({ name: 'RssSync' }, 'RSS sync'),
     ),
     filter,
+    seriesFilter,
     total,
-    el('span', { className: 'queue-batch' }, [seriesPick, count, grabSelected, removeSelected, clearSelection]),
+    el('span', { className: 'queue-batch' }, [
+      seriesPick,
+      count,
+      onlyTheseSeries,
+      grabSelected,
+      removeSelected,
+      clearSelection,
+    ]),
   ]);
   showSelection();
   // Read again while someone types in the filter: it keeps its focus and caret
@@ -414,4 +496,132 @@ function removeFromQueue(items) {
       button('Remove', 'Remove it from the queue as ticked', go, 'danger'),
     ]),
   ]);
+}
+
+/**
+ * Import anyway (orch.md decision 193): lists a blocked download's files with why each was rejected; the ticked ones
+ * are imported whatever the reason, with the episodes chosen when the import could not tell them. A file already in
+ * the library for those episodes goes to the recycle bin, as for an upgrade.
+ *
+ * @param {object} q the queue item
+ */
+async function importAnyway(q) {
+  let files;
+  let episodes;
+  try {
+    [files, episodes] = await Promise.all([
+      api('GET', `/api/v1/queue/import/${encodeURIComponent(q.downloadId)}`),
+      api('GET', `/api/v3/episode?seriesId=${q.seriesId}`),
+    ]);
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
+  episodes.sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
+  const rows = files.map((f) => {
+    // Ticked: what the import left, apart from samples
+    const tick = tickBox(f.rejection != null && !f.sample, 'Import this file');
+    tick.setAttribute('aria-label', `Import ${f.file}`);
+    const seasons = [...new Set(episodes.map((e) => e.seasonNumber))];
+    const pick = el('select', { tip: 'Its episode: the one it was matched to, or another' }, [
+      el('option', {
+        value: '',
+        textContent: f.episodeIds.length ? `As matched (${f.episodes})` : 'Choose its episode…',
+      }),
+      ...seasons.map((s) =>
+        el(
+          'optgroup',
+          { label: s === 0 ? 'Specials' : `Season ${s}` },
+          episodes
+            .filter((e) => e.seasonNumber === s)
+            .map((e) => el('option', { value: String(e.id), textContent: `${episodeCode(e)} ${e.title || ''}` })),
+        ),
+      ),
+    ]);
+    pick.setAttribute('aria-label', `Episode of ${f.file}`);
+    const row = el('tr', {}, [
+      el('td', { className: 'select' }, [tick]),
+      el('td', {}, [
+        el('div', { className: 'release-title', textContent: f.file }),
+        el('div', {
+          className: 'muted small',
+          textContent: [bytes(f.size), f.quality, f.sample ? 'sample' : ''].filter(Boolean).join(' · '),
+        }),
+      ]),
+      el('td', {}, [pick]),
+      el('td', {
+        className: f.rejection ? 'import-rejection' : 'muted',
+        textContent: f.rejection || 'Would be imported',
+      }),
+    ]);
+    return { f, tick, pick, row };
+  });
+  const go = async () => {
+    const chosen = rows.filter((r) => r.tick.checked);
+    if (!chosen.length) {
+      toast('Tick at least one file', true);
+      return;
+    }
+    const unmatched = chosen.find((r) => !r.pick.value && !r.f.episodeIds.length);
+    if (unmatched) {
+      toast(`Choose the episode of ${unmatched.f.file}`, true);
+      unmatched.pick.focus();
+      return;
+    }
+    try {
+      const outcomes = await api('POST', `/api/v1/queue/import/${encodeURIComponent(q.downloadId)}`, {
+        files: chosen.map((r) => ({ file: r.f.file, episodeIds: r.pick.value ? [Number(r.pick.value)] : [] })),
+      });
+      const done = outcomes.filter((o) => o.imported).length;
+      const failed = outcomes.filter(
+        (o) => !o.imported && o.rejection && o.rejection !== 'Not chosen in Import anyway',
+      );
+      dialog.close();
+      if (failed.length) {
+        toast(
+          `Imported ${done} of ${chosen.length}: ${failed.map((o) => `${o.file}: ${o.rejection}`).join('; ')}`,
+          true,
+        );
+      } else {
+        toast(done === 1 ? 'Imported' : `Imported ${done} files`);
+      }
+      route();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const dialog = modal(
+    `Import ${q.title}`,
+    [
+      el('p', {
+        textContent:
+          'The ticked files are imported whatever they were rejected for. A file already in the library for the ' +
+          'same episode goes to the recycle bin, as for an upgrade. The files not ticked stay in the download.',
+      }),
+      files.length
+        ? el('div', { className: 'import-anyway-files' }, [
+            el('table', { className: 'activity import-anyway' }, [
+              el('thead', {}, [
+                el('tr', {}, [
+                  el('th', { className: 'select' }),
+                  el('th', { textContent: 'File' }),
+                  el('th', { textContent: 'Episode' }),
+                  el('th', { textContent: 'Rejected for' }),
+                ]),
+              ]),
+              el(
+                'tbody',
+                {},
+                rows.map((r) => r.row),
+              ),
+            ]),
+          ])
+        : el('p', { className: 'empty', textContent: 'The download has no video file.' }),
+      el('div', { className: 'browser-actions' }, [
+        button('Cancel', 'Close without importing', () => dialog.close()),
+        files.length ? button('Import', 'Import the ticked files anyway', go, 'danger') : null,
+      ]),
+    ],
+    'import-anyway-dialog',
+  );
 }

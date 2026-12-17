@@ -57,3 +57,62 @@ code.api-key {
   flex: 0 1 16rem;
   width: auto;
 }
+
+/* Queue: the series' name shows only that series, ↗ opens it; the series filter (orch.md decision 193) */
+.queue-series {
+  white-space: nowrap;
+}
+
+.queue-series .series-name {
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent-text);
+  white-space: normal;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.queue-series .series-name:hover {
+  text-decoration: underline;
+}
+
+.queue-series .open-series {
+  margin-left: 0.4rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.queue-series .open-series:hover {
+  color: var(--accent-text);
+}
+
+.queue-series-filter {
+  flex: 0 1 14rem;
+  width: auto;
+}
+
+/* Import anyway: a blocked download's files and why each was rejected (orch.md decision 193) */
+dialog.import-anyway-dialog {
+  width: min(1000px, 95vw);
+}
+
+.import-anyway-files {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.import-anyway {
+  width: 100%;
+}
+
+.import-anyway select {
+  width: auto;
+  max-width: 18rem;
+}
+
+.import-anyway .import-rejection {
+  color: var(--warning);
+}

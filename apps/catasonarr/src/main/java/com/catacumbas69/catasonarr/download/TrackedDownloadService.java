@@ -8,6 +8,7 @@ import com.catacumbas69.catarr.model.ReleaseInfo;
 import com.catacumbas69.catarr.parser.ParserText;
 import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catarr.service.Flow;
+import com.catacumbas69.catarr.service.BadRequestException;
 import com.catacumbas69.catarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
@@ -459,6 +460,89 @@ public class TrackedDownloadService implements QueueView {
                     List.of("Import failed: " + e.getMessage()))));
             return;
         }
+        afterImport(t, client, output, outcomes, CatasonarrActor.SELF);
+    }
+
+    /**
+     * Lists the files of a blocked download as an import sees them, for the Import anyway window (orch.md decision
+     * 193).
+     *
+     * @param downloadId the download's hash
+     * @return each video file, with its episodes, quality and rejection
+     */
+    public List<EpisodeImporter.Candidate> importCandidates(String downloadId) {
+        TrackedDownload t = importable(downloadId);
+        DownloadClient client = clients.find(t.item.clientId()).orElse(null);
+        return importer.preview(t.series, Path.of(t.item.outputPath()), downloadOf(t, client));
+    }
+
+    /**
+     * Imports the files chosen in the Import anyway window, whatever the import rejected them for (orch.md decision
+     * 193), then goes on as after any import: imported when every episode is, removed from the client if it says so.
+     * Waits for a refresh that is running, so a file is never imported twice.
+     *
+     * @param downloadId the download's hash
+     * @param choices the files chosen, with their episodes when chosen by hand
+     * @param actor who chose
+     * @return what happened to each file
+     */
+    public List<EpisodeImporter.Outcome> importAnyway(String downloadId, List<EpisodeImporter.Choice> choices,
+                                                      String actor) {
+        refreshing.lock();
+        try {
+            TrackedDownload t = importable(downloadId);
+            DownloadClient client = clients.find(t.item.clientId())
+                    .orElseThrow(() -> new NotFoundException("The download's client"));
+            List<List<EpisodeImporter.Outcome>> result = new ArrayList<>();
+            Flow.run(t.trackingId, () -> {
+                t.lastImport = clock.instant();
+                t.state = TrackedDownload.IMPORTING;
+                Map<String, Object> starting = details(t, client);
+                starting.put("path", t.item.outputPath());
+                starting.put("files", choices.stream().map(EpisodeImporter.Choice::file).toList());
+                starting.put("anyway", true);
+                events.action("download", "importStarted", subject(t), actor, starting);
+                List<EpisodeImporter.Outcome> outcomes;
+                try {
+                    outcomes = importer.importChosen(t.series, Path.of(t.item.outputPath()), downloadOf(t, client),
+                            choices, actor);
+                } catch (RuntimeException e) {
+                    LOG.warn("Unable to import {} anyway: {}", t.item.title(), e.getMessage());
+                    t.state = TrackedDownload.IMPORT_BLOCKED;
+                    throw e;
+                }
+                afterImport(t, client, t.item.outputPath(), outcomes, actor);
+                result.add(outcomes);
+            });
+            return result.isEmpty() ? List.of() : result.get(0);
+        } finally {
+            refreshing.unlock();
+        }
+    }
+
+    /** A followed download that has finished, has a series and whose files Catasonarr can see. */
+    private TrackedDownload importable(String downloadId) {
+        TrackedDownload t = find(downloadId).orElseThrow(() -> new NotFoundException("Download " + downloadId));
+        if (t.series == null) {
+            throw new BadRequestException(null, "The download is not matched to a series");
+        }
+        if (!"completed".equals(t.item.status())) {
+            throw new BadRequestException(null, "The download has not finished");
+        }
+        if (ParserText.isBlank(t.item.outputPath()) || !Files.exists(Path.of(t.item.outputPath()))) {
+            throw new BadRequestException(null, "Catasonarr cannot see the download's files: " + t.item.outputPath());
+        }
+        return t;
+    }
+
+    private static EpisodeImporter.Download downloadOf(TrackedDownload t, DownloadClient client) {
+        return new EpisodeImporter.Download(t.item.downloadId(), t.item.title(),
+                client == null ? null : client.implementation(), client == null ? null : client.name());
+    }
+
+    /** After an import: imported when every episode is (and removed from the client if it says so), else blocked. */
+    private void afterImport(TrackedDownload t, DownloadClient client, String output,
+                             List<EpisodeImporter.Outcome> outcomes, String actor) {
         Set<Integer> imported = importedBefore(t);
         outcomes.stream().filter(EpisodeImporter.Outcome::imported).forEach(o -> imported.addAll(o.episodeIds()));
         boolean everyFileDone = !outcomes.isEmpty() && outcomes.stream().allMatch(o -> o.imported() || o.sample()
@@ -471,8 +555,8 @@ public class TrackedDownloadService implements QueueView {
             Map<String, Object> details = details(t, client);
             details.put("importedEpisodeIds", new ArrayList<>(imported));
             details.put("removed", client.removeCompletedDownloads());
-            events.action("download", "imported", subject(t), CatasonarrActor.SELF, details);
-            finished(t, imported, "imported", CatasonarrActor.SELF);
+            events.action("download", "imported", subject(t), actor, details);
+            finished(t, imported, "imported", actor);
             return;
         }
         t.state = TrackedDownload.IMPORT_BLOCKED;
@@ -482,7 +566,7 @@ public class TrackedDownloadService implements QueueView {
                     List.of("No files found are eligible for import in " + output)));
         }
         for (EpisodeImporter.Outcome o : outcomes) {
-            if (!o.imported() && !o.sample()) {
+            if (!o.imported() && !o.sample() && !EpisodeImporter.NOT_CHOSEN.equals(o.rejection())) {
                 messages.add(new TrackedDownload.StatusMessage(o.path().getFileName().toString(),
                         List.of(o.rejection())));
             }

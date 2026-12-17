@@ -48,6 +48,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -119,6 +120,33 @@ public class EpisodeImporter {
         }
     }
 
+    /**
+     * A file of a download, as an import sees it, for the Import anyway window (orch.md decision 193).
+     *
+     * @param file its path inside the download, e.g. {@code Season 2/Show S02E01.mkv}
+     * @param size its size, in bytes
+     * @param episodeIds the episodes it was matched to, possibly none
+     * @param episodes the same as {@code S02E01}, {@code S02E01-E02}
+     * @param quality its quality's name, or {@code null} when it was not read
+     * @param rejection why an import leaves it, or {@code null} when it would be imported
+     * @param sample whether it is a sample
+     */
+    public record Candidate(String file, long size, List<Integer> episodeIds, String episodes, String quality,
+                            String rejection, boolean sample) {
+    }
+
+    /**
+     * A file chosen in the Import anyway window: imported whatever the import rejected it for (orch.md decision 193).
+     *
+     * @param file its path inside the download, as {@link Candidate#file()}
+     * @param episodeIds its episodes, chosen by hand; empty to keep those it was matched to
+     */
+    public record Choice(String file, List<Integer> episodeIds) {
+    }
+
+    /** The rejection of a file not chosen in the Import anyway window. */
+    public static final String NOT_CHOSEN = "Not chosen in Import anyway";
+
     private static final Logger LOG = LoggerFactory.getLogger(EpisodeImporter.class);
     private static final Pattern EXCLUDED_FOLDERS = Pattern.compile(
             "(?:^|/)(?:extras|@eadir|\\.@__thumb|extrafanart|plex versions|\\.[^/]+)(?:/|$)", Pattern.CASE_INSENSITIVE);
@@ -161,6 +189,8 @@ public class EpisodeImporter {
         private int customFormatScore;
         private String rejection;
         private boolean sample;
+        /** The rejection passed over by hand (orch.md decision 193), or {@code null}. */
+        private String overridden;
 
         private List<Integer> episodeIds() {
             return episodes.stream().map(Episode::id).toList();
@@ -241,13 +271,115 @@ public class EpisodeImporter {
      * @return what happened to each video file
      */
     public List<Outcome> importDownload(Series series, Path path, Download download, String actor) {
+        return importApproved(series, decideDownload(series, path, download), path, download, Mode.MOVE, actor);
+    }
+
+    /**
+     * Says what an import of a download would do with each file, without importing: for the Import anyway window
+     * (orch.md decision 193).
+     *
+     * @param series the series it was grabbed for
+     * @param path the download's folder or file, as Catasonarr sees it
+     * @param download the download
+     * @return each video file, with its episodes, quality and rejection
+     */
+    public List<Candidate> preview(Series series, Path path, Download download) {
+        return decideDownload(series, path, download).stream().map(l -> new Candidate(inside(path, l.path), l.size,
+                l.episodeIds(), labels(l.episodes), l.quality == null ? null : l.quality.quality.name(),
+                l.rejection, l.sample)).toList();
+    }
+
+    /**
+     * Imports the files chosen in the Import anyway window, whatever the import rejected them for (orch.md decision
+     * 193): with the episodes chosen by hand, if any; an existing file is replaced as by an upgrade (to the recycle
+     * bin). The files not chosen are left where they are. A file that cannot be read, or that has no episode, is not
+     * imported.
+     *
+     * @param series the series it was grabbed for
+     * @param path the download's folder or file, as Catasonarr sees it
+     * @param download the download
+     * @param choices the files chosen
+     * @param actor who chose
+     * @return what happened to each file; those not chosen are {@link #NOT_CHOSEN}
+     */
+    public List<Outcome> importChosen(Series series, Path path, Download download, List<Choice> choices,
+                                      String actor) {
+        Map<String, Choice> chosen = new HashMap<>();
+        choices.forEach(c -> chosen.put(c.file(), c));
+        List<Local> decided = decideDownload(series, path, download);
+        ParsedEpisodeInfo downloadInfo = download == null || download.title() == null ? null
+                : Parser.parseTitle(download.title());
+        ParsedEpisodeInfo folderInfo = Files.isDirectory(path) ? Parser.parseTitle(path.getFileName().toString())
+                : null;
+        List<History> downloadHistory = download == null || download.downloadId() == null ? List.of()
+                : history.byDownloadId(download.downloadId());
+        Map<String, String> grabData = downloadHistory.stream()
+                .filter(h -> HistoryService.GRABBED.equals(h.eventType())).map(History::data)
+                .filter(Objects::nonNull).findFirst().orElse(Map.of());
+        QualityProfile profile = library.profile(series);
+        for (Local l : decided) {
+            Choice choice = chosen.get(inside(path, l.path));
+            if (choice == null) {
+                l.rejection = NOT_CHOSEN;
+                l.sample = false;
+                continue;
+            }
+            if (l.size <= 0 && l.rejection != null && l.rejection.startsWith("Unable to read")) {
+                continue;
+            }
+            if (choice.episodeIds() != null && !choice.episodeIds().isEmpty()) {
+                List<Episode> episodes = library.episodes(choice.episodeIds()).stream()
+                        .filter(e -> e.seriesId() == series.id()).toList();
+                if (episodes.size() != new HashSet<>(choice.episodeIds()).size()) {
+                    l.rejection = "The episodes chosen are not all of " + series.title();
+                    continue;
+                }
+                l.episodes = episodes;
+            }
+            if (l.episodes.isEmpty()) {
+                l.rejection = "Choose its episodes";
+                continue;
+            }
+            if (l.info == null) {
+                l.info = downloadInfo != null ? downloadInfo : new ParsedEpisodeInfo();
+            }
+            if (l.quality == null) {
+                describe(l, series, profile, decided.size(), downloadInfo, folderInfo, download, grabData);
+            }
+            l.overridden = l.rejection;
+            l.rejection = null;
+            l.sample = false;
+        }
+        return importApproved(series, decided, path, download, Mode.MOVE, actor);
+    }
+
+    private List<Local> decideDownload(Series series, Path path, Download download) {
         List<Path> videos = videoFiles(path);
         ParsedEpisodeInfo downloadInfo = download == null || download.title() == null ? null
                 : Parser.parseTitle(download.title());
         ParsedEpisodeInfo folderInfo = Files.isDirectory(path) ? Parser.parseTitle(path.getFileName().toString())
                 : null;
-        List<Local> decided = decide(series, videos, downloadInfo, folderInfo, download, Mode.MOVE);
-        return importApproved(series, decided, path, download, Mode.MOVE, actor);
+        return decide(series, videos, downloadInfo, folderInfo, download, Mode.MOVE);
+    }
+
+    /** A file's path inside its download: the name for a single file, the path under the folder otherwise. */
+    static String inside(Path download, Path file) {
+        if (!Files.isDirectory(download) || !file.startsWith(download)) {
+            return file.getFileName().toString();
+        }
+        return download.relativize(file).toString().replace('\\', '/');
+    }
+
+    /** Episodes as {@code S02E01} or {@code S02E01-E03}. */
+    static String labels(List<Episode> episodes) {
+        if (episodes.isEmpty()) {
+            return "";
+        }
+        Episode first = episodes.get(0);
+        Episode last = episodes.get(episodes.size() - 1);
+        String label = String.format(Locale.ROOT, "S%02dE%02d", first.seasonNumber(), first.episodeNumber());
+        return episodes.size() == 1 ? label
+                : label + String.format(Locale.ROOT, "-E%02d", last.episodeNumber());
     }
 
     /**
@@ -324,23 +456,31 @@ public class EpisodeImporter {
                 all.add(l);
                 continue;
             }
-            l.mediaInfo = reader.read(video);
-            l.quality = quality(fileInfo, downloadInfo != null ? downloadInfo : folderInfo, l.mediaInfo, video);
-            l.languages = languages(l.info, downloadInfo, series);
-            l.releaseGroup = !ParserText.isBlank(l.info.releaseGroup) ? l.info.releaseGroup
-                    : downloadInfo == null ? null : downloadInfo.releaseGroup;
-            l.sceneName = sceneName(l, videos.size(), downloadInfo, download);
-            String title = l.sceneName != null ? l.sceneName : ParserText.nameWithoutExtension(video.getFileName()
-                    .toString());
-            l.customFormats = formats.formats(new CustomFormatCalculator.Input(title, video.getFileName().toString(),
-                    l.releaseGroup, l.quality, l.languages, l.size, integer(grabData.get("indexerFlags")),
-                    l.info.releaseType().value(), series));
-            l.customFormatScore = ProfileQualities.score(profile, l.customFormats);
+            describe(l, series, profile, videos.size(), downloadInfo, folderInfo, download, grabData);
             l.rejection = mode == Mode.MOVE ? rejection(l, series, profile, s, names, existing, downloadHistory)
                     : inPlaceRejection(l, existing);
             all.add(l);
         }
         return all;
+    }
+
+    /** What a file is: what ffprobe reads, its quality, languages, group, scene name and custom formats. */
+    private void describe(Local l, Series series, QualityProfile profile, int videos, ParsedEpisodeInfo downloadInfo,
+                          ParsedEpisodeInfo folderInfo, Download download, Map<String, String> grabData) {
+        Path video = l.path;
+        ParsedEpisodeInfo fileInfo = Parser.parsePath(video.toString());
+        l.mediaInfo = reader.read(video);
+        l.quality = quality(fileInfo, downloadInfo != null ? downloadInfo : folderInfo, l.mediaInfo, video);
+        l.languages = languages(l.info, downloadInfo, series);
+        l.releaseGroup = !ParserText.isBlank(l.info.releaseGroup) ? l.info.releaseGroup
+                : downloadInfo == null ? null : downloadInfo.releaseGroup;
+        l.sceneName = sceneName(l, videos, downloadInfo, download);
+        String title = l.sceneName != null ? l.sceneName : ParserText.nameWithoutExtension(video.getFileName()
+                .toString());
+        l.customFormats = formats.formats(new CustomFormatCalculator.Input(title, video.getFileName().toString(),
+                l.releaseGroup, l.quality, l.languages, l.size, integer(grabData.get("indexerFlags")),
+                l.info.releaseType().value(), series));
+        l.customFormatScore = ProfileQualities.score(profile, l.customFormats);
     }
 
     private String rejection(Local l, Series series, QualityProfile profile, Settings s, NamingConfig names,
@@ -710,6 +850,9 @@ public class EpisodeImporter {
         details.put("replaced", replaced.stream().map(EpisodeFile::relativePath).toList());
         details.put("relativePath", file.relativePath());
         details.put("release", download == null ? null : download.title());
+        if (l.overridden != null) {
+            details.put("importedAnyway", l.overridden); // the rejection passed over by hand (decision 193)
+        }
         // The subject of the download's flow (decision 138); the file's path is in the details
         events.action("episodefile", "imported", FlowSubjects.subject(series.title(), l.episodes), actor, details);
         LOG.info("Imported {} as {} ({} extras, replaced {})", l.path, target, extras, replaced.size());

@@ -842,6 +842,9 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-17, Import anyway and the queue's series** (decision 193): **Import…** on a blocked download imports
+  the files ticked whatever they were rejected for, with their episode chosen when needed; the queue filters by
+  series (a list, a click on a name, *Only these series*), ↗ opens the series.
 - **2026-12-17, Catapulsar restarted with the Consumers panel open** (fix to decision 188): it waited 1.5 s for the
   report's answers inside a `synchronized` method; on virtual threads (Java 21) that keeps the carrier thread, and
   with one CPU there is one, so every request stopped, the liveness probe's too. Now the lock only decides whether to
@@ -3200,3 +3203,25 @@ Catasonarr (2026-11-21):
      (the `audit-<app>` ones too) as a consumer in the Consumers panel, Pause/Resume/Check as the others (a pause is
      not stored and the Bridges panel shows it); it pauses by itself while MongoDB is down (it stops delivering, the
      source's backlog grows) and while its destination refuses (today's hold-and-retry kept, the gate shows it).
+
+193. **Import anyway, and the queue by series.** Hugo, on a Sailor Moon Crystal download blocked with *Not an upgrade*:
+     there should be a button to import it even if it does not meet the criteria, and selecting series should also
+     filter by them. With his answers: (a) **every rejection can be passed over**, *Not an upgrade* and *Invalid
+     season or episode* included (Hugo); (b) a file already in the library for the same episode **goes to the
+     recycle bin**, as for an upgrade (Hugo); (c) **one window per download, a row per file** (Hugo): **Import…** on
+     an `importBlocked` item lists each video file with its size, quality, episode and why it was rejected; the
+     files rejected are ticked (samples not), each with *As matched (S02E05)* or another episode of the series to
+     choose, required when the import could not tell it; **Import** imports the ticked ones; (d) the queue filters
+     **by series** (Hugo): a list next to *Filter* (*All series* or one), a **click on a series' name** shows only
+     it, **Only these series** shows only the series of the ticked items; the **↗** beside the name opens the
+     series' page (Hugo); (e) **not kept** (Hugo): like *Filter*, it stays while the queue is read again and is
+     cleared once another page is opened. Decided on my own, to be confirmed: the API is Catasonarr's own `GET` and
+     `POST /api/v1/queue/import/{downloadId}` (`{"files": [{"file", "episodeIds"}]}`; a file is named by its path
+     inside the download); it waits for a refresh that is running, so a file is never imported twice; the import
+     runs in the grab's flow, as an automatic one, and is audited: `download.importStarted` by who chose, with
+     `anyway: true` and the files, `episodefile.imported` with `importedAnyway` (the rejection passed over), then
+     `download.imported` by who chose when every episode is in; a file that cannot be read is never imported;
+     one episode per file can be chosen (a multi-episode file keeps its match); the files not ticked stay in the
+     download and their rejection is not added to the queue's messages; *Import…* shows only on `importBlocked`
+     items of a known series, as Sonarr's *Manual Import* (the API also takes a finished download in another
+     state).

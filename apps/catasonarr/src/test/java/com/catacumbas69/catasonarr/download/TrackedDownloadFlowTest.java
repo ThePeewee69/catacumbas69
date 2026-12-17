@@ -186,6 +186,32 @@ class TrackedDownloadFlowTest {
         assertThat(told.get(0).trackingId()).isNotBlank().isEqualTo(told.get(1).trackingId());
     }
 
+    @Test
+    void importAnyway_importsTheChosenFiles_inTheGrabsFlow_byWhoChose() {
+        // Decision 193: a blocked download's files imported whatever they were rejected for
+        grabbedIn("flow-6");
+        when(torrents.items(client)).thenReturn(List.of(item("completed")));
+        when(importer.importDownload(eq(series), eq(folder), any(), anyString())).thenReturn(List.of(
+                new EpisodeImporter.Outcome(folder.resolve("a.mkv"), List.of(9), null, "Not an upgrade", false)));
+        service.refresh();
+        assertThat(service.find(HASH)).get().extracting(t -> t.state).isEqualTo(TrackedDownload.IMPORT_BLOCKED);
+        when(clients.find(1)).thenReturn(java.util.Optional.of(client));
+        List<EpisodeImporter.Choice> choices = List.of(new EpisodeImporter.Choice("a.mkv", List.of()));
+        when(importer.importChosen(eq(series), eq(folder), any(), eq(choices), eq("peewee69"))).thenReturn(List.of(
+                new EpisodeImporter.Outcome(folder.resolve("a.mkv"), List.of(9), "/tv/a.mkv", null, false)));
+        told.clear();
+
+        List<EpisodeImporter.Outcome> outcomes = service.importAnyway(HASH, choices, "peewee69");
+
+        assertThat(outcomes).singleElement().matches(EpisodeImporter.Outcome::imported);
+        assertThat(told).extracting(Told::type).containsExactly("download.importStarted", "download.removed",
+                "download.imported", "episode.downloadFinished");
+        assertThat(told).allSatisfy(t -> assertThat(t.trackingId()).isEqualTo("flow-6"));
+        assertThat(told.get(0).details()).containsEntry("anyway", true).containsEntry("files", List.of("a.mkv"));
+        verify(events).action(eq("download"), eq("imported"), anyString(), eq("peewee69"), anyMap());
+        verify(torrents).remove(client, HASH, true);
+    }
+
     private void grabbedIn(String trackingId) {
         Map<String, String> data = new HashMap<>();
         data.put("indexer", "Jackett");
