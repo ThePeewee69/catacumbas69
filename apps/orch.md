@@ -321,8 +321,8 @@ The frontend lint tools are dev-only (`apps/catapulsar/package.json`, `devDepend
 
 ## 4. Java / Spring code rules
 
-**Baseline:** Java 21, Spring Boot on a **currently supported** line (3.3.x is out of OSS support — upgrade
-is a known gap), Maven, one Spring Boot app per service.
+**Baseline:** Java 25 (decision 194), Spring Boot 3.5 (its last release, 3.5.16; its OSS support ended in June
+2026, so moving to Spring Boot 4 is a known gap), Maven, one Spring Boot app per service.
 
 ### 4.1 Structure
 
@@ -842,6 +842,15 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-17, Java 25** (decision 194): every app on Java 25 and Spring Boot 3.5.16; a virtual thread blocked
+  inside `synchronized` no longer keeps its carrier thread.
+- **2026-12-17, a setting changed at start-up no longer lost**: Catapulsar publishes every setting at start;
+  while the namespace is still being created those sends wait for their retry, and a retry could arrive after a
+  value changed since and overwrite it (`CatapulsarApiIT` failed: `dlq.max-deliveries` 7, then the start-up
+  tombstone). The settings sender now drops a value once a newer value of the same key was sent, also among
+  the values waiting for the producer (`superseded` in `catacommons_messages_total`); the retries have a thread of
+  their own (`catacommons-retries`), no longer behind provisioning; and the start-up publication leaves out a
+  setting changed while it read MongoDB (the change and the start-up values are sent one at a time).
 - **2026-12-17, Import anyway and the queue's series** (decision 193): **Import…** on a blocked download imports
   the files ticked whatever they were rejected for, with their episode chosen when needed; the queue filters by
   series (a list, a click on a name, *Only these series*), ↗ opens the series.
@@ -1497,7 +1506,7 @@ CI (2026-11-11, closes G-21):
 
 88. **GitHub Actions** on GitHub's runners (the repository is public, so they cost nothing), with three workflows
     that run on pushes to `main` and on pull requests, each only when its files change: **`apps`** (`mvn -B verify`
-    of the reactor in `apps/`, Java 21 Temurin, Maven cache; the surefire, failsafe and Checkstyle reports, and the
+    of the reactor in `apps/`, Java 25 Temurin (21 until decision 194), Maven cache; the surefire, failsafe and Checkstyle reports, and the
     UI smoke test's trace and screenshot, are kept 7 days when it fails; Markdown changes do not trigger it),
     **`manifests`** (every folder of `microshift/` with a `kustomization.yaml` is built with kustomize, every other
     YAML file is read as it is, and kubeconform `-strict` checks each resource against Kubernetes 1.35, the
@@ -1562,8 +1571,8 @@ Resources after the reboot of 2026-11-12 (2026-11-13):
     node): it asks for 10m CPU and 384 Mi and may use **1 Gi**. Its Java 8 does not read cgroup v2 limits (only
     from 8u372), so a percentage would be of the node's 15 GiB (`MaxHeapSize` measured at 7.5 GiB):
     `JAVA_TOOL_OPTIONS` fixes the heap at `-Xmx512m` and direct memory at 256 MiB, with exit on
-    `OutOfMemoryError`. The apps run Java 21, which reads the limit (decision 89). Requests are always written
-    out: with limits
+    `OutOfMemoryError`. The apps run Java 21 (25 since decision 194), which reads the limit (decision 89).
+    Requests are always written out: with limits
     only, Kubernetes copies them into the requests and the node's CPU, 97 % requested, would run out.
 
 UI smoke test (2026-11-13, G-11):
@@ -3225,3 +3234,20 @@ Catasonarr (2026-11-21):
      download and their rejection is not added to the queue's messages; *Import…* shows only on `importBlocked`
      items of a known series, as Sonarr's *Manual Import* (the API also takes a finished download in another
      state).
+
+194. **Java 25.** Hugo, after Catapulsar stopped answering with the Consumers panel open (a virtual thread waiting
+     inside `synchronized` kept the only carrier thread of its one CPU): what would moving to Java 25 take? Then:
+     go ahead. Every app moves from Java 21 to **Java 25** (Temurin, LTS): `java.version` in each `pom.xml`, the
+     build and run images of each `Dockerfile` (`maven:3.9-eclipse-temurin-25-alpine`,
+     `eclipse-temurin:25-jre-alpine`) and the CI (`setup-java` 25). Spring Boot goes from 3.5.0 to **3.5.16**, its
+     last release, the first able to read Java 25 classes being 3.5.5 (its OSS support ended in June 2026; Spring
+     Boot 4 is another, larger step). Since Java 23 javac runs no annotation processor it is not told about, so
+     catacommons and catarr (`spring-boot-configuration-processor`) and Cataponte (Lombok) say
+     `maven.compiler.proc=full`. What it brings: JEP 491 (Java 24), a virtual thread blocked inside
+     `synchronized` no longer keeps its carrier thread, the cause of the freezes. So `synchronized` stays (Hugo):
+     the `ReentrantLock`s tried meanwhile in `UrlSetting`, `BackupRuns` and `ConsumerStatusService` went back to
+     `synchronized` (the latter still waits for the answers outside it, so a request never waits for another's
+     1.5 s), and the 9 other classes that wait for MongoDB or HTTP inside `synchronized` (Cataponte's
+     `BridgeService` and `TrafficRecorder`, catarr's `JackettService` and others, Catasonarr's `CatasonarrFile`
+     and others) stay as they are. Unchanged: Byte Buddy 1.17.5 (Mockito) already reads Java 25;
+     Pulsar's client stays 4.0.3; the OpenTelemetry agent's `2` tag is its newest 2.x.

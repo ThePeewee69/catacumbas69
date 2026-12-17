@@ -46,6 +46,21 @@ class SettingsPublisherTest {
     }
 
     @Test
+    void publishAll_leavesOut_aSettingChangedWhileMongoDbWasRead() {
+        // The value read before the change must never overwrite it on the topic
+        when(settings.findAll()).thenAnswer(read -> {
+            publisher.changed(Setting.DLQ_MAX_DELIVERIES, "7");
+            return List.of();
+        });
+
+        assertThat(publisher.publishAll()).isTrue();
+
+        verify(sender).send(Setting.DLQ_MAX_DELIVERIES, new SettingValue("7"));
+        verify(sender, never()).send(Setting.DLQ_MAX_DELIVERIES, null);
+        verify(sender).send(Setting.CATAPONTE_URL, null);
+    }
+
+    @Test
     void publishAll_sendsSavedValues_andTombstonesForDefaults() {
         when(settings.findAll()).thenReturn(List.of(
                 new Setting(Setting.REFRESH_INTERVAL_SECONDS, "30", Instant.EPOCH, "10.0.0.1")));

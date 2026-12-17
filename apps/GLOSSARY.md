@@ -119,7 +119,7 @@ there is a written reason, **MAY** is optional.
 | **IT** | Integration Test | Test classes named `*IT`, run by failsafe with Testcontainers |
 | **JDK** / **JRE** / **JVM** | Java Development Kit / Runtime Environment / Virtual Machine | Temurin 21 |
 | **JSON** | JavaScript Object Notation | Events, API bodies, logs |
-| **LTS** | Long-Term Support | Java 21 |
+| **LTS** | Long-Term Support | Java 25 |
 | **LVMS** | Logical Volume Manager Storage | MicroShift's storage (TopoLVM, `topolvm-provisioner`) |
 | **MDC** | Mapped Diagnostic Context | Per-thread log fields: `bridgeId`, `trace_id` (OBS-4, OBS-11) |
 | **NFS** | Network File System | The NAS share with the media and the downloads |

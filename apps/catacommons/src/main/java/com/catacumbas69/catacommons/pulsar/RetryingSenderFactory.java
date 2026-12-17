@@ -52,6 +52,20 @@ public class RetryingSenderFactory {
                 scheduler, this::json, meterRegistry);
     }
 
+    /**
+     * Creates a sender for a topic that keeps each key's latest value (compacted, such as the settings): a retry is
+     * dropped once a newer value of its key was sent, so an older value never overwrites a newer one.
+     *
+     * @param <T> value type
+     * @param schema value schema
+     * @param topic fully-qualified topic
+     * @return the sender; nothing connects until the first message
+     */
+    public <T> RetryingSender<T> createLatestPerKey(Schema<T> schema, String topic) {
+        return new RetryingSender<>(client, schema, topic, settings.retryDelays(), settings.sendTimeout(),
+                scheduler, this::json, meterRegistry, true);
+    }
+
     private String json(Object value) {
         try {
             return objectMapper.writeValueAsString(value);

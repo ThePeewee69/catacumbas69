@@ -7,6 +7,8 @@ import com.catacumbas69.catapulsar.repository.SettingRepository;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -21,6 +23,10 @@ import org.springframework.stereotype.Service;
  * <p>Every value is published when it changes and once at start-up, so the topic always matches
  * {@code catapulsar_settings}; the start-up publication is retried every 30 s while MongoDB is down. Publishing is
  * asynchronous and retried; it never fails the caller.
+ *
+ * <p>A setting changed while the start-up publication runs is never overwritten by the value read before it: the
+ * start-up publication leaves out every setting changed since it began reading MongoDB, and the change and each
+ * start-up value are sent one at a time, in order.
  */
 @Service
 public class SettingsPublisher {
@@ -30,6 +36,11 @@ public class SettingsPublisher {
 
     private final RetryingSender<SettingValue> sender;
     private final SettingRepository settings;
+    /** Sends one value at a time, so the order on the topic is the order decided here. */
+    private final Object sending = new Object();
+    private final AtomicLong changes = new AtomicLong();
+    /** The number of each setting's last change, against {@link #changes}. */
+    private final Map<String, Long> changedAt = new ConcurrentHashMap<>();
 
     /**
      * Creates the publisher.
@@ -53,7 +64,10 @@ public class SettingsPublisher {
             LOG.warn("Setting {} is not a shared setting, not published", id);
             return;
         }
-        sender.send(id, value == null ? null : new SettingValue(value));
+        synchronized (sending) {
+            changedAt.put(id, changes.incrementAndGet());
+            sender.send(id, value == null ? null : new SettingValue(value));
+        }
     }
 
     /** Publishes every setting once the application has started, in the background. */
@@ -79,6 +93,7 @@ public class SettingsPublisher {
      * @return {@code false} if MongoDB could not be read (nothing was published)
      */
     boolean publishAll() {
+        long reading = changes.get();
         Map<String, String> stored = new HashMap<>();
         try {
             settings.findAll().forEach(setting -> stored.put(setting.getId(), setting.getValue()));
@@ -87,10 +102,21 @@ public class SettingsPublisher {
                     e.getMessage());
             return false;
         }
-        Setting.ids().forEach(id -> changed(id, stored.get(id)));
+        Setting.ids().forEach(id -> publishUnlessChanged(id, stored.get(id), reading));
         // The settings of Catametricas and Catavigia, gone with them (orch.md decision 154): forgotten by the topic
         Setting.retired().forEach(id -> sender.send(id, null));
         LOG.info("Published {} setting(s) to the settings topic ({} saved)", Setting.ids().size(), stored.size());
         return true;
+    }
+
+    /** A start-up value, unless the setting changed since MongoDB was read: that change was published itself. */
+    private void publishUnlessChanged(String id, String value, long reading) {
+        synchronized (sending) {
+            if (changedAt.getOrDefault(id, 0L) > reading) {
+                LOG.info("Setting {} changed while the settings were being published; its new value stands", id);
+                return;
+            }
+            sender.send(id, value == null ? null : new SettingValue(value));
+        }
     }
 }

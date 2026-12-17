@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.0</version>
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
@@ -19,7 +19,9 @@
     <description>Shared library: CloudEvents publisher, Pulsar names and start-up provisioning (ADR 0008)</description>
 
     <properties>
-        <java.version>21</java.version>
+        <java.version>25</java.version>
+        <!-- Since Java 23 javac runs no annotation processor unless told to: spring-boot-configuration-processor must run (orch.md decision 194) -->
+        <maven.compiler.proc>full</maven.compiler.proc>
         <!-- Same Pulsar client line as the apps (PUL-2) -->
         <pulsar.version>4.0.3</pulsar.version>
         <maven-checkstyle-plugin.version>3.5.0</maven-checkstyle-plugin.version>

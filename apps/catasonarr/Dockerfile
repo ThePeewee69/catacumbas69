@@ -9,7 +9,7 @@
 # ── Stage 1: build ──────────────────────────────────────────────────────────
 # Runs on the build machine's own platform (an ARM Mac builds natively): the jar is the same everywhere.
 # Only the runtime stage is the target platform (linux/amd64 for MicroShift on meloes, orch.md OPS-1).
-FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21-alpine AS build
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-25-alpine AS build
 WORKDIR /build
 COPY . .
 RUN --mount=type=cache,target=/root/.m2 \
@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.m2 \
         --destination catasonarr/target/extracted
 
 # ── Stage 2: runtime ────────────────────────────────────────────────────────
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 # ffprobe (Alpine's ffmpeg package) reads the episode files' MediaInfo, as Sonarr does (orch.md decision 122)
 RUN apk add --no-cache ffmpeg
 WORKDIR /app

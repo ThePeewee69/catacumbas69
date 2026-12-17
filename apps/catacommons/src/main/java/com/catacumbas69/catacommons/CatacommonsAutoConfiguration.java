@@ -82,7 +82,7 @@ public class CatacommonsAutoConfiguration {
                                                           CatacommonsScheduler scheduler,
                                                           ObjectProvider<ObjectMapper> objectMapper,
                                                           ObjectProvider<MeterRegistry> meterRegistry) {
-        return new RetryingSenderFactory(client, properties, scheduler.executor(),
+        return new RetryingSenderFactory(client, properties, scheduler.retries(),
                 objectMapper.getIfAvailable(ObjectMapper::new), meterRegistry.getIfAvailable(SimpleMeterRegistry::new));
     }
 

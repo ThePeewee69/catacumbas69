@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -73,6 +74,45 @@ class RetryingSenderTest {
         assertThat(count("retried")).isEqualTo(2);
         assertThat(count("sent")).isZero();
         verify(builder, times(1)).createAsync();
+    }
+
+    @Test
+    void latestPerKey_dropsARetry_onceANewerValueOfItsKeyWasSent() {
+        // A start-up tombstone waiting for its retry must not overwrite a value changed since (CatapulsarApiIT)
+        ScheduledExecutorService later = Executors.newSingleThreadScheduledExecutor();
+        RetryingSender<String> settings = new RetryingSender<>(client, Schema.STRING, TOPIC,
+                List.of(Duration.ofMillis(300)), Duration.ofSeconds(1), later, value -> value, registry, true);
+        when(builder.createAsync()).thenReturn(failed(), CompletableFuture.completedFuture(producer));
+        when(message.sendAsync()).thenReturn(CompletableFuture.completedFuture(mock(MessageId.class)));
+
+        settings.send("dlq", null);
+        settings.send("dlq", "7");
+        settings.send("other", "1");
+
+        awaitCount("superseded", 1);
+        awaitCount("sent", 2);
+        verify(message).value("7");
+        verify(message, never()).value(null);
+        later.shutdownNow();
+    }
+
+    @Test
+    void latestPerKey_sendsOnlyTheNewestValue_ofThoseWaitingForTheProducer() {
+        // Values waiting for a producer being created go out in no set order once it is ready
+        RetryingSender<String> settings = new RetryingSender<>(client, Schema.STRING, TOPIC,
+                List.of(Duration.ZERO), Duration.ofSeconds(1), scheduler, value -> value, registry, true);
+        CompletableFuture<Producer<String>> creating = new CompletableFuture<>();
+        when(builder.createAsync()).thenReturn(creating);
+        when(message.sendAsync()).thenReturn(CompletableFuture.completedFuture(mock(MessageId.class)));
+
+        settings.send("dlq", null);
+        settings.send("dlq", "7");
+        creating.complete(producer);
+
+        awaitCount("sent", 1);
+        assertThat(count("superseded")).isEqualTo(1);
+        verify(message).value("7");
+        verify(message, never()).value(null);
     }
 
     @Test

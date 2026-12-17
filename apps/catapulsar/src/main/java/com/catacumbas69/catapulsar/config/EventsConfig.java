@@ -37,7 +37,8 @@ public class EventsConfig {
      */
     @Bean(destroyMethod = "close")
     public RetryingSender<SettingValue> settingsSender(RetryingSenderFactory factory) {
-        return factory.create(Schema.JSON(SettingValue.class), CatacumbasTopics.settings());
+        // A start-up value waiting for its retry never overwrites one changed since (orch.md decision 193, fix)
+        return factory.createLatestPerKey(Schema.JSON(SettingValue.class), CatacumbasTopics.settings());
     }
 
     /**

@@ -11,8 +11,8 @@ brackets is the one seen running on the date given.
 
 | Technology | Version | Pinned in | Used for |
 |---|---|---|---|
-| Java (Eclipse Temurin) | 21 | `java.version` in each `pom.xml`; `apps/*/Dockerfile` (`eclipse-temurin:21-jre-alpine`) | Every app and catacommons |
-| Spring Boot | 3.5.0 | `spring-boot-starter-parent` in each `pom.xml` | Web (Tomcat), validation, Data MongoDB, Actuator; manages the versions of Spring, Tomcat, Jackson, Micrometer, the MongoDB driver and Testcontainers |
+| Java (Eclipse Temurin) | 25 (decision 194) | `java.version` in each `pom.xml`; `apps/*/Dockerfile` (`eclipse-temurin:25-jre-alpine`); `setup-java` in `.github/workflows/apps.yml` | Every app and catacommons |
+| Spring Boot | 3.5.16 (the last 3.5; OSS support ended June 2026) | `spring-boot-starter-parent` in each `pom.xml` | Web (Tomcat), validation, Data MongoDB, Actuator; manages the versions of Spring, Tomcat, Jackson, Micrometer, the MongoDB driver and Testcontainers |
 | Spring WebSocket | managed by Spring Boot | `apps/catasonarr/pom.xml` | Catasonarr's live pages, `/api/v1/updates` (decision 118) |
 | Spring Security + OAuth2 client | managed by Spring Boot | `apps/catapulsar/pom.xml`, `apps/catasonarr/pom.xml` | Login through Dex (SEC-2) for Catapulsar and Catasonarr's page; Sonarr's API key for Catasonarr's API v3 |
 | Apache Pulsar client and admin client | 4.0.3 | `pulsar.version` in each `pom.xml` | Producers, consumers, TableViews and the admin API |
@@ -24,7 +24,7 @@ brackets is the one seen running on the date given.
 | CloudEvents | 1.0 (JSON, our own envelope) | `catacommons` | Every event (§4.4, ADR 0008); extension attribute `trackingid` for the events of one flow (EVT-9) |
 | TVmaze API | public REST, no key | `catasonarr.metadata.tvmaze-url` in `apps/catasonarr/src/main/resources/application.properties` | Catasonarr's series, episodes and other titles (decision 112); CC BY-SA, credited in its page |
 | TMDB API | v3, API Read Access Token | `catasonarr.metadata.tmdb-url` (same file); Secret `catasonarr-tmdb` | Catasonarr's pictures and pt-PT summaries, optional (decision 112) |
-| JDK `HttpClient` (Spring `RestClient`) | Java 21 | `CoreConfig` in `apps/catasonarr` | Catasonarr's calls to TVmaze and TMDB, following TVmaze's redirects |
+| JDK `HttpClient` (Spring `RestClient`) | Java 25 | `CoreConfig` in `apps/catasonarr` | Catasonarr's calls to TVmaze and TMDB, following TVmaze's redirects |
 | SnakeYAML | managed by Spring Boot (2.4) | `apps/catasonarr/pom.xml` | Catasonarr reads recyclarr.yml and catasonarr.yml, safely, keeping Recyclarr's `!env_var` (decision 152) |
 | TRaSH Guides (GitHub) | `master` of `TRaSH-Guides/Guides`, read through GitHub's API and raw files | `catarr.trash.*` in `apps/catasonarr/src/main/resources/application.properties` (catarr's `TrashGuides`, decision 180) | The custom formats' `trash_id`, conditions and scores, kept a day (decision 152) |
 | FFmpeg's `ffprobe` | Alpine's `ffmpeg` package (the image's Alpine) | `RUN apk add --no-cache ffmpeg` in `apps/catasonarr/Dockerfile` | Catasonarr reads each episode file's MediaInfo, as Sonarr (decision 122) |
@@ -40,7 +40,7 @@ brackets is the one seen running on the date given.
 | Technology | Version | Pinned in | Used for |
 |---|---|---|---|
 | Alpine.js | 3.14.8 | `alpinejs.version` in `apps/catapulsar/pom.xml` (WebJar) | The UI's reactivity, no build step (§6) |
-| Java ImageIO | JDK 21 | Catasonarr's `MediaCoverService` | The series' posters and fanart made smaller and kept as JPEG (decision 128) |
+| Java ImageIO | JDK 25 | Catasonarr's `MediaCoverService` | The series' posters and fanart made smaller and kept as JPEG (decision 128) |
 | Inter | variable, from `@fontsource-variable/inter` 5.3.0; OFL | `apps/catarr/src/main/resources/META-INF/resources/catarr/fonts/` | The letters of Catasonarr's page, served by Catasonarr itself from catarr's jar (decisions 125 and 180) |
 | HTML, CSS, JavaScript | plain, no framework or bundler | `apps/catapulsar/src/main/resources/static/`, `apps/catasonarr/src/main/resources/static/`, `apps/catarr/src/main/resources/META-INF/resources/catarr/` | Catapulsar's and Catasonarr's pages; catarr's common core under `/catarr/` (decision 180) |
 
@@ -88,7 +88,7 @@ brackets is the one seen running on the date given.
 
 | Technology | Version | Pinned in | Used for |
 |---|---|---|---|
-| Maven | 3.9 | `apps/*/Dockerfile` (`maven:3.9-eclipse-temurin-21-alpine`) | Build of every module (`apps/pom.xml` aggregates them) |
+| Maven | 3.9 | `apps/*/Dockerfile` (`maven:3.9-eclipse-temurin-25-alpine`) | Build of every module (`apps/pom.xml` aggregates them) |
 | JUnit 5, Mockito, AssertJ, Awaitility | managed by Spring Boot | each `pom.xml` | Unit tests |
 | Testcontainers | managed by Spring Boot | each `pom.xml` | Integration tests (`*IT`) against real Pulsar 4.2.2 and MongoDB 7.0 (decision 91) |
 | Playwright for Java | 1.63.0 | `playwright.version` in `apps/catapulsar/pom.xml` | Catapulsar's UI smoke test (decision 93) |

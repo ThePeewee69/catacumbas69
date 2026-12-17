@@ -66,7 +66,11 @@ succeeds. "Already exists" counts as success, and policies are set again on ever
 | `catacommons.consumers.status-interval` / `resume-check-interval` | `10s`: wait before trying again to open the status, connections and commands topics (the status is no longer repeated, orch.md decision 188) / `5s` |
 | `catacommons.consumers.max-deliveries` | `10`, unless the shared setting `dlq.max-deliveries` says otherwise |
 
-Metric: `catacommons_messages_total{topic, outcome=sent|retried|failed}`.
+Metric: `catacommons_messages_total{topic, outcome=sent|retried|failed|superseded}`. A sender made with
+`createLatestPerKey` (Catapulsar's settings sender) drops a value once a newer value of the same key was sent, so a
+value that waited for its retry or for the producer never overwrites a newer one (`superseded`). The retries run on
+a thread of their own, `catacommons-retries`, so they are on time even while the `catacommons` thread provisions
+Pulsar or registers the audit bridge (work that can wait a few seconds).
 
 ## Build
 

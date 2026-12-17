@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.0</version>
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
@@ -19,7 +19,7 @@
     <description>Catapulsar — Pulsar management web client and bridge console</description>
 
     <properties>
-        <java.version>21</java.version>
+        <java.version>25</java.version>
         <!-- Shared library, built in the same reactor (apps/pom.xml) -->
         <catacommons.version>0.1.0-SNAPSHOT</catacommons.version>
         <!-- Same Pulsar client line as Cataponte (PUL-2); overrides the version managed by Spring Boot -->

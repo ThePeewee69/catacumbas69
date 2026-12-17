@@ -22,7 +22,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.ReentrantLock;
 import org.apache.pulsar.client.admin.PulsarAdmin;
 import org.apache.pulsar.client.admin.PulsarAdminException;
 import org.apache.pulsar.client.api.Message;
@@ -94,7 +93,7 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
     /** When the replicas were last asked for their state; {@code null} before the first time. */
     private volatile Instant reportedAt;
     /** Held only to decide whether to ask; never while waiting for the answers. */
-    private final ReentrantLock reporting = new ReentrantLock();
+    private final Object reporting = new Object();
     private final Map<String, Producer<ConsumerCommand>> producers = new ConcurrentHashMap<>();
     private final Set<String> apps = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
@@ -267,10 +266,7 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
      * Asks every replica of every app for its state, unless they were asked within {@link #REPORT_EVERY}, and waits
      * until {@link #REPORT_WAIT} has passed since they were asked, for the answers.
      *
-     * <p>The wait is outside the lock: requests run on virtual threads, and a virtual thread that sleeps while holding
-     * a {@code synchronized} monitor keeps its carrier thread (Java 21); with Catapulsar's one CPU there is one
-     * carrier, so every request, the liveness probe's too, stopped while one waited, and Kubernetes restarted the pod
-     * when the Consumers panel was open.
+     * <p>The wait is outside the lock, so a request never waits for another's 1.5 s (fix to decision 188).
      *
      * @return when they were last asked
      */
@@ -278,16 +274,13 @@ public class ConsumerStatusService implements ApplicationListener<ApplicationRea
         Instant now = clock.instant();
         Instant asked;
         boolean due;
-        reporting.lock();
-        try {
+        synchronized (reporting) {
             Instant last = reportedAt;
             due = last == null || !last.plus(REPORT_EVERY).isAfter(now);
             asked = due ? now : last;
             if (due) {
                 reportedAt = now;
             }
-        } finally {
-            reporting.unlock();
         }
         if (due) {
             apps.forEach(this::report);
