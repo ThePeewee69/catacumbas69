@@ -223,6 +223,15 @@
         title="Non-persistent: nothing is stored, a message nobody is reading is lost"
         >NP</span
       >
+      <button
+        type="button"
+        class="copy-btn crumb-copy"
+        @click="copyText(fullTopicName())"
+        :title="'Copy ' + fullTopicName()"
+        aria-label="Copy the topic's full name"
+      >
+        📋
+      </button>
     </span>
   </template>
 </nav>

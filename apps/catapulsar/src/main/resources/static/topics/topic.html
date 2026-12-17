@@ -17,6 +17,18 @@
         📋 Backlog
       </button>
     </div>
+    <div class="topic-full-name" data-testid="topic-full-name">
+      <code x-text="fullTopicName()"></code>
+      <button
+        type="button"
+        class="copy-btn"
+        @click="copyText(fullTopicName())"
+        title="Copy the topic's full name"
+        aria-label="Copy the topic's full name"
+      >
+        📋
+      </button>
+    </div>
     <div class="topic-tags topic-view-tags" x-show="topicTags(topicInfo()).length">
       <template x-for="tag in topicTags(topicInfo())" :key="tag.kind">
         <span class="topic-tag" :class="'topic-tag-' + tag.kind" :title="tag.title" x-text="tag.text"></span>

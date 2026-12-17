@@ -221,9 +221,45 @@ function topicsPart() {
      * @returns {string} e.g. persistent://home/media/events
      */
     currentTopicName() {
-      const t = this.sel.topic || '';
-      const scheme = this.sel.persistent === false ? 'non-persistent' : 'persistent';
-      return t.includes('://') ? t : `${scheme}://${this.sel.tenant}/${this.sel.namespace}/${t}`;
+      return this.fullTopicName();
+    },
+
+    /**
+     * Gives a topic's full name, as Pulsar and the apps use it (orch.md decision 190).
+     * @param {{tenant: string, namespace: string, topic: string, persistent: ?boolean}} [t] the topic; the selected
+     *     one by default
+     * @returns {string} e.g. persistent://catacumbas69/cataudit/audit
+     */
+    fullTopicName(t = this.sel) {
+      const name = t.topic || '';
+      const scheme = t.persistent === false ? 'non-persistent' : 'persistent';
+      return name.includes('://') ? name : `${scheme}://${t.tenant}/${t.namespace}/${name}`;
+    },
+
+    /**
+     * Copies a text to the clipboard and says so. The page is usually served over plain http, where the browser has
+     * no clipboard API, so it falls back to a hidden text box and the copy command.
+     * @param {string} text what to copy, e.g. a topic's full name
+     */
+    async copyText(text) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const box = document.createElement('textarea');
+          box.value = text;
+          box.setAttribute('readonly', '');
+          box.className = 'copy-box';
+          document.body.appendChild(box);
+          box.select();
+          const copied = document.execCommand('copy');
+          box.remove();
+          if (!copied) throw new Error('the browser refused');
+        }
+        this.notify(`Copied ${text}`);
+      } catch (e) {
+        this.notify(`Not copied (${e.message}): select it and copy it by hand`, 'error');
+      }
     },
 
     /**

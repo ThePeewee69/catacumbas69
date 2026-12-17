@@ -842,6 +842,8 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-17, a topic's full name, to copy** (decision 190): in the topic view, the breadcrumb and the
+  namespace's list.
 - **2026-12-17, what each topic is** (decision 189): Catapulsar lists non-persistent topics and partitioned
   topics with their partitions, with P / NP, partitions, compaction, retention and TTL; topics are created
   persistent or not, with partitions; Grafana's topics table has a *Tipo* column.
@@ -3151,3 +3153,14 @@ Catasonarr (2026-11-21):
      looks only at persistent topics (a non-persistent topic's subscriptions go with their consumers), without
      asking for the policies; the TTL is read with the admin API's blocking call (Pulsar 4.0 has no asynchronous
      one with `applied`), on virtual threads.
+
+190. **A topic's full name, to copy.** Hugo: to use a topic he had to build its full name by hand. With his
+     answers: the full name (`persistent://…` or `non-persistent://…`) is shown with a 📋 button that copies it
+     (the full name only) in the topic view, in the breadcrumb and under each topic of the namespace's list.
+     Decided on my own, to be confirmed: Catapulsar is served over plain http, where the browser has no clipboard
+     API, so the copy falls back to a hidden text box and the copy command; a failed copy says so in the toast;
+     one click on the name selects it whole. Asked along the way: Catapulsar and Cataponte have no `consumers`
+     topic, neither the old persistent one nor the non-persistent one, because only Cataudit and Catasonarr turn
+     consumer control on (`catacommons.consumers.enabled=true`); Catapulsar processes no messages, and Cataponte's
+     bridges have their own control in the Bridges panel. Hugo wants **each Cataponte bridge as a consumer** in
+     the Consumers panel: to be designed next.

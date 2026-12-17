@@ -113,6 +113,23 @@
                             </template>
                           </div>
                         </template>
+                        <template x-if="overviewScope() === 'namespace'">
+                          <div class="row-full-name">
+                            <code
+                              class="muted"
+                              x-text="fullTopicName({ ...sel, topic: row.name, persistent: row.kind ? row.kind.persistent : true })"
+                            ></code>
+                            <button
+                              type="button"
+                              class="copy-btn"
+                              @click.stop="copyText(fullTopicName({ ...sel, topic: row.name, persistent: row.kind ? row.kind.persistent : true }))"
+                              title="Copy the topic's full name"
+                              aria-label="Copy the topic's full name"
+                            >
+                              📋
+                            </button>
+                          </div>
+                        </template>
                         <div
                           class="row-sub muted"
                           x-text="overviewScope() === 'namespace'
