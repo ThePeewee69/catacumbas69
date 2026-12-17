@@ -61,8 +61,10 @@ spec:
           env:
             # Heap up to 50 % of the memory limit (~448 Mi), leaving room for metaspace, code cache, Netty buffers and
             # thread stacks; exit on OutOfMemoryError so the pod restarts (orch.md decision 89)
+            # Compact object headers (Java 25, orch.md decision 195): smaller objects, less heap; a Java 21 image
+            # would not start with it
             - name: JAVA_TOOL_OPTIONS
-              value: "-javaagent:/otel/javaagent.jar -XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError"
+              value: "-javaagent:/otel/javaagent.jar -XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError -XX:+UseCompactObjectHeaders"
             - name: SPRING_DATA_MONGODB_URI
               valueFrom:
                 secretKeyRef:

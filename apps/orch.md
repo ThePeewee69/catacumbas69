@@ -842,6 +842,8 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-17, compact object headers** (decision 195): `-XX:+UseCompactObjectHeaders` in the four apps'
+  `JAVA_TOOL_OPTIONS`, once they run Java 25; heap compared before and after in Grafana.
 - **2026-12-17, Java 25** (decision 194): every app on Java 25 and Spring Boot 3.5.16; a virtual thread blocked
   inside `synchronized` no longer keeps its carrier thread.
 - **2026-12-17, a setting changed at start-up no longer lost**: Catapulsar publishes every setting at start;
@@ -3251,3 +3253,12 @@ Catasonarr (2026-11-21):
      `BridgeService` and `TrafficRecorder`, catarr's `JackettService` and others, Catasonarr's `CatasonarrFile`
      and others) stay as they are. Unchanged: Byte Buddy 1.17.5 (Mockito) already reads Java 25;
      Pulsar's client stays 4.0.3; the OpenTelemetry agent's `2` tag is its newest 2.x.
+
+195. **Compact object headers.** Hugo, on what Java 25 really brings: yes to the one that can save memory. Every
+     app's `JAVA_TOOL_OPTIONS` (their Deployments) adds `-XX:+UseCompactObjectHeaders` (JEP 519, a product option
+     since Java 25): an object's header goes from 12 to 8 bytes, so objects are smaller, typically 10 to 20 % less
+     heap where there are many small ones. A Java 21 image does not start with it, so it goes live only after the
+     Java 25 images (decision 194) and is committed in a commit of its own. Measured in Grafana's JVM dashboard,
+     before and after, per app: `jvm_memory_used_bytes{area="heap"}` and the live data after a full GC
+     (`jvm_gc_live_data_size_bytes`), and the container's working set. Decided on my own, to be confirmed: the four
+     apps at once, not one first.

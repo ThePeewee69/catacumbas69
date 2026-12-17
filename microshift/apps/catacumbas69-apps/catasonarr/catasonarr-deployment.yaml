@@ -67,9 +67,11 @@ spec:
             # Heap up to 50 % of the memory limit (~512 Mi), leaving room for metaspace, code cache, Netty buffers and
             # thread stacks; exit on OutOfMemoryError so the pod restarts (orch.md decision 89).
             # The truststore: the public CAs plus ours, to reach Dex at https://auth.catacumbas69.com (decision 97)
+            # Compact object headers (Java 25, orch.md decision 195): smaller objects, less heap; a Java 21 image
+            # would not start with it
             - name: JAVA_TOOL_OPTIONS
               value: >-
-                -javaagent:/otel/javaagent.jar -XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError
+                -javaagent:/otel/javaagent.jar -XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError -XX:+UseCompactObjectHeaders
                 -Djavax.net.ssl.trustStore=/etc/catacumbas69-ca/truststore.p12 -Djavax.net.ssl.trustStoreType=PKCS12
                 -Djavax.net.ssl.trustStorePassword=changeit
             # The page's login through Dex (SEC-2, decision 109): the client secret made by
