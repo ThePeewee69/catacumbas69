@@ -173,6 +173,8 @@ public class EpisodeImporter {
     private final PlexNotifier plex;
     private final CatarrEvents events;
     private final Clock clock;
+    private final FileMover mover;
+    private final ImportProgress progress;
 
     /** A file being decided on (Sonarr's {@code LocalEpisode}). */
     private static final class Local {
@@ -213,12 +215,15 @@ public class EpisodeImporter {
      * @param plex Plex
      * @param events events
      * @param clock the time
+     * @param mover moves the files, in chunks between volumes (decision 196)
+     * @param progress how far each download's import has got, for the queue (decision 196)
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public EpisodeImporter(Library library, ReleaseMatcher matcher, CustomFormatCalculator formats,
                            MediaInfoReader reader, EpisodeFileService files, HistoryService history,
                            NamingService naming, QualityService qualities, SettingsService settings,
-                           RecycleBin recycleBin, PlexNotifier plex, CatarrEvents events, Clock clock) {
+                           RecycleBin recycleBin, PlexNotifier plex, CatarrEvents events, Clock clock,
+                           FileMover mover, ImportProgress progress) {
         this.library = library;
         this.matcher = matcher;
         this.formats = formats;
@@ -232,6 +237,8 @@ public class EpisodeImporter {
         this.plex = plex;
         this.events = events;
         this.clock = clock;
+        this.mover = mover;
+        this.progress = progress;
     }
 
     /**
@@ -699,28 +706,81 @@ public class EpisodeImporter {
         }
         boolean any = false;
         List<Episode> importedEpisodes = new ArrayList<>();
-        for (Local l : approved) {
-            if (l.episodeIds().stream().anyMatch(done::contains)) {
-                outcomes.add(new Outcome(l.path, l.episodeIds(), null, "File is a duplicate of another file in this"
-                        + " import", false));
-                continue;
+        // How far it has got, for the queue's bar (decision 196): the bytes moved of all the files
+        String tracked = mode == Mode.MOVE && download != null ? download.downloadId() : null;
+        if (tracked != null) {
+            progress.start(tracked, approved.size(), approved.stream().mapToLong(l -> l.size).sum());
+        }
+        try {
+            int number = 0;
+            for (Local l : approved) {
+                number++;
+                if (tracked != null) {
+                    progress.file(tracked, number, l.path.getFileName().toString());
+                }
+                if (importOne(series, l, from, download, mode, actor, s, done, outcomes)) {
+                    importedEpisodes.addAll(l.episodes);
+                    any = true;
+                }
             }
-            try {
-                String imported = mode == Mode.MOVE ? move(series, l, from, download, s, actor)
-                        : keep(series, l, mode, actor);
-                done.addAll(l.episodeIds());
-                importedEpisodes.addAll(l.episodes);
-                any = true;
-                outcomes.add(new Outcome(l.path, l.episodeIds(), imported, null, false));
-            } catch (IOException | RuntimeException e) {
-                LOG.warn("Unable to import {}: {}", l.path, e.getMessage());
-                outcomes.add(new Outcome(l.path, l.episodeIds(), null, "Failed to import: " + e.getMessage(), false));
+        } finally {
+            if (tracked != null) {
+                progress.finish(tracked);
             }
         }
         if (any && mode == Mode.MOVE) {
             plex.seriesUpdated(series, FlowSubjects.subject(series.title(), importedEpisodes));
         }
         return outcomes;
+    }
+
+    /** Imports one approved file, unless another of this import has its episodes; adds what happened. */
+    private boolean importOne(Series series, Local l, Path from, Download download, Mode mode, String actor,
+                              Settings s, Set<Integer> done, List<Outcome> outcomes) {
+        if (l.episodeIds().stream().anyMatch(done::contains)) {
+            outcomes.add(new Outcome(l.path, l.episodeIds(), null, "File is a duplicate of another file in this"
+                    + " import", false));
+            return false;
+        }
+        try {
+            String imported = mode == Mode.MOVE ? move(series, l, from, download, s, actor)
+                    : keep(series, l, mode, actor);
+            done.addAll(l.episodeIds());
+            outcomes.add(new Outcome(l.path, l.episodeIds(), imported, null, false));
+            return true;
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("Unable to import {}: {}", l.path, e.getMessage());
+            outcomes.add(new Outcome(l.path, l.episodeIds(), null, "Failed to import: " + e.getMessage(), false));
+            return false;
+        }
+    }
+
+
+    /**
+     * Sends the files the new one replaces to the recycle bin, forgets them, and puts the staged file at its place
+     * (a rename in the same folder).
+     */
+    private List<EpisodeFile> replace(Series series, Local l, Path seriesPath, Path target, FileMover.Staged staged)
+            throws IOException {
+        List<EpisodeFile> replaced = files.byEpisode(List.of(series.id())).values().stream()
+                .filter(f -> f.episodeIds().stream().anyMatch(l.episodeIds()::contains)).distinct().toList();
+        for (EpisodeFile old : replaced) {
+            Path oldPath = seriesPath.resolve(old.relativePath());
+            recycleWithExtras(series, oldPath);
+            files.delete(old.id());
+            Map<String, String> data = new LinkedHashMap<>();
+            data.put("reason", "Upgrade");
+            history.record(HistoryService.EPISODE_FILE_DELETED, series.id(), old.episodeIds(),
+                    old.sceneName() != null ? old.sceneName() : ParserText.fileName(old.relativePath()), old.quality(),
+                    old.languages(), null, data);
+        }
+        if (staged != null) {
+            if (Files.exists(target)) {
+                recycleBin.recycle(target, binFolder(series, target));
+            }
+            Files.move(staged.to(), target, StandardCopyOption.ATOMIC_MOVE);
+        }
+        return replaced;
     }
 
     private String keep(Series series, Local l, Mode mode, String actor) {
@@ -804,23 +864,30 @@ public class EpisodeImporter {
             throw new IOException("The file name leaves the series' folder: " + relative);
         }
 
-        List<EpisodeFile> replaced = files.byEpisode(List.of(series.id())).values().stream()
-                .filter(f -> f.episodeIds().stream().anyMatch(l.episodeIds()::contains)).distinct().toList();
-        for (EpisodeFile old : replaced) {
-            Path oldPath = seriesPath.resolve(old.relativePath());
-            recycleWithExtras(series, oldPath);
-            files.delete(old.id());
-            Map<String, String> data = new LinkedHashMap<>();
-            data.put("reason", "Upgrade");
-            history.record(HistoryService.EPISODE_FILE_DELETED, series.id(), old.episodeIds(),
-                    old.sceneName() != null ? old.sceneName() : ParserText.fileName(old.relativePath()), old.quality(),
-                    old.languages(), null, data);
-        }
+        // The new file first goes next to its place under a hidden name (decision 196): only once it is all there
+        // do the files it replaces go to the recycle bin, so a failure, or a restart, half-way through a copy
+        // leaves the library as it was
         Files.createDirectories(target.getParent());
-        if (Files.exists(target) && !Files.isSameFile(target, l.path)) {
-            recycleBin.recycle(target, binFolder(series, target));
+        boolean inPlace = Files.exists(target) && Files.isSameFile(target, l.path);
+        FileMover.Staged staged = null;
+        if (!inPlace) {
+            Path partial = target.resolveSibling("." + target.getFileName() + ".partial");
+            Files.deleteIfExists(partial);
+            String tracked = download == null ? null : download.downloadId();
+            staged = mover.stage(l.path, partial, tracked == null ? null : n -> progress.moved(tracked, n));
         }
-        Files.move(l.path, target, StandardCopyOption.REPLACE_EXISTING);
+        List<EpisodeFile> replaced;
+        try {
+            replaced = replace(series, l, seriesPath, target, staged);
+        } catch (IOException | RuntimeException e) {
+            if (staged != null) {
+                staged.undo();
+            }
+            throw e;
+        }
+        if (staged != null) {
+            staged.finish();
+        }
 
         EpisodeFile file = new EpisodeFile(fileId, series.id(), season, l.episodeIds(),
                 seriesPath.relativize(target).toString().replace('\\', '/'), l.size, clock.instant(), l.sceneName,

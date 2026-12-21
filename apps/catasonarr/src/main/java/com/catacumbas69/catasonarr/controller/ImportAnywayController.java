@@ -8,9 +8,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -49,33 +49,27 @@ public class ImportAnywayController {
     }
 
     /**
-     * Imports the files chosen, whatever they were rejected for; an existing file goes to the recycle bin, as for an
-     * upgrade. Audited ({@code download.importStarted} with {@code anyway}, {@code episodefile.imported} with
+     * Starts importing the files chosen, whatever they were rejected for, in the background: {@code 202} at once, as
+     * moving them can take minutes; an existing file goes to the recycle bin, as for an upgrade. The queue shows how
+     * it went. Audited ({@code download.importStarted} with {@code anyway}, {@code episodefile.imported} with
      * {@code importedAnyway}).
      *
      * @param downloadId the download's hash
      * @param body {@code {"files": [{"file": "...", "episodeIds": [...]}]}}
      * @param principal who
      * @param request the request
-     * @return what happened to each file: {@code file}, {@code episodeIds}, {@code imported}, {@code rejection}
+     * @return {@code {"files": n}}, the number of files being imported
      */
-    @Operation(summary = "Import chosen files anyway")
+    @Operation(summary = "Import chosen files anyway, in the background")
     @PostMapping("/api/v1/queue/import/{downloadId}")
-    public List<Map<String, Object>> importAnyway(@PathVariable String downloadId,
-                                                  @RequestBody Map<String, List<EpisodeImporter.Choice>> body,
-                                                  Principal principal, HttpServletRequest request) {
+    public ResponseEntity<Map<String, Object>> importAnyway(@PathVariable String downloadId,
+                                                            @RequestBody Map<String, List<EpisodeImporter.Choice>> body,
+                                                            Principal principal, HttpServletRequest request) {
         List<EpisodeImporter.Choice> files = body.getOrDefault("files", List.of());
         if (files.isEmpty()) {
             throw new BadRequestException("files", "Choose at least one file");
         }
-        return downloads.importAnyway(downloadId, files, RequestActor.of(principal, request)).stream()
-                .map(o -> {
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("file", o.path().getFileName().toString());
-                    m.put("episodeIds", o.episodeIds());
-                    m.put("imported", o.imported());
-                    m.put("rejection", o.rejection());
-                    return m;
-                }).toList();
+        downloads.startImportAnyway(downloadId, files, RequestActor.of(principal, request));
+        return ResponseEntity.accepted().body(Map.of("files", files.size()));
     }
 }

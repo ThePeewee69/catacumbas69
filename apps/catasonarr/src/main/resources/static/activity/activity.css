@@ -54,7 +54,7 @@ code.api-key {
 
 /* Queue: the filter over every column (orch.md decision 186) */
 .queue-text-filter {
-  flex: 0 1 16rem;
+  flex: 0 1 13rem;
   width: auto;
 }
 
@@ -90,8 +90,31 @@ code.api-key {
 }
 
 .queue-series-filter {
-  flex: 0 1 14rem;
+  flex: 0 1 11rem;
   width: auto;
+}
+
+/* Queue: the toolbar's buttons are icons, so it stays on one line (orch.md decision 196) */
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  padding: 0;
+}
+
+.icon-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.queue-batch .muted {
+  white-space: nowrap;
 }
 
 /* Import anyway: a blocked download's files and why each was rejected (orch.md decision 193) */

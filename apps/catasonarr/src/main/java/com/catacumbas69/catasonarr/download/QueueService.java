@@ -16,6 +16,7 @@ import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.decision.ReleaseMatcher;
 import com.catacumbas69.catasonarr.decision.RemoteEpisode;
+import com.catacumbas69.catasonarr.media.ImportProgress;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.PendingRelease;
@@ -76,6 +77,7 @@ public class QueueService {
     private final DownloadService downloads;
     private final DownloadClientService clients;
     private final Clock clock;
+    private final ImportProgress importing;
 
     /**
      * Creates the service.
@@ -90,12 +92,13 @@ public class QueueService {
      * @param downloads grabs a held-back release
      * @param clients the download clients' names
      * @param clock the time
+     * @param importing how far each download's import has got (decision 196)
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public QueueService(TrackedDownloadService tracked, PendingReleaseService pending, Library library,
                         EpisodeFileService files, ProfileService profiles, ReleaseMatcher matcher,
                         CustomFormatCalculator formats, DownloadService downloads, DownloadClientService clients,
-                        Clock clock) {
+                        Clock clock, ImportProgress importing) {
         this.tracked = tracked;
         this.pending = pending;
         this.library = library;
@@ -106,6 +109,7 @@ public class QueueService {
         this.downloads = downloads;
         this.clients = clients;
         this.clock = clock;
+        this.importing = importing;
     }
 
     /**
@@ -340,6 +344,9 @@ public class QueueService {
         r.put("status", tracked.unavailable(item.clientId()) ? "downloadClientUnavailable" : item.status());
         r.put("trackedDownloadStatus", t.status);
         r.put("trackedDownloadState", t.state);
+        // How far its import has got, for the queue's bar (decision 196)
+        importing.of(item.downloadId()).ifPresent(p -> r.put("importProgress", Map.of("percent", p.percent(),
+                "file", p.file(), "files", p.files(), "name", p.name())));
         r.put("statusMessages", t.messages.stream().map(m -> Map.of("title", m.title(), "messages", m.messages()))
                 .toList());
         if ("failed".equals(item.status()) && item.message() != null) {

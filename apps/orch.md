@@ -842,6 +842,9 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-17, imports with a bar, in a safe order, never blocking** (decision 196): copies between the NAS's
+  volumes in chunks on a thread of their own, the percentage in the queue's row, the old file to the bin only once
+  the new one is whole; the queue's toolbar on one line, its buttons icons.
 - **2026-12-17, compact object headers** (decision 195): `-XX:+UseCompactObjectHeaders` in the four apps'
   `JAVA_TOOL_OPTIONS`, once they run Java 25; heap compared before and after in Grafana.
 - **2026-12-17, Java 25** (decision 194): every app on Java 25 and Spring Boot 3.5.16; a virtual thread blocked
@@ -3228,8 +3231,12 @@ Catasonarr (2026-11-21):
      series' page (Hugo); (e) **not kept** (Hugo): like *Filter*, it stays while the queue is read again and is
      cleared once another page is opened. Decided on my own, to be confirmed: the API is Catasonarr's own `GET` and
      `POST /api/v1/queue/import/{downloadId}` (`{"files": [{"file", "episodeIds"}]}`; a file is named by its path
-     inside the download); it waits for a refresh that is running, so a file is never imported twice; the import
-     runs in the grab's flow, as an automatic one, and is audited: `download.importStarted` by who chose, with
+     inside the download); it waits for a refresh that is running, so a file is never imported twice; the `POST`
+     answers `202` at once and the import runs in the background, one at a time per download (Hugo saw *Import*
+     do nothing: twelve 630 MB files moved between the NAS's volumes take minutes, beyond the route's 5 min; the
+     button now says *Importing N files…* until Catasonarr accepts, the queue shows how it went, and the log has
+     `Import anyway of … asked by …` and `… done: N imported, M not`); the import runs in the grab's flow, as an
+     automatic one, and is audited: `download.importStarted` by who chose, with
      `anyway: true` and the files, `episodefile.imported` with `importedAnyway` (the rejection passed over), then
      `download.imported` by who chose when every episode is in; a file that cannot be read is never imported;
      one episode per file can be chosen (a multi-episode file keeps its match); the files not ticked stay in the
@@ -3262,3 +3269,24 @@ Catasonarr (2026-11-21):
      before and after, per app: `jvm_memory_used_bytes{area="heap"}` and the live data after a full GC
      (`jvm_gc_live_data_size_bytes`), and the container's working set. Decided on my own, to be confirmed: the four
      apps at once, not one first.
+
+196. **Imports: a bar, a safe order, never blocking; the queue's toolbar on one line.** Hugo: *Import* did nothing,
+     then Catasonarr died; and while it imports there should be a bar with its percentage; and the queue's toolbar
+     took two lines. What most likely happened: twelve 630 MB files were moved from `/downloads` to `/data`, two NFS volumes of
+     the NAS, so each move is a copy of the whole file in one native call (`Files.move`), on a virtual thread,
+     which kept Catasonarr's only carrier thread (one CPU) until it ended; the request waited (no sign on the
+     page), and the pod stopped answering. With his answers: (a) **a bar in the queue's row** of a download being
+     imported, in the Progress column: its percentage of the bytes of all its files and *Importing · file 3 of 12*;
+     the queue is read every 3 s while one is; (b) **for every import**, automatic ones too; (c) **the three
+     fixes**: the copy runs on a **platform thread** of its own (`catasonarr-copy`), the import only waits for it;
+     it is **made in 8 MiB chunks** (`FileMover`, telling `ImportProgress` how far it got); and **in a safe order**:
+     the new file is copied next to its place under a hidden name (`.<name>.partial`), only then do the files it
+     replaces go to the recycle bin, then the new one is renamed to its place, then the original is deleted from
+     the download; a failure or a restart half-way leaves the library as it was (before, the old file went to the
+     bin first); the same volume is a rename, as before; the recycle bin moves through `FileMover` too, in case
+     it is on another volume; (d) the toolbar: *Select a series…* is gone (filter the series and tick all), the
+     buttons are **icons** with their words as tooltip (refresh, RSS, only these series, grab, remove, clear), and
+     *Filter* and the series list are narrower: one line from 1280 px. Decided on my own, to be confirmed: one
+     copy at a time (imports already are); *Import anyway* runs on a platform thread too and answers `202`
+     (decision 193); the bar is the shared `progressBar` (decision 172); a copy keeps the file's modification
+     time.

@@ -78,6 +78,41 @@ function queueText(q) {
     .toLowerCase();
 }
 
+/** The queue toolbar's icons (orch.md decision 196): lines drawn like the sidebar's. */
+const QUEUE_ICONS = {
+  refresh: ['M20 11a8 8 0 0 0-14.3-4.9L4 8', 'M4 4v4h4', 'M4 13a8 8 0 0 0 14.3 4.9L20 16', 'M20 20v-4h-4'],
+  rss: ['M5 19h.01', 'M5 12a7 7 0 0 1 7 7', 'M5 5a14 14 0 0 1 14 14'],
+  only: ['M4 5h16l-6 7v6l-4 2v-8z'],
+  grab: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+  remove: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6M14 11v6'],
+  clear: ['M6 6l12 12', 'M18 6L6 18'],
+};
+
+/**
+ * A button that shows only an icon; its words are the tooltip and what a screen reader says.
+ *
+ * @param {string} icon a key of QUEUE_ICONS
+ * @param {string} tip what it does
+ * @param {Function} onclick what it does when clicked
+ * @param {string} [className] e.g. danger
+ * @returns {HTMLButtonElement} the button
+ */
+function iconButton(icon, tip, onclick, className = '') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  QUEUE_ICONS[icon].forEach((d) => {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  });
+  return el(
+    'button',
+    { type: 'button', className: `icon-button ${className}`.trim(), tip, onclick, 'aria-label': tip },
+    [svg],
+  );
+}
+
 /** The queue's filter: kept while the queue is read again, empty once another page is opened (decision 186). */
 let queueFilterText = '';
 
@@ -155,10 +190,22 @@ async function queueView(tabs) {
         el('div', { textContent: state }),
         ...messages.map((m) => el('div', { className: 'muted small', textContent: m })),
       ]),
-      el('td', {}, [
-        el('div', { className: 'progress', title: `${done}%` }, [el('span', { style: `width:${done}%` })]),
-        el('div', { className: 'muted small', textContent: `${done}% of ${bytes(q.size)}` }),
-      ]),
+      el(
+        'td',
+        {},
+        q.importProgress
+          ? // Being imported (orch.md decision 196): how far, and which file
+            [
+              progressBar(
+                q.importProgress.percent,
+                `Importing · file ${q.importProgress.file} of ${q.importProgress.files}`,
+              ),
+            ]
+          : [
+              el('div', { className: 'progress', title: `${done}%` }, [el('span', { style: `width:${done}%` })]),
+              el('div', { className: 'muted small', textContent: `${done}% of ${bytes(q.size)}` }),
+            ],
+      ),
       el('td', { textContent: q.timeleft || '—' }),
       el('td', { textContent: [q.downloadClient, q.indexer].filter(Boolean).join(' · ') }),
       el('td', { className: 'actions' }, [
@@ -221,20 +268,8 @@ async function queueView(tabs) {
     .forEach((id) => {
       queueFilterSeries.delete(id);
     });
-  const seriesPick = el('select', { tip: 'Tick every item of a series' }, [
-    el('option', { value: '', textContent: 'Select a series…' }),
-    ...seriesInQueue.map(([id, title]) => el('option', { value: String(id), textContent: title })),
-  ]);
-  seriesPick.setAttribute('aria-label', 'Tick every item of a series');
-  seriesPick.addEventListener('change', () => {
-    shown()
-      .filter((q) => String(q.seriesId) === seriesPick.value)
-      .forEach((q) => queueSelected.add(q.id));
-    seriesPick.value = '';
-    showSelection();
-  });
   const count = el('span', { className: 'muted' });
-  const grabSelected = button('Grab selected', 'Grab the ticked held-back releases now, without waiting', async () => {
+  const grabSelected = iconButton('grab', 'Grab the ticked held-back releases now, without waiting', async () => {
     const held = selected().filter((q) => !q.downloadId);
     try {
       await api('POST', '/api/v3/queue/grab/bulk', { ids: held.map((q) => q.id) });
@@ -245,18 +280,18 @@ async function queueView(tabs) {
       toast(e.message, true);
     }
   });
-  const removeSelected = button(
-    'Remove selected…',
+  const removeSelected = iconButton(
+    'remove',
     'Remove the ticked items from the queue; asks what else to do',
     () => removeFromQueue(selected()),
     'danger',
   );
-  const clearSelection = button('Clear', 'Untick every item', () => {
+  const clearSelection = iconButton('clear', 'Untick every item', () => {
     queueSelected.clear();
     showSelection();
   });
   // Only the series of the ticked items (orch.md decision 193)
-  const onlyTheseSeries = button('Only these series', 'Show only the series of the ticked items', () =>
+  const onlyTheseSeries = iconButton('only', 'Show only the series of the ticked items', () =>
     filterSeries([
       ...new Set(
         selected()
@@ -352,24 +387,17 @@ async function queueView(tabs) {
   showSeriesFilter();
   draw();
   const toolbar = el('div', { className: 'toolbar' }, [
-    button('Refresh', 'Read the download clients now (done every minute anyway)', async () => {
+    iconButton('refresh', 'Read the download clients now (done every minute anyway)', async () => {
       await command({ name: 'RefreshMonitoredDownloads' }, 'Reading the clients');
       setTimeout(route, 2000);
     }),
-    button('RSS sync', 'Read every indexer’s newest releases now and grab what is wanted', () =>
+    iconButton('rss', 'RSS sync: read every indexer’s newest releases now and grab what is wanted', () =>
       command({ name: 'RssSync' }, 'RSS sync'),
     ),
     filter,
     seriesFilter,
     total,
-    el('span', { className: 'queue-batch' }, [
-      seriesPick,
-      count,
-      onlyTheseSeries,
-      grabSelected,
-      removeSelected,
-      clearSelection,
-    ]),
+    el('span', { className: 'queue-batch' }, [count, onlyTheseSeries, grabSelected, removeSelected, clearSelection]),
   ]);
   showSelection();
   // Read again while someone types in the filter: it keeps its focus and caret
@@ -404,7 +432,9 @@ async function queueView(tabs) {
     }
   };
   clearTimeout(queueTimer);
-  queueTimer = setTimeout(tick, 20000);
+  // Every 3 s while a download is being imported, for its bar (orch.md decision 196)
+  const importing = data.records.some((q) => q.importProgress || q.trackedDownloadState === 'importing');
+  queueTimer = setTimeout(tick, importing ? 3000 : 20000);
 }
 
 /**
@@ -568,28 +598,26 @@ async function importAnyway(q) {
       unmatched.pick.focus();
       return;
     }
+    // Catasonarr accepts at once and imports in the background: moving gigabytes takes minutes
+    importButton.disabled = true;
+    importButton.textContent = `Importing ${chosen.length} file${chosen.length === 1 ? '' : 's'}…`;
     try {
-      const outcomes = await api('POST', `/api/v1/queue/import/${encodeURIComponent(q.downloadId)}`, {
+      await api('POST', `/api/v1/queue/import/${encodeURIComponent(q.downloadId)}`, {
         files: chosen.map((r) => ({ file: r.f.file, episodeIds: r.pick.value ? [Number(r.pick.value)] : [] })),
       });
-      const done = outcomes.filter((o) => o.imported).length;
-      const failed = outcomes.filter(
-        (o) => !o.imported && o.rejection && o.rejection !== 'Not chosen in Import anyway',
-      );
       dialog.close();
-      if (failed.length) {
-        toast(
-          `Imported ${done} of ${chosen.length}: ${failed.map((o) => `${o.file}: ${o.rejection}`).join('; ')}`,
-          true,
-        );
-      } else {
-        toast(done === 1 ? 'Imported' : `Imported ${done} files`);
-      }
+      toast(
+        `Importing ${chosen.length} file${chosen.length === 1 ? '' : 's'} in the background; ` +
+          'the queue shows when they are in',
+      );
       route();
     } catch (e) {
+      importButton.disabled = false;
+      importButton.textContent = 'Import';
       toast(e.message, true);
     }
   };
+  const importButton = button('Import', 'Import the ticked files anyway, in the background', go, 'danger');
   const dialog = modal(
     `Import ${q.title}`,
     [
@@ -619,7 +647,7 @@ async function importAnyway(q) {
         : el('p', { className: 'empty', textContent: 'The download has no video file.' }),
       el('div', { className: 'browser-actions' }, [
         button('Cancel', 'Close without importing', () => dialog.close()),
-        files.length ? button('Import', 'Import the ticked files anyway', go, 'danger') : null,
+        files.length ? importButton : null,
       ]),
     ],
     'import-anyway-dialog',

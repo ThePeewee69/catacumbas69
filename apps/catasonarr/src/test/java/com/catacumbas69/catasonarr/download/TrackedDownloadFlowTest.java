@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.download;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -17,6 +18,7 @@ import com.catacumbas69.catarr.download.DownloadClientService;
 import com.catacumbas69.catarr.download.TorrentClient;
 import com.catacumbas69.catarr.model.DownloadClient;
 import com.catacumbas69.catarr.model.QualityProfile;
+import com.catacumbas69.catarr.service.BadRequestException;
 import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catarr.service.Flow;
 import com.catacumbas69.catasonarr.decision.CustomFormatCalculator;
@@ -210,6 +212,32 @@ class TrackedDownloadFlowTest {
         assertThat(told.get(0).details()).containsEntry("anyway", true).containsEntry("files", List.of("a.mkv"));
         verify(events).action(eq("download"), eq("imported"), anyString(), eq("peewee69"), anyMap());
         verify(torrents).remove(client, HASH, true);
+    }
+
+    @Test
+    void startImportAnyway_runsInTheBackground_andNeverTwiceAtOnce() throws Exception {
+        // Moving gigabytes between the NAS's volumes outlasts a request: 202 at once, one import at a time
+        grabbedIn("flow-7");
+        when(torrents.items(client)).thenReturn(List.of(item("completed")));
+        when(importer.importDownload(eq(series), eq(folder), any(), anyString())).thenReturn(List.of(
+                new EpisodeImporter.Outcome(folder.resolve("a.mkv"), List.of(9), null, "Not an upgrade", false)));
+        service.refresh();
+        when(clients.find(1)).thenReturn(java.util.Optional.of(client));
+        java.util.concurrent.CountDownLatch moving = new java.util.concurrent.CountDownLatch(1);
+        List<EpisodeImporter.Choice> choices = List.of(new EpisodeImporter.Choice("a.mkv", List.of()));
+        when(importer.importChosen(eq(series), eq(folder), any(), eq(choices), eq("peewee69"))).thenAnswer(i -> {
+            moving.await();
+            return List.of(new EpisodeImporter.Outcome(folder.resolve("a.mkv"), List.of(9), "/tv/a.mkv", null,
+                    false));
+        });
+
+        service.startImportAnyway(HASH, choices, "peewee69");
+
+        assertThatThrownBy(() -> service.startImportAnyway(HASH, choices, "peewee69"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("being imported already");
+        moving.countDown();
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(() ->
+                verify(events).action(eq("download"), eq("imported"), anyString(), eq("peewee69"), anyMap()));
     }
 
     private void grabbedIn(String trackingId) {

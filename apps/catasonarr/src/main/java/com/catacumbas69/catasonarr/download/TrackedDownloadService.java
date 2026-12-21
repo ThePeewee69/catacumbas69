@@ -84,6 +84,8 @@ public class TrackedDownloadService implements QueueView {
     private final Map<String, TrackedDownload> tracked = new ConcurrentHashMap<>();
     private final Set<Integer> unavailable = ConcurrentHashMap.newKeySet();
     private final ReentrantLock refreshing = new ReentrantLock();
+    /** The downloads being imported anyway, so one is never started twice (orch.md decision 193). */
+    private final Set<String> importingAnyway = ConcurrentHashMap.newKeySet();
 
     /**
      * Creates the service.
@@ -474,6 +476,37 @@ public class TrackedDownloadService implements QueueView {
         TrackedDownload t = importable(downloadId);
         DownloadClient client = clients.find(t.item.clientId()).orElse(null);
         return importer.preview(t.series, Path.of(t.item.outputPath()), downloadOf(t, client));
+    }
+
+    /**
+     * Starts importing the files chosen in the Import anyway window in the background, and returns at once: moving
+     * gigabytes between the NAS's volumes takes minutes, longer than a request may wait (orch.md decision 193). The
+     * queue shows the download importing, then imported, or blocked with why each file was not.
+     *
+     * @param downloadId the download's hash
+     * @param choices the files chosen, with their episodes when chosen by hand
+     * @param actor who chose
+     * @throws BadRequestException if the download cannot be imported, or is being imported anyway already
+     */
+    public void startImportAnyway(String downloadId, List<EpisodeImporter.Choice> choices, String actor) {
+        importable(downloadId);
+        if (!importingAnyway.add(downloadId)) {
+            throw new BadRequestException(null, "The download is being imported already");
+        }
+        LOG.info("Import anyway of {} asked by {}: {} file(s)", downloadId, actor, choices.size());
+        Thread.ofPlatform().name("import-anyway").daemon(true).start(() -> {
+            try {
+                List<EpisodeImporter.Outcome> outcomes = importAnyway(downloadId, choices, actor);
+                LOG.info("Import anyway of {} done: {} imported, {} not", downloadId,
+                        outcomes.stream().filter(EpisodeImporter.Outcome::imported).count(),
+                        outcomes.stream().filter(o -> !o.imported()
+                                && !EpisodeImporter.NOT_CHOSEN.equals(o.rejection())).count());
+            } catch (RuntimeException e) {
+                LOG.warn("Import anyway of {} failed: {}", downloadId, e.getMessage());
+            } finally {
+                importingAnyway.remove(downloadId);
+            }
+        });
     }
 
     /**

@@ -34,6 +34,7 @@ public class RecycleBin {
     private final SettingsService settings;
     private final CatarrEvents events;
     private final Clock clock;
+    private final FileMover mover;
 
     /**
      * Creates the recycle bin.
@@ -41,11 +42,13 @@ public class RecycleBin {
      * @param settings where it is and how long files stay
      * @param events events
      * @param clock the time
+     * @param mover moves a file to the bin, in chunks when the bin is on another volume (decision 196)
      */
-    public RecycleBin(SettingsService settings, CatarrEvents events, Clock clock) {
+    public RecycleBin(SettingsService settings, CatarrEvents events, Clock clock, FileMover mover) {
         this.settings = settings;
         this.events = events;
         this.clock = clock;
+        this.mover = mover;
     }
 
     /**
@@ -79,7 +82,7 @@ public class RecycleBin {
         Path folder = subfolder == null || subfolder.isBlank() ? Path.of(bin) : Path.of(bin).resolve(subfolder);
         Files.createDirectories(folder);
         Path target = free(folder.resolve(file.getFileName().toString()));
-        Files.move(file, target);
+        mover.move(file, target);
         Files.setLastModifiedTime(target, FileTime.from(clock.instant()));
         LOG.info("Moved {} to the recycle bin: {}", file, target);
     }
