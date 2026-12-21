@@ -4,6 +4,7 @@ import com.catacumbas69.catarr.imdb.ImdbDatasets;
 import com.catacumbas69.catarr.model.ImdbTitle;
 import com.catacumbas69.catarr.service.BadRequestException;
 import com.catacumbas69.catasonarr.media.EpisodeImporter;
+import com.catacumbas69.catasonarr.media.IgnoredFiles;
 import com.catacumbas69.catasonarr.media.RecycleBin;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
@@ -39,6 +40,7 @@ public class ImdbPreview {
     private final ImdbDatasets datasets;
     private final RecycleBin recycleBin;
     private final MetadataService metadata;
+    private final IgnoredFiles ignored;
 
     /**
      * Creates the preview.
@@ -48,10 +50,12 @@ public class ImdbPreview {
      * @param datasets IMDb's files
      * @param recycleBin what is in the recycle bin (left out of the folder's files)
      * @param metadata TVmaze, for the way back to its numbering
+     * @param ignored the files that are no episodes (orch.md decision 206), left out
      */
     public ImdbPreview(EpisodeService episodes, EpisodeFileService files, ImdbDatasets datasets,
-                       RecycleBin recycleBin, MetadataService metadata) {
+                       RecycleBin recycleBin, MetadataService metadata, IgnoredFiles ignored) {
         this.metadata = metadata;
+        this.ignored = ignored;
         this.episodes = episodes;
         this.files = files;
         this.datasets = datasets;
@@ -151,8 +155,10 @@ public class ImdbPreview {
         renumbered.values().forEach(e -> imdbNumbers.add(e.seasonNumber() + "x" + e.episodeNumber()));
         imdbOnly.forEach(e -> imdbNumbers.add(e.seasonNumber() + "x" + e.episodeNumber()));
         List<Map<String, Object>> out = new ArrayList<>();
+        Set<String> skip = ignored.of(s.id());
         for (Path p : EpisodeImporter.videoFiles(folder)) {
-            if (linked.contains(p.normalize().toString()) || recycleBin.contains(p)) {
+            if (linked.contains(p.normalize().toString()) || recycleBin.contains(p)
+                    || IgnoredFiles.ignored(s, skip, p)) {
                 continue;
             }
             String relative = folder.relativize(p).toString();

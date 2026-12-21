@@ -175,6 +175,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127), and Grafana's address, for the error card (decision 129); not Sonarr's version |
 | `GET /api/v1/notices`, `PUT /api/v1/notices` | catarr's, for Settings → General → Notices and a notice's *Notify* switch (decision 198): the kinds of change seen and those not told (`<entity>.<action>@<user\|apiKey\|app>`); setting them is audited (`notices.changed`); Dex session only |
 | `GET /api/v1/imdb`, `POST /api/v1/imdb/check`, `PUT /api/v1/omdb`, `POST /api/v1/omdb/test` | catarr's, for Settings → General → IMDb (decision 200): where IMDb's files stand, check them now (on their own thread), OMDb's key (tested, then kept; never in an answer: `********`; audited `omdb.saved`) and today's requests; Dex session only |
+| `GET /api/v1/series/{id}/files/unrecognised`, `POST /api/v1/series/{id}/files/import`, `PUT /api/v1/series/{id}/files/ignored` | Catasonarr's own, Import files… (decision 206): the folder's files no episode has, each with a guess (`episodeIds`, `how`), and those ignored; import the chosen ones where they are (`{"files": [{"file", "episodeIds"}], "rename": true}`, 202, in the background); set the files ignored (audited) |
 | `GET /api/v1/series/{id}/imdb/preview` | Catasonarr's own (decision 203): what numbering the series as IMDb would do (or back as TVmaze), changing nothing: each episode now and then, its file and whether its name fits, the folder's files that fit no episode and whether they would |
 | `GET /api/v1/series/{id}/imdb`, `PUT /api/v1/series/{id}/imdb/numbering` | Catasonarr's own (decision 200): a series' IMDb rating, the values and episodes that came from IMDb (with their ratings), the seasons IMDb numbers otherwise; numbering as IMDb or TVmaze (`{"numbering": "imdb"}`, audited `series.numberingChanged`, then refreshed) |
 | `POST /api/v1/plex/auth`, `GET /api/v1/plex/auth/{id}` | Catasonarr's own, for Settings → Plex's *Authenticate with Plex.tv* (decision 126): a PIN from plex.tv and its sign-in page, then whether the sign-in ended; through the Dex session only; the token is kept in MongoDB and never in an answer |
@@ -351,7 +352,12 @@ series is no other's: its files are **not recognised** (named in a way Catasonar
 *Compare numbering…* instead of *Fix match…*, and Sonarr's health check says it apart. A rescan reads such names
 too: in a season folder, the season and episode written together after the series' name (`Season #1/Allo Allo -
 101 - The Fallen Madonna.avi` is S01E01; `Season #1` is a season folder like `Season 1`), else the episode's
-title in the name (specials included), when it means one episode.
+title in the name (specials included), when it means one episode. **Import files…** (decision 206, on the series'
+line of files not recognised, in the Library check and in *Compare numbering…*) lists the folder's files no episode
+has, each with its episode guessed (changeable), and imports the ticked ones where they are with their episodes
+(renamed to the series' format when *Rename* is ticked, as it is at first); **Ignore** marks a file as no episode
+(an extra, a trailer): a rescan leaves it and it counts in no check (`catasonarr_ignoredfiles`, backed up, audited
+`series.filesIgnored`).
 
 **After a change, the files** (decision 177): a new series type, season folders on or off, or a Fix match asks whether
 to **move the files to their season folders** (names kept) and whether to **rename** them; each shows first what it
@@ -367,7 +373,8 @@ the folders*; decision 204), *Upgrades…*, *Monitoring…* and *Rename…*. Wan
 **Backups** (decision 171): **System → Backups** lists Catasonarr's own backups, in the NAS folder
 `/volume1/Backups/meloes/catasonarr` (mounted at `/backups`): its settings (quality definitions and profiles, custom
 formats, delay and release profiles, tags, root folders, remote path mappings, indexers, Jackett, download clients,
-Plex, the calendar's feed, the notices, OMDb's key and the series numbered as IMDb, naming and every setting), its library (series, episodes, files) and its history
+Plex, the calendar's feed, the notices, OMDb's key, the series numbered as IMDb and the files ignored, naming and
+every setting), its library (series, episodes, files) and its history
 (history, blocklist, torrents), with the ids' counters; one gzipped line of MongoDB's extended JSON per record. Made
 every day by the backup of meloes (decision 170, with the API key), with **Backup now**, and before every load; the
 newest 20 and the first of each of the last 6 months are kept. **Download** saves one on the computer: it holds every

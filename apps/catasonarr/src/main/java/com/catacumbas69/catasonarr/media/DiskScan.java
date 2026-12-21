@@ -88,6 +88,7 @@ public class DiskScan {
     private final CatarrEvents events;
     private final TorrentLedger ledger;
     private final MatchSuspects suspects;
+    private final IgnoredFiles ignored;
 
     /**
      * Creates the scanner.
@@ -102,11 +103,12 @@ public class DiskScan {
      * @param events events
      * @param ledger the torrents Catasonarr saw, to find the flow of a file found on disk
      * @param suspects the series that may be in another series' folder (decision 176)
+     * @param ignored the files that are no episodes, left alone (decision 206)
      */
     @SuppressWarnings("checkstyle:parameternumber")
     public DiskScan(EpisodeFileService files, EpisodeService episodes, EpisodeImporter importer,
                     MediaInfoReader reader, HistoryService history, SettingsService settings, RecycleBin recycleBin,
-                    CatarrEvents events, TorrentLedger ledger, MatchSuspects suspects) {
+                    CatarrEvents events, TorrentLedger ledger, MatchSuspects suspects, IgnoredFiles ignored) {
         this.files = files;
         this.episodes = episodes;
         this.importer = importer;
@@ -117,6 +119,7 @@ public class DiskScan {
         this.events = events;
         this.ledger = ledger;
         this.suspects = suspects;
+        this.ignored = ignored;
     }
 
     /**
@@ -142,8 +145,10 @@ public class DiskScan {
                 LOG.warn("Unable to create {}: {}", folder, e.getMessage());
             }
         }
+        // The files ignored (no episodes, decision 206) are left alone: not imported, not counted
+        Set<String> skip = ignored.of(series.id());
         List<Path> onDisk = Files.isDirectory(folder) ? EpisodeImporter.videoFiles(folder).stream()
-                .filter(p -> !recycleBin.contains(p)).toList() : List.of();
+                .filter(p -> !recycleBin.contains(p) && !IgnoredFiles.ignored(series, skip, p)).toList() : List.of();
 
         Map<String, EpisodeFile> known = new HashMap<>();
         int removed = 0;

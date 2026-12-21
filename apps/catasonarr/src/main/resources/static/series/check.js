@@ -87,6 +87,11 @@ async function libraryCheckView(tabs) {
                   el('td', { className: 'muted', textContent: x.why, tip: (x.examples || []).join('\n') }),
                   el('td', { className: 'actions' }, [
                     x.unrecognised
+                      ? button('Import files…', 'Choose the episode of each file not recognised, and import it', () =>
+                          importFilesDialog({ id: x.seriesId, title: x.title }),
+                        )
+                      : null,
+                    x.unrecognised
                       ? button(
                           'Compare numbering…',
                           'Each episode beside its file, and the files that fit no episode',

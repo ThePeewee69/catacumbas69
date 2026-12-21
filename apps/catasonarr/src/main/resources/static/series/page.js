@@ -518,6 +518,14 @@ async function numberingPreview(s, imdb) {
     unlinked.length
       ? el('section', {}, [
           el('h3', { textContent: 'Files that fit no episode now' }),
+          button(
+            'Import files…',
+            'Choose the episode of each, and import it where it is (orch.md decision 206)',
+            () => {
+              dialog.close();
+              importFilesDialog(s);
+            },
+          ),
           el(
             'ul',
             { className: 'numbering-unlinked' },

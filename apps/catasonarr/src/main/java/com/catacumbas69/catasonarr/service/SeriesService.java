@@ -7,6 +7,7 @@ import com.catacumbas69.catarr.service.QualityService;
 import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catarr.service.Titles;
 import com.catacumbas69.catasonarr.media.MediaCoverService;
+import com.catacumbas69.catasonarr.media.IgnoredFiles;
 import com.catacumbas69.catasonarr.metadata.EpisodeInfo;
 import com.catacumbas69.catasonarr.metadata.ImdbSource;
 import com.catacumbas69.catasonarr.metadata.MetadataService;
@@ -142,6 +143,7 @@ public class SeriesService {
     private final Clock clock;
     private final MediaCoverService covers;
     private final ImdbSource imdb;
+    private final IgnoredFiles ignoredFiles;
 
     /**
      * Creates the service.
@@ -157,10 +159,12 @@ public class SeriesService {
      * @param clock the time
      * @param covers the pictures kept (orch.md decision 128)
      * @param imdb IMDb, the second source (orch.md decision 200)
+     * @param ignoredFiles the files that are no episodes (orch.md decision 206), forgotten with the series
      */
     public SeriesService(MongoTemplate mongo, Sequences sequences, MetadataService metadata, EpisodeService episodes,
                          QualityService quality, RootFolderService rootFolders, NamingService naming,
-                         CatarrEvents events, Clock clock, MediaCoverService covers, ImdbSource imdb) {
+                         CatarrEvents events, Clock clock, MediaCoverService covers, ImdbSource imdb,
+                         IgnoredFiles ignoredFiles) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.metadata = metadata;
@@ -172,6 +176,7 @@ public class SeriesService {
         this.clock = clock;
         this.covers = covers;
         this.imdb = imdb;
+        this.ignoredFiles = ignoredFiles;
     }
 
     /**
@@ -565,6 +570,7 @@ public class SeriesService {
         events.change("series", "deleted", subject(series), actor, details, null);
         covers.deleted(id);
         imdb.forget(id);
+        ignoredFiles.forget(id);
         LOG.info("Series deleted: {} (files deleted: {}) by {}", subject(series), deleted, actor);
     }
 

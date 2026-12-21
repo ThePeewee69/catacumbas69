@@ -386,6 +386,12 @@ function suspectBanner(s, suspect) {
   if (suspect.unrecognised) {
     return el('div', { className: 'suspect-banner', 'data-testid': 'suspect-banner' }, [
       el('span', { textContent: `⚠ ${suspect.why}.`, tip: (suspect.examples || []).join('\n') }),
+      button(
+        'Import files…',
+        'Choose the episode of each file not recognised, and import it where it is',
+        () => importFilesDialog(s),
+        'primary',
+      ),
       button('Compare numbering…', 'Each episode beside its file, and the files that fit no episode', () =>
         openNumberingPreview(s),
       ),

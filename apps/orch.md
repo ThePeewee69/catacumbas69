@@ -842,6 +842,8 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-21, Import files…** (decision 206): a series' files not recognised, imported by hand with their episode
+  where they are (renamed if ticked), or ignored as no episodes.
 - **2026-12-21, names Catasonarr did not read** (decision 205): `Season #1/Allo Allo - 101 - Title.avi` and titles in
   names are read; IMDb's episodes paired by title, then day, then order; files not recognised are not "another
   series' folder".
@@ -3455,3 +3457,17 @@ Catasonarr (2026-11-21):
      paired otherwise is the only *numbered otherwise* (one with fewer episodes on IMDb is not); numbered as IMDb, an
      episode IMDb does not know follows the one before it; the manual choice of files (an *Import…* for them) is
      not made yet.
+
+206. **Import files….** For the files a rescan still does not recognise (decision 205). With Hugo's answers: (a)
+     **Import files…** on the series' line of files not recognised, in the Library check and in *Compare
+     numbering…*: each file of the folder no episode has, with its size and **its episode guessed** (its name read,
+     the "101" in a season folder, the episode's title in it; changeable in a list by season), ticked when guessed;
+     the ticked ones are **imported where they are** with their episodes, in the background, an episode's file
+     already there going to the recycle bin as for an upgrade (`EpisodeImporter.importInFolderChosen`, audited as
+     any import, `importedAnyway: Chosen by hand`); (b) **renamed to the series' format once imported** when
+     *Rename to the series' format* is ticked (it is at first), as Rename… does; (c) **Ignore**: a file that is no
+     episode (an extra, a trailer) is left alone by a rescan and counts in no Library check; the window lists those
+     ignored with *Not ignored* (`catasonarr_ignoredfiles`, backed up, audited `series.filesIgnored`). Decided on my
+     own, to be confirmed: one episode a file chosen in the list (a guess of two, e.g. S01E01-E02, is kept as is);
+     an episode that has a file says so in the list; Ignore and Not ignored apply at once and the window opens
+     again.

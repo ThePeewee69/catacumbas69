@@ -361,6 +361,52 @@ public class EpisodeImporter {
         return importApproved(series, decided, path, download, Mode.MOVE, actor);
     }
 
+    /**
+     * Imports files already in a series' folder with the episodes chosen by hand (orch.md decision 206: Import
+     * files…), where and as they are; an episode's file already there goes to the recycle bin, as for an upgrade. A
+     * path outside the folder, a file that cannot be read or one without an episode is not imported.
+     *
+     * @param series the series
+     * @param choices each file (its path in the folder) and its episodes
+     * @param actor who chose
+     * @return what happened to each file
+     */
+    public List<Outcome> importInFolderChosen(Series series, List<Choice> choices, String actor) {
+        Path folder = Path.of(series.path()).normalize();
+        Map<Path, Choice> chosen = new LinkedHashMap<>();
+        for (Choice c : choices) {
+            Path p = folder.resolve(c.file()).normalize();
+            if (p.startsWith(folder) && Files.isRegularFile(p) && c.episodeIds() != null && !c.episodeIds().isEmpty()) {
+                chosen.put(p, c);
+            }
+        }
+        List<Local> decided = decide(series, new ArrayList<>(chosen.keySet()), null, null, null, Mode.IN_PLACE);
+        QualityProfile profile = library.profile(series);
+        for (Local l : decided) {
+            if (l.size <= 0 && l.rejection != null && l.rejection.startsWith("Unable to read")) {
+                continue;
+            }
+            List<Integer> ids = chosen.get(l.path).episodeIds();
+            List<Episode> episodes = library.episodes(ids).stream().filter(e -> e.seriesId() == series.id()).toList();
+            if (episodes.size() != new HashSet<>(ids).size()) {
+                l.rejection = "The episodes chosen are not all of " + series.title();
+                continue;
+            }
+            l.episodes = episodes;
+            Episode first = episodes.get(0);
+            l.info = Parser.parseTitle(String.format(Locale.ROOT, "S%02dE%02d %s", first.seasonNumber(),
+                    first.episodeNumber(), ParserText.nameWithoutExtension(l.path.getFileName().toString())));
+            if (l.info == null) {
+                l.info = new ParsedEpisodeInfo();
+            }
+            describe(l, series, profile, decided.size(), null, null, null, Map.of());
+            l.overridden = l.rejection == null ? "Chosen by hand" : l.rejection;
+            l.rejection = null;
+            l.sample = false;
+        }
+        return importApproved(series, decided, folder, null, Mode.IN_PLACE, actor);
+    }
+
     private List<Local> decideDownload(Series series, Path path, Download download) {
         List<Path> videos = videoFiles(path);
         ParsedEpisodeInfo downloadInfo = download == null || download.title() == null ? null
