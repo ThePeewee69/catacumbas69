@@ -96,7 +96,7 @@ public class CatasonarrBackups {
             "catasonarr_qualityprofiles", "catasonarr_profilelimits", "catasonarr_delayprofiles",
             "catasonarr_releaseprofiles", "catasonarr_tags", "catasonarr_rootfolders",
             "catasonarr_remotepathmappings", "catasonarr_indexers", "catasonarr_jackett", "catasonarr_downloadclients",
-            "catasonarr_plex", "catasonarr_calendar",
+            "catasonarr_plex", "catasonarr_calendar", "catasonarr_notices",
             "catasonarr_series", "catasonarr_episodes", "catasonarr_episodefiles",
             "catasonarr_history", "catasonarr_blocklist", "catasonarr_torrents",
             SEQUENCES);

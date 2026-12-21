@@ -71,3 +71,9 @@ tr.grabbed {
 table.activity.sticky-head {
   overflow: visible;
 }
+
+/* Settings → General → Notices: a tick box a column (orch.md decision 198) */
+.notices-table .notice-tick,
+.notices-table th:not(:first-child) {
+  text-align: center;
+}

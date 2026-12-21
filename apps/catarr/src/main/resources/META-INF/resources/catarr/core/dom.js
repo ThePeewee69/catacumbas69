@@ -47,10 +47,19 @@ function progressBar(percent, text = '') {
  *
  * @param {string} text the message
  * @param {boolean} [error] whether it is an error
+ * @param {{label: string, tip: string, onclick: Function}} [action] a button beside the message (orch.md
+ *   decision 198: a notice's Don't show again)
  */
-function toast(text, error = false) {
+function toast(text, error = false, action = null) {
   const box = document.getElementById('toast');
-  box.textContent = text;
+  box.replaceChildren(el('span', { textContent: text }));
+  if (action) {
+    const hide = () => {
+      box.hidePopover();
+      action.onclick();
+    };
+    box.append(button(action.label, action.tip, hide, 'toast-action'));
+  }
   box.classList.toggle('error', error);
   // A popover, in the top layer: shown again, it comes above a dialog opened since (a test's result, say)
   if (box.matches(':popover-open')) {
@@ -62,7 +71,7 @@ function toast(text, error = false) {
     if (box.matches(':popover-open')) {
       box.hidePopover();
     }
-  }, 6000);
+  }, action ? 10000 : 6000);
 }
 
 /**

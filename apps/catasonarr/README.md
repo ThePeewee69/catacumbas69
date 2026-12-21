@@ -173,6 +173,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /feed/v3/calendar/Catasonarr.ics?token=` | The calendar as an iCal feed (decision 130), from 7 days ago to 28 ahead; no login, its own token |
 | `GET /api/v1/calendar/feed`, `POST /api/v1/calendar/feed/renew` | Catasonarr's own, for the page's *iCal feed* (decision 130): the feed's address with its token, and a new token (the old address stops working); Dex session only |
 | `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127), and Grafana's address, for the error card (decision 129); not Sonarr's version |
+| `GET /api/v1/notices`, `PUT /api/v1/notices` | catarr's, for Settings → General → Notices and a notice's *Don't show again* (decision 198): the kinds of change seen and those not told (`<entity>.<action>@<user\|apiKey\|app>`); setting them is audited (`notices.changed`); Dex session only |
 | `POST /api/v1/plex/auth`, `GET /api/v1/plex/auth/{id}` | Catasonarr's own, for Settings → Plex's *Authenticate with Plex.tv* (decision 126): a PIN from plex.tv and its sign-in page, then whether the sign-in ended; through the Dex session only; the token is kept in MongoDB and never in an answer |
 | `POST /api/v3/catasonarr/import/sonarr` | Catasonarr's own: the import from a Sonarr backup (below) |
 | `GET /api/v1/connections`, `GET /api/v1/connections/pulsar/health`, `GET /api/v1/connections/mongodb/health` | Catasonarr's own, for Settings → Connections (decision 119): Pulsar's addresses and MongoDB's connection without its password, and a health check of each; Dex session only |
@@ -191,7 +192,8 @@ red, on air amber, upcoming purple, unmonitored grey) over its series' posters; 
 light up and a card beside it fans them out with the day's episodes; a click on the day (or its "+N more") keeps a
 card open with all of them, without leaving the month (decision 133). *iCal feed* gives the address to subscribe to
 in a calendar app (Apple Calendar, Thunderbird, Outlook), with its own token: *Renew* turns the old address off.
-The feed answers only on the home network.
+The feed answers only on the home network. *Search for missing (n)* (decision 199), as Sonarr's, searches for the
+episodes shown that aired, have no file, are monitored and are not downloading, after asking with how many.
 
 **Downloads** (decision 137): on a series' page an episode in the download queue shows where its download stands
 (e.g. *Downloading 45%*, *Import pending*) instead of *Missing*, updated every 10 s; on the calendar it is blue. The
@@ -202,7 +204,10 @@ something changes, here, through a client (Seerr) or by Catasonarr itself, and a
 the same 2 s together). Catasonarr's events reach the pages through the system bridge `pages-catasonarr`, the topic
 `catacumbas69/catasonarr/pages` (message TTL 1 h), the subscription `catasonarr-pages-<pod>-<suffix>` of each replica
 (non-durable since decision 158: it goes with its pod; in Catapulsar's Consumers panel, `pages`) and the WebSocket
-`/api/v1/updates`.
+`/api/v1/updates`. Which changes are told is a choice (decision 198): **Settings → General → Notices** lists each
+kind of change seen by who made it (people, API keys, Catasonarr), and each notice has *Don't show again*; kept in
+MongoDB (`catasonarr_notices`), so for every browser. Until changed, the commands sent with an API key are not told
+(Seerr's *RefreshMonitoredDownloads*, every minute).
 
 **Tooltips** (decision 121): every button, button-like link, tick box and menu says what it does, half a second
 after the mouse rests on it or when the keyboard reaches it. A new control gets one with `tip` in `el()` (or
@@ -333,7 +338,7 @@ all*, *Upgrades…*, *Monitoring…* and *Rename…*. Wanted: the **Series** box
 **Backups** (decision 171): **System → Backups** lists Catasonarr's own backups, in the NAS folder
 `/volume1/Backups/meloes/catasonarr` (mounted at `/backups`): its settings (quality definitions and profiles, custom
 formats, delay and release profiles, tags, root folders, remote path mappings, indexers, Jackett, download clients,
-Plex, the calendar's feed, naming and every setting), its library (series, episodes, files) and its history
+Plex, the calendar's feed, the notices, naming and every setting), its library (series, episodes, files) and its history
 (history, blocklist, torrents), with the ids' counters; one gzipped line of MongoDB's extended JSON per record. Made
 every day by the backup of meloes (decision 170, with the API key), with **Backup now**, and before every load; the
 newest 20 and the first of each of the last 6 months are kept. **Download** saves one on the computer: it holds every
@@ -512,8 +517,8 @@ html-validate, Prettier; `npm run format` fixes the formatting). What catarr too
 Plain HTML, CSS and JavaScript, no framework and no build (decision 165), in `src/main/resources/static/`, one
 folder per area of the page with its scripts and its styles side by side. The generic core is catarr's, served from
 its jar under `/catarr/` (decision 180): state, calls (`api.js`), elements and dialogs (`dom.js`), the session, live
-updates, tooltips, the folder browser, sorted lists, the base styles and the bars, the badge of what runs and the
-fonts. `app.js`, first, says which app the page is (`APP`: id, name, icon), and Catasonarr's scripts give catarr's
+updates and which of them are told (`system/notices.js`, Settings → General → Notices), tooltips, the folder browser,
+sorted lists, the base styles and the bars, the badge of what runs and the fonts. `app.js`, first, says which app the page is (`APP`: id, name, icon), and Catasonarr's scripts give catarr's
 what they call back: `route()`, `onApiWrite(path)`, `dateTime()` and `openRows()`.
 
 | Folder | What it holds |

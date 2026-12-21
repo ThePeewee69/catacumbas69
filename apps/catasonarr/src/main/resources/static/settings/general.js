@@ -7,6 +7,7 @@ const GENERAL_SUBTABS = [
   ['about', 'About', 'Catasonarr’s version and build'],
   ['rootfolders', 'Root folders', 'The folders the series live in'],
   ['tags', 'Tags', 'The tags series, profiles and clients share'],
+  ['notices', 'Notices', 'Which changes are told at the bottom right, by who made them'],
 ];
 
 /**
@@ -33,6 +34,21 @@ async function generalSettings(tabs, sub) {
   }
   if (sub === 'about') {
     settingsView(tabs, subTabs, aboutSection(), null);
+    return;
+  }
+  if (sub === 'notices') {
+    let body;
+    try {
+      body = await noticesSection(); // catarr's, as Cataradarr's (orch.md decision 198)
+    } catch (e) {
+      body = notLoaded(e);
+    }
+    settingsView(tabs, subTabs, body);
+    onChange = (change) => {
+      if (change.entity === 'notices') {
+        redraw(() => generalSettings(tabs, sub)); // saved in another browser, or Don't show again
+      }
+    };
     return;
   }
   if (sub === 'tags') {

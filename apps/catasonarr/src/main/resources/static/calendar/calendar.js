@@ -253,6 +253,30 @@ async function feedDialog() {
   );
 }
 
+/**
+ * Search for missing, as Sonarr's (orch.md decision 199): the episodes shown that aired, have no file, are monitored
+ * and are not in the download queue, after asking with how many; off when there are none.
+ *
+ * @param {Array<object>} episodes the episodes shown
+ * @param {Date} now the time now
+ * @returns {HTMLButtonElement} the button
+ */
+function searchMissingButton(episodes, now) {
+  const ids = episodes.filter((e) => episodeState(e, now) === 'missing').map((e) => e.id);
+  const what = `${ids.length} missing episode${ids.length === 1 ? '' : 's'}`;
+  const search = () => {
+    if (window.confirm(`Search for ${what}?`)) {
+      command({ name: 'EpisodeSearch', episodeIds: ids }, `Search for ${what}`);
+    }
+  };
+  const tip = ids.length
+    ? `Search the indexers for the ${what} shown: aired, monitored, without a file and not downloading. Asks first`
+    : 'No episode shown is missing';
+  const b = button(`Search for missing (${ids.length})`, tip, search);
+  b.disabled = !ids.length;
+  return b;
+}
+
 /** The calendar: the month, the week or the agenda, with the episodes coloured by state. */
 async function calendarPage() {
   const choices = calendarChoices();
@@ -324,6 +348,7 @@ async function calendarPage() {
         { className: 'cal-check', htmlFor: 'cal-unmonitored', tip: 'Also the episodes and series not monitored' },
         [unmonitored, 'Unmonitored'],
       ),
+      searchMissingButton(episodes, now),
       button('iCal feed', 'The address to subscribe to in a calendar app', () =>
         feedDialog().catch((e) => toast(e.message, true)),
       ),

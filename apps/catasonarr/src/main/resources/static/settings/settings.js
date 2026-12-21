@@ -26,7 +26,7 @@ async function settingsPage(section = 'general') {
 
 /** The settings' sections. */
 const SETTINGS_TABS = [
-  ['general', 'General', '#/settings', 'Connections, the API key, about, root folders and tags'],
+  ['general', 'General', '#/settings', 'Connections, the API key, about, root folders, tags and notices'],
   ['indexers', 'Indexers', '#/settings/indexers', 'Torznab indexers (Prowlarr adds them) and the RSS sync'],
   [
     'clients',

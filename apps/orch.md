@@ -842,6 +842,11 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-21, which notices are shown** (decision 198): Settings → General → Notices, each kind of change by who
+  made it (people, API keys, the app), kept in MongoDB; *Don't show again* on a notice; Seerr's commands every
+  minute hidden from the start.
+- **2026-12-21, Search for missing on the calendar** (decision 199): as Sonarr's, for the episodes shown that aired
+  and are missing; asks first with how many.
 - **2026-12-21, Activity → Needs attention and Stalled** (decision 197): the downloads that are not fine, each
   with why and which files; the stalled torrents with their files, seeds, peers and trackers, *Force resume* or
   *Replace…*; their number beside Activity; the alerts after 12 hours.
@@ -3315,3 +3320,28 @@ Catasonarr (2026-11-21):
      confirmed: the downloads stay in *Queue* too; a blocked import whose series is unknown counts as blocked (its
      message says the series); the tabs are read again every 30 s, the sidebar's number too; the health of a
      stalled torrent is asked of its client each time the tab is drawn.
+
+198. **Which notices are shown.** Hugo: the notice at the bottom right for *RefreshMonitoredDownloads* (Seerr's
+     command, with the API key, every minute) is too frequent and says too little; which notices appear should be
+     a choice. With his answers: (a) **a list in Settings → General → Notices**: every kind of change seen
+     (`<entity>.<action>`, e.g. *command received*, *series updated*) by **who made it**, a column each: *People*
+     (signed in), *API keys* (Prowlarr, Bazarr, Seerr, Homarr) and the app itself; ticked is told, **Save** keeps it;
+     (b) **Don't show again** on each notice, which stops telling its kinds by that maker; (c) **kept in MongoDB**
+     (`catasonarr_notices`, one document `notices`: the kinds hidden, `<entity>.<action>@<user|apiKey|app>`, and the
+     kinds seen), so it holds in every browser, it is in the backups with the settings, and each change is
+     audited (`notices.changed`, before and after); (d) **hidden from the start**: the commands sent with an API key
+     (`command.received@apiKey`, `command.cancelled@apiKey`), until changed; (e) in **catarr**, for Catasonarr and
+     Cataradarr: `NoticeService`, `GET`/`PUT /api/v1/notices` (Dex session only), the filter in `live.js` and the
+     section in `system/notices.js`. Decided on my own, to be confirmed: the kinds listed are those seen since
+     (catarr's `CatarrEvents`), so a kind appears in the list after it first happens; the app's own background runs
+     (`rss`, `recyclebin`, `command` by the app, `task`), never told since decision 153, are shown greyed out; a
+     notice with a button stays 10 s instead of 6; a change of the rules is not itself told in a notice (the button
+     or Save says it).
+
+199. **Search for missing on the calendar.** Hugo: the calendar should have Sonarr's *Search for missing*. With his
+     answers: (a) **as Sonarr's**: the episodes shown (the month's six weeks, the week or the agenda's four weeks)
+     that **aired, have no file, are monitored and are not in the download queue** (the calendar's *missing*, red);
+     (b) **asks first with how many** (*Search for 7 missing episodes?*), then one `EpisodeSearch` with them; (c) in
+     **the calendar's toolbar**, beside *iCal feed*, with the count: *Search for missing (7)*, off when there are
+     none. Decided on my own, to be confirmed: with *Unmonitored* on, the unmonitored episodes shown are still left
+     out; an episode on air now (amber) is not missing yet.

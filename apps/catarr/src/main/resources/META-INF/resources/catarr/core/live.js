@@ -46,6 +46,56 @@ function actorName(actor) {
   return key ? `API key (${key[1]})` : actor;
 }
 
+/** The kinds of change not told, `<entity>.<action>@<who>` (orch.md decision 198); none until read. */
+let hiddenNotices = new Set();
+
+/** Reads which changes are not told (Settings → General → Notices); kept as it was when it cannot. */
+async function loadNoticeRules() {
+  try {
+    hiddenNotices = new Set((await api('GET', '/api/v1/notices')).hidden);
+  } catch {
+    // the notices go by the rules read last
+  }
+}
+
+/**
+ * Who made a change, as the notices' rules say it.
+ *
+ * @param {string} [actor] a user, api-key@<address> or the application's id
+ * @returns {string} user, apiKey or app
+ */
+function noticeWho(actor) {
+  if (actor === APP.id) {
+    return 'app';
+  }
+  return actor && actor.startsWith('api-key@') ? 'apiKey' : 'user';
+}
+
+/**
+ * A change's kind, as the notices' rules name it.
+ *
+ * @param {object} c the change
+ * @returns {string} e.g. command.received@apiKey
+ */
+function noticeKind(c) {
+  return `${c.entity}.${c.action}@${noticeWho(c.actor)}`;
+}
+
+/**
+ * Stops telling these kinds of change, for good (Settings → General → Notices brings them back).
+ *
+ * @param {Array<string>} kinds e.g. command.received@apiKey
+ */
+async function hideNotices(kinds) {
+  try {
+    const rules = await api('PUT', '/api/v1/notices', { hidden: [...new Set([...hiddenNotices, ...kinds])] });
+    hiddenNotices = new Set(rules.hidden);
+    toast('Not shown again: Settings → General → Notices brings it back');
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
 /** Tells the changes of the last 2 s in one notice: one by one when few, counted when many. */
 function tellChanges() {
   if (!pendingNotices.length) {
@@ -53,13 +103,24 @@ function tellChanges() {
   }
   const changes = pendingNotices
     .splice(0)
-    // The background runs have their badge: no notice for each (orch.md decision 153)
-    .filter((c) => c.entity !== 'task' && !(c.actor === APP.id && ['rss', 'recyclebin', 'command'].includes(c.entity)));
+    // The background runs have their badge: no notice for each (orch.md decision 153); a change of the notices'
+    // rules is told by the button that made it
+    .filter((c) => !['task', 'notices'].includes(c.entity))
+    .filter((c) => !(c.actor === APP.id && ['rss', 'recyclebin', 'command'].includes(c.entity)))
+    // Nor the kinds chosen not to be told (orch.md decision 198)
+    .filter((c) => !hiddenNotices.has(noticeKind(c)));
   if (!changes.length) {
     return;
   }
+  const kinds = [...new Set(changes.map(noticeKind))];
+  const again = {
+    label: 'Don’t show again',
+    tip: `Never tell ${kinds.map((k) => k.replace('@', ' by ')).join(', ')} again; Settings → General → Notices`,
+    onclick: () => hideNotices(kinds),
+  };
   if (changes.length <= 3) {
-    toast(changes.map((c) => `${c.subject || c.entity} ${c.action} by ${actorName(c.actor)}`).join(' · '));
+    const told = changes.map((c) => `${c.subject || c.entity} ${c.action} by ${actorName(c.actor)}`);
+    toast(told.join(' · '), false, again);
     return;
   }
   const counts = new Map();
@@ -67,7 +128,7 @@ function tellChanges() {
     const key = `${c.entity} ${c.action}`;
     counts.set(key, (counts.get(key) || 0) + 1);
   });
-  toast(`${changes.length} changes: ${[...counts].map(([k, n]) => `${n} ${k}`).join(', ')}`);
+  toast(`${changes.length} changes: ${[...counts].map(([k, n]) => `${n} ${k}`).join(', ')}`, false, again);
 }
 
 /**
@@ -78,10 +139,14 @@ function tellChanges() {
  * @param {boolean} [missed] whether changes may have been missed
  */
 function listen(wait = 1, missed = false) {
+  if (!missed) {
+    loadNoticeRules(); // and again on each reconnection: they may have changed meanwhile
+  }
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
   const socket = new WebSocket(`${scheme}://${window.location.host}/api/v1/updates`);
   socket.addEventListener('open', () => {
     if (missed) {
+      loadNoticeRules();
       route();
     }
   });
@@ -93,6 +158,9 @@ function listen(wait = 1, missed = false) {
       return;
     }
     pendingNotices.push(change);
+    if (change.entity === 'notices') {
+      loadNoticeRules(); // changed in another browser, or in Settings
+    }
     if (['task', 'command'].includes(change.entity)) {
       tasksBadgeSoon(); // the badge of what runs (orch.md decision 153)
     }
