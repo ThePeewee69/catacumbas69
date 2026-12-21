@@ -307,7 +307,9 @@ before its first Sync:
     and its *Run now*. Without that Secret the row is not shown.
 
 The PVC `catasonarr-mediacover` (10 Gi, `topolvm-provisioner`, decision 128), where Catasonarr keeps the series'
-posters and fanart, comes with the Sync: nothing to do; lost, the pictures are only downloaded again.
+posters and fanart, comes with the Sync: nothing to do; lost, the pictures are only downloaded again. So does the
+PVC `catasonarr-imdb` (3 Gi, `topolvm-provisioner`, decision 200), where IMDb's daily files are kept; lost, they are
+only downloaded again. OMDb's key is set in Settings → General → IMDb, not in a Secret.
 
 Without the API key or the Dex Secret the pod stays in `CreateContainerConfigError`; the TMDB and Recyclarr Secrets
 are optional.

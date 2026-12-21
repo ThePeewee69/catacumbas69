@@ -8,6 +8,7 @@ import com.catacumbas69.catarr.service.Sequences;
 import com.catacumbas69.catarr.service.Titles;
 import com.catacumbas69.catasonarr.media.MediaCoverService;
 import com.catacumbas69.catasonarr.metadata.EpisodeInfo;
+import com.catacumbas69.catasonarr.metadata.ImdbSource;
 import com.catacumbas69.catasonarr.metadata.MetadataService;
 import com.catacumbas69.catasonarr.metadata.SeriesInfo;
 import com.catacumbas69.catasonarr.model.AddOptions;
@@ -140,6 +141,7 @@ public class SeriesService {
     private final CatarrEvents events;
     private final Clock clock;
     private final MediaCoverService covers;
+    private final ImdbSource imdb;
 
     /**
      * Creates the service.
@@ -154,10 +156,11 @@ public class SeriesService {
      * @param events events
      * @param clock the time
      * @param covers the pictures kept (orch.md decision 128)
+     * @param imdb IMDb, the second source (orch.md decision 200)
      */
     public SeriesService(MongoTemplate mongo, Sequences sequences, MetadataService metadata, EpisodeService episodes,
                          QualityService quality, RootFolderService rootFolders, NamingService naming,
-                         CatarrEvents events, Clock clock, MediaCoverService covers) {
+                         CatarrEvents events, Clock clock, MediaCoverService covers, ImdbSource imdb) {
         this.mongo = mongo;
         this.sequences = sequences;
         this.metadata = metadata;
@@ -168,6 +171,7 @@ public class SeriesService {
         this.events = events;
         this.clock = clock;
         this.covers = covers;
+        this.imdb = imdb;
     }
 
     /**
@@ -241,6 +245,7 @@ public class SeriesService {
         }
         Instant now = clock.instant();
         int id = sequences.next(SEQUENCE);
+        info = imdb.apply(id, info); // IMDb joined, where it says something (orch.md decision 200)
         List<Season> seasons = seasons(info, request.seasons());
         AddOptions options = request.addOptions() == null
                 ? new AddOptions(false, false, "unknown", false, false) : request.addOptions();
@@ -559,6 +564,7 @@ public class SeriesService {
         details.put("folderDeleted", deleted);
         events.change("series", "deleted", subject(series), actor, details, null);
         covers.deleted(id);
+        imdb.forget(id);
         LOG.info("Series deleted: {} (files deleted: {}) by {}", subject(series), deleted, actor);
     }
 
@@ -578,7 +584,7 @@ public class SeriesService {
             LOG.warn("Series not refreshed, TVmaze no longer has it: {}", subject(series));
             return series;
         }
-        SeriesInfo info = found.get();
+        SeriesInfo info = imdb.apply(id, found.get()); // IMDb joined (orch.md decision 200)
         List<Season> seasons = new ArrayList<>(series.seasons());
         Set<Integer> known = seasons.stream().map(Season::seasonNumber).collect(Collectors.toSet());
         boolean monitorNew = "all".equals(series.monitorNewItems());
@@ -675,13 +681,23 @@ public class SeriesService {
                 .collect(Collectors.toMap(Episode::tvMazeId, Function.identity(), (a, b) -> a));
         Map<Integer, Boolean> monitored = seasons.stream()
                 .collect(Collectors.toMap(Season::seasonNumber, Season::monitored, (a, b) -> a));
-        List<EpisodeInfo> added = infos.stream().filter(e -> !byTvMaze.containsKey(e.tvMazeId())).toList();
+        // An episode only IMDb had (its TVmaze id below 0) stays the same episode, with its file, when another id
+        // comes for its season and number: TVmaze's, once TVmaze has it (orch.md decision 200)
+        Map<String, Episode> imdbOnly = current.stream().filter(e -> e.tvMazeId() < 0)
+                .collect(Collectors.toMap(e -> e.seasonNumber() + "x" + e.episodeNumber(), Function.identity(),
+                        (a, b) -> a));
+        List<EpisodeInfo> added = new ArrayList<>();
         Set<Integer> kept = new LinkedHashSet<>();
         BulkOperations bulk = mongo.bulkOps(BulkOperations.BulkMode.UNORDERED, Episode.class);
         int updated = 0;
         for (EpisodeInfo info : infos) {
             Episode old = byTvMaze.get(info.tvMazeId());
-            if (old != null) {
+            if (old == null && !byTvMaze.containsKey(info.tvMazeId())) {
+                old = imdbOnly.remove(info.seasonNumber() + "x" + info.episodeNumber());
+            }
+            if (old == null) {
+                added.add(info);
+            } else {
                 kept.add(old.id());
                 Episode fresh = episode(old.id(), seriesId, info, old.monitored(), old.episodeFileId());
                 if (!fresh.equals(old)) {

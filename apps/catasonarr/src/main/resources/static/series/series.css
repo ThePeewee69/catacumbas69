@@ -722,3 +722,37 @@ dialog.fix-match {
 .filters-panel .form {
   margin: 0;
 }
+
+/* IMDb, the second source (orch.md decision 200) */
+.imdb-facts {
+  margin: 0.4rem 0;
+}
+
+.imdb-badge {
+  color: #1b1b1b;
+  text-decoration: none;
+  background: #f5c518;
+}
+
+.imdb-rating {
+  color: #f5c518;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.from-imdb::after {
+  margin-left: 0.3rem;
+  font-size: 10px;
+  color: #f5c518;
+  content: 'IMDb';
+}
+
+.imdb-numbering {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.5rem 0.8rem;
+  margin: 0.5rem 0;
+  border-left: 3px solid #f5c518;
+}

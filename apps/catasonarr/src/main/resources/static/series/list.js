@@ -5,7 +5,7 @@
 let seriesFilter = '';
 
 /** The series list's filters (orch.md decision 163): empty is any. */
-const seriesFilters = { monitoring: '', monitored: '', upgrades: '', profile: '', match: '' };
+const seriesFilters = { monitoring: '', monitored: '', upgrades: '', profile: '', match: '', rating: '' };
 
 /** The series list's order (orch.md decision 173), as kept in the browser. */
 const seriesOrder = keptSeriesOrder();
@@ -86,6 +86,21 @@ async function seriesPage() {
       [['suspect', '⚠ May be in another’s folder']],
       'Folder',
     ),
+    // Orch.md decision 200: IMDb's rating (TVmaze's when IMDb has none)
+    choice(
+      'rating',
+      'Any rating',
+      'Only the series rated this much or more (IMDb’s rating, else TVmaze’s), or those without one',
+      [
+        ['9', '★ 9 or more'],
+        ['8', '★ 8 or more'],
+        ['7', '★ 7 or more'],
+        ['6', '★ 6 or more'],
+        ['5', '★ 5 or more'],
+        ['none', 'No rating'],
+      ],
+      'Rating',
+    ),
   ];
   const panel = el('div', { className: 'filters-panel', hidden: true, 'data-testid': 'filters-panel' }, [
     el(
@@ -100,7 +115,7 @@ async function seriesPage() {
     'aria-haspopup': 'true',
     'aria-expanded': 'false',
     'data-testid': 'filters-button',
-    tip: 'Filter by monitoring, upgrades, profile and folder',
+    tip: 'Filter by monitoring, upgrades, profile, folder and rating',
     onclick: (e) => {
       e.stopPropagation();
       panel.hidden = !panel.hidden;
@@ -148,7 +163,8 @@ async function seriesPage() {
       (!f.monitored || (f.monitored === 'yes') === Boolean(s.monitored)) &&
       (!f.upgrades || (f.upgrades === 'yes') === Boolean(s.autoUpgrades)) &&
       (!f.profile || String(s.qualityProfileId) === f.profile) &&
-      (!f.match || matchSuspects.has(s.id))
+      (!f.match || matchSuspects.has(s.id)) &&
+      (!f.rating || (f.rating === 'none' ? !s.rating : (s.rating || 0) >= Number(f.rating)))
     );
   };
   const draw = () => {

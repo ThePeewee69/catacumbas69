@@ -174,6 +174,8 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v1/calendar/feed`, `POST /api/v1/calendar/feed/renew` | Catasonarr's own, for the page's *iCal feed* (decision 130): the feed's address with its token, and a new token (the old address stops working); Dex session only |
 | `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127), and Grafana's address, for the error card (decision 129); not Sonarr's version |
 | `GET /api/v1/notices`, `PUT /api/v1/notices` | catarr's, for Settings → General → Notices and a notice's *Don't show again* (decision 198): the kinds of change seen and those not told (`<entity>.<action>@<user\|apiKey\|app>`); setting them is audited (`notices.changed`); Dex session only |
+| `GET /api/v1/imdb`, `POST /api/v1/imdb/check`, `PUT /api/v1/omdb`, `POST /api/v1/omdb/test` | catarr's, for Settings → General → IMDb (decision 200): where IMDb's files stand, check them now (on their own thread), OMDb's key (tested, then kept; never in an answer: `********`; audited `omdb.saved`) and today's requests; Dex session only |
+| `GET /api/v1/series/{id}/imdb`, `PUT /api/v1/series/{id}/imdb/numbering` | Catasonarr's own (decision 200): a series' IMDb rating, the values and episodes that came from IMDb (with their ratings), the seasons IMDb numbers otherwise; numbering as IMDb or TVmaze (`{"numbering": "imdb"}`, audited `series.numberingChanged`, then refreshed) |
 | `POST /api/v1/plex/auth`, `GET /api/v1/plex/auth/{id}` | Catasonarr's own, for Settings → Plex's *Authenticate with Plex.tv* (decision 126): a PIN from plex.tv and its sign-in page, then whether the sign-in ended; through the Dex session only; the token is kept in MongoDB and never in an answer |
 | `POST /api/v3/catasonarr/import/sonarr` | Catasonarr's own: the import from a Sonarr backup (below) |
 | `GET /api/v1/connections`, `GET /api/v1/connections/pulsar/health`, `GET /api/v1/connections/mongodb/health` | Catasonarr's own, for Settings → Connections (decision 119): Pulsar's addresses and MongoDB's connection without its password, and a health check of each; Dex session only |
@@ -181,6 +183,24 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 **Series data**: [TVmaze](https://www.tvmaze.com/api) (CC BY-SA, credited in the page's footer), found by
 TheTVDB's id as the clients send it. With a TMDB token, [TMDB](https://www.themoviedb.org) gives the pictures and
 the summary in pt-PT. Every series is refreshed every 12 hours (only those TVmaze changed, or a week old).
+
+**IMDb, the second source** (decision 200): IMDb's daily files (its non-commercial datasets, for personal use) are
+checked every 6 hours (System → Tasks, *IMDb's files*), downloaded to the PVC `catasonarr-imdb` only when IMDb
+changed them, and read on a thread of their own (*Read IMDb's files*) into `catasonarr_imdb_titles`: every series in
+short, for searching, and the library's series in full (episodes, ratings, names in other countries). With an OMDb
+key (Settings → General → IMDb), [OMDb](https://www.omdbapi.com) gives the day each episode aired, at most 900
+requests a day, each answer kept (`catasonarr_omdb_cache`; a season airing is asked again daily). Each add and
+refresh joins IMDb to TVmaze, and **IMDb wins where it says something**: the series' rating, year, runtime, genres
+and end; each episode's title (never a placeholder such as "Episode #3.1"), runtime and day of airing (the time of
+day and zone stay TVmaze's). **The numbering stays TVmaze's** (TheTVDB's in most series, as the indexers search):
+IMDb joins a season only when it has as many episodes or more under the same numbers, and adds those TVmaze lacks
+(their TVmaze id is minus their IMDb number); a season IMDb numbers otherwise keeps TVmaze's and the series' page
+names it, with *Number as IMDb…* (per series, audited, then refreshed: the episodes in IMDb's order). The refresh
+also reads the series IMDb's files changed and those with a season airing. The page shows IMDb's rating (series and
+episodes, linking to IMDb), marks each value that came from IMDb, and the Series list orders and filters by rating;
+Add series' search also finds, by IMDb's names, the series TVmaze's and TMDB's did not.
+What came from IMDb is kept per series in `catasonarr_imdbseries` (backed up with OMDb's key; IMDb's files and
+OMDb's answers are not: they come again).
 
 **Pictures** (decision 128): each series' poster (500 px) and fanart (1280 px) are kept by Catasonarr on the PVC
 `catasonarr-mediacover` and served at `/MediaCover/<id>/poster.jpg` and `fanart.jpg`. *Refresh all* downloads again
@@ -338,11 +358,11 @@ all*, *Upgrades…*, *Monitoring…* and *Rename…*. Wanted: the **Series** box
 **Backups** (decision 171): **System → Backups** lists Catasonarr's own backups, in the NAS folder
 `/volume1/Backups/meloes/catasonarr` (mounted at `/backups`): its settings (quality definitions and profiles, custom
 formats, delay and release profiles, tags, root folders, remote path mappings, indexers, Jackett, download clients,
-Plex, the calendar's feed, the notices, naming and every setting), its library (series, episodes, files) and its history
+Plex, the calendar's feed, the notices, OMDb's key and the series numbered as IMDb, naming and every setting), its library (series, episodes, files) and its history
 (history, blocklist, torrents), with the ids' counters; one gzipped line of MongoDB's extended JSON per record. Made
 every day by the backup of meloes (decision 170, with the API key), with **Backup now**, and before every load; the
 newest 20 and the first of each of the last 6 months are kept. **Download** saves one on the computer: it holds every
-password, API key and Plex's token as they are (Hugo's choice; it asks first, and it is audited). **Load…** (one of
+password, API key, OMDb's key and Plex's token as they are (Hugo's choice; it asks first, and it is audited). **Load…** (one of
 the folder) and **Load a file…** (one from the computer) **merge** by default: a record changed after the backup was
 made stays as it is, the others become the backup's, those only in the backup are created, nothing is deleted, and
 loading it again changes nothing more. When a record changed is `updatedAt`, which every write now sets (all at once,
@@ -475,6 +495,7 @@ collections Catasonarr's, and `catarr.app-name=Catasonarr` is the name catarr sh
 | `CATASONARR_AUTH_ISSUER`, `CATASONARR_AUTH_CLIENT_ID` | `https://auth.catacumbas69.com`, `catasonarr` | Dex |
 | `CATASONARR_INSTANCE_NAME`, `CATASONARR_SONARR_VERSION` | `Catasonarr`, `4.0.20.0` | What `system/status` says |
 | `CATASONARR_TMDB_TOKEN` | *(empty: TMDB off)* | TMDB's API Read Access Token; Secret `catasonarr-tmdb` (key `token`), written by `catasonarr-secret.sh tmdb` |
+| `CATASONARR_IMDB_DIR` | a folder of the temporary directory | Where IMDb's daily files are kept (decision 200); on meloes `/imdb`, the PVC `catasonarr-imdb`. `catarr.imdb.omdb-daily-budget` (900) caps OMDb's requests a day |
 | `CATASONARR_TVMAZE_URL`, `CATASONARR_TMDB_URL` | `https://api.tvmaze.com`, `https://api.themoviedb.org/3` | The tests point TVmaze at a fake |
 | `CATASONARR_METADATA_REFRESHINTERVAL`, `CATASONARR_METADATA_REFRESHINITIALDELAY` | `PT12H`, `PT10M` | The refresh of every series |
 | `CATASONARR_COMMANDS_KEEP` | `7d` | How long finished commands are kept; the background runs of System → Tasks, catarr's, are kept `catarr.tasks.keep` (7 days) |

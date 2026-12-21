@@ -90,6 +90,20 @@ spec:
     requests:
       storage: 10Gi
 ---
+# IMDb's daily files (orch.md decision 200), downloaded only when IMDb changed them, so a restart does not download
+# them again: on meloes' own disk (topolvm), about 1 GB. Lost, they are only downloaded again; never backed up.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: catasonarr-imdb
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: topolvm-provisioner
+  resources:
+    requests:
+      storage: 3Gi
+---
 # Catasonarr's own backups (orch.md decision 171): the NAS folder of the backups of meloes (decision 170), whose
 # catasonarr/ the deployment mounts at /backups (subPath, made by the kubelet the first time). A volume of its own, as
 # a volume binds to one claim. Retain: deleting these objects never touches the NAS.

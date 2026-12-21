@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.tasks;
 
 import com.catacumbas69.catarr.indexers.IndexerHealthService;
+import com.catacumbas69.catarr.imdb.ImdbDatasets;
 import com.catacumbas69.catarr.jackett.JackettService;
 import com.catacumbas69.catarr.tasks.Jobs;
 import com.catacumbas69.catarr.tasks.ScheduledJob;
@@ -34,12 +35,14 @@ public class ScheduledJobs {
      * @param jackett Jackett's sync
      * @param bin the recycle bin
      * @param properties the refresh's times
+     * @param imdb IMDb's files (orch.md decision 200)
      * @return the tasks
      */
     @Bean
     public Jobs catasonarrScheduledJobs(TrackedDownloadService downloads, AutomaticSearch search,
                                         IndexerHealthService health, SeriesRefresher refresher, SeriesListCache list,
-                                        JackettService jackett, RecycleBin bin, CatasonarrProperties properties) {
+                                        JackettService jackett, RecycleBin bin, CatasonarrProperties properties,
+                                        ImdbDatasets imdb) {
         return new Jobs(List.of(
                 new ScheduledJob("download-clients", "Check downloads",
                         "Reads the download clients: imports what finished, handles what failed",
@@ -52,8 +55,9 @@ public class ScheduledJobs {
                         "Tests the indexers never tested, and those whose test failed once their time has come",
                         Duration.ofMinutes(1), Duration.ofMinutes(1), health::testNew),
                 new ScheduledJob("series-refresh", "Refresh series",
-                        "Reads again from TVmaze every series it changed, and those not read for a week; then "
-                                + "rescans their folders",
+                        "Reads again from TVmaze every series it changed, those IMDb's files changed, those with "
+                                + "a season airing (OMDb, daily) and those not read for a week; then rescans their "
+                                + "folders",
                         properties.metadata().refreshInterval(), properties.metadata().refreshInitialDelay(),
                         refresher::scheduled),
                 new ScheduledJob("series-list", "Series list",
@@ -62,6 +66,10 @@ public class ScheduledJobs {
                 new ScheduledJob("jackett-sync", "Jackett sync",
                         "Makes Catasonarr's indexers Jackett's, when Jackett is on",
                         Duration.ofHours(1), Duration.ofMinutes(5), jackett::hourly),
+                new ScheduledJob("imdb-datasets", "IMDb's files",
+                        "Downloads IMDb's daily files when IMDb changed them, and reads them on their own thread "
+                                + "(Read IMDb's files); also when a series was added since (orch.md decision 200)",
+                        Duration.ofHours(6), Duration.ofMinutes(20), imdb::scheduled),
                 new ScheduledJob("recycle-bin", "Clean the recycle bin",
                         "Deletes what has been in the recycle bin longer than the days set",
                         Duration.ofHours(24), Duration.ofMinutes(15), bin::cleanup)));

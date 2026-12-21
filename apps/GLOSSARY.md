@@ -143,6 +143,8 @@ there is a written reason, **MAY** is optional.
 | **SSO** | Single Sign-On | One Dex session for Catapulsar, Grafana and Argo CD |
 | **qBittorrent** / **Transmission** | Torrent clients | Catasonarr's download clients, each with the category `catasonarr` (decision 122) |
 | **TLS** | Transport Layer Security | Ended at the router with the wildcard certificate (`termination: edge`) |
+| **IMDb** | Internet Movie Database | Catasonarr's second source (decision 200): its daily files give ratings, years, genres and episodes; IMDb wins where it says something, the numbering stays TVmaze's |
+| **OMDb** | Open Movie Database | A service over IMDb's data with a free key: the day each episode aired (decision 200) |
 | **TMDB** | The Movie Database | Catasonarr's pictures and pt-PT summaries, when its token is set (decision 112) |
 | **TVDB** | TheTVDB | The series ids Sonarr's clients send; Catasonarr finds the series by them in TVmaze (decision 112) |
 | **Torznab** | Torrent indexer API in the Newznab style | How Prowlarr's indexers answer Catasonarr's searches and RSS (decision 122) |

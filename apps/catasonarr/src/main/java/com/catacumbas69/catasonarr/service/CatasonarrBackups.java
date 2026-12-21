@@ -89,14 +89,16 @@ public class CatasonarrBackups {
 
     /**
      * What is backed up, in this order: the settings, the library, the history. Not the queue of commands, the
-     * releases held, the indexers' health, the tasks' runs nor TRaSH Guides' copy: they come again by themselves.
+     * releases held, the indexers' health, the tasks' runs, TRaSH Guides' copy, IMDb's files nor OMDb's answers
+     * (orch.md decision 200): they come again by themselves.
      */
     static final List<String> COLLECTIONS = List.of(
             "catasonarr_config", "catasonarr_qualitydefinitions", "catasonarr_customformats",
             "catasonarr_qualityprofiles", "catasonarr_profilelimits", "catasonarr_delayprofiles",
             "catasonarr_releaseprofiles", "catasonarr_tags", "catasonarr_rootfolders",
             "catasonarr_remotepathmappings", "catasonarr_indexers", "catasonarr_jackett", "catasonarr_downloadclients",
-            "catasonarr_plex", "catasonarr_calendar", "catasonarr_notices",
+            "catasonarr_plex", "catasonarr_calendar", "catasonarr_notices", "catasonarr_omdb",
+            "catasonarr_imdbseries",
             "catasonarr_series", "catasonarr_episodes", "catasonarr_episodefiles",
             "catasonarr_history", "catasonarr_blocklist", "catasonarr_torrents",
             SEQUENCES);

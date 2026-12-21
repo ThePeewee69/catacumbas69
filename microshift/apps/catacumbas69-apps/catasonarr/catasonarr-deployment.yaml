@@ -90,6 +90,9 @@ spec:
             # Where the series' pictures are kept (decision 128): the PVC catasonarr-mediacover
             - name: CATASONARR_MEDIA_COVER_PATH
               value: /mediacover
+            # IMDb's daily files, on the PVC catasonarr-imdb (decision 200)
+            - name: CATASONARR_IMDB_DIR
+              value: /imdb
             # The repository's catasonarr.yml, from the ConfigMap catasonarr-profiles (decision 152): applied at start
             # when it changed, compared with Catasonarr after each change in Settings
             - name: CATASONARR_PROFILES_FILE
@@ -207,6 +210,9 @@ spec:
             # The pictures kept (catasonarr-storage.yaml, decision 128)
             - name: mediacover
               mountPath: /mediacover
+            # IMDb's daily files (catasonarr-storage.yaml, decision 200)
+            - name: imdb
+              mountPath: /imdb
             - name: profiles
               mountPath: /config/profiles
               readOnly: true
@@ -235,6 +241,9 @@ spec:
         - name: mediacover
           persistentVolumeClaim:
             claimName: catasonarr-mediacover
+        - name: imdb
+          persistentVolumeClaim:
+            claimName: catasonarr-imdb
         - name: backups
           persistentVolumeClaim:
             claimName: catasonarr-backups

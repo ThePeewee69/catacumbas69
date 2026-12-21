@@ -842,6 +842,9 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-21, IMDb as the second source** (decision 200): IMDb's daily files and OMDb (with a key) join TVmaze;
+  IMDb wins where it says something, the numbering stays TVmaze's (or IMDb's, per series); ratings on the page,
+  order and filter by rating; TheTVDB left out (its API asks for a paid subscription).
 - **2026-12-21, which notices are shown** (decision 198): Settings → General → Notices, each kind of change by who
   made it (people, API keys, the app), kept in MongoDB; *Don't show again* on a notice; Seerr's commands every
   minute hidden from the start.
@@ -3345,3 +3348,38 @@ Catasonarr (2026-11-21):
      **the calendar's toolbar**, beside *iCal feed*, with the count: *Search for missing (7)*, off when there are
      none. Decided on my own, to be confirmed: with *Unmonitored* on, the unmonitored episodes shown are still left
      out; an episode on air now (amber) is not missing yet.
+
+200. **IMDb as the second source.** Hugo: IMDb is updated more often than TVmaze, so it should be a second source
+     for everything Catasonarr takes from TVmaze; he liked both IMDb's daily files and OMDb, with a cache on disk and
+     in MongoDB. TheTVDB (Sonarr's source, through Sonarr's own proxy, Skyhook) was weighed: its API v4 asks each
+     user for a paid subscription (a PIN), so it is left out (Hugo: paying is out of the question); Skyhook is
+     Sonarr's service, not a public API. With his answers: (a) **IMDb's daily files** (non-commercial datasets,
+     personal use): `title.episode`, `title.basics`, `title.ratings`, `title.akas`, checked every 6 hours (task
+     *IMDb's files*), downloaded with `If-Modified-Since` to **a PVC on meloes** (`catasonarr-imdb`, 3 Gi,
+     topolvm) only when changed, and read line by line on a platform thread of their own (task *Read IMDb's
+     files*, with its progress) into `catasonarr_imdb_titles`: every series (for searching), and only the
+     library's series in full (episodes, ratings, names in other countries); read again too when a series was
+     added; (b) **OMDb** for what the files lack, the day each episode aired: its key in **Settings → General →
+     IMDb, as Jackett's** (tested on save, never shown, logged nor in an event; audited `omdb.saved`), at most 900
+     requests a day (`catarr.imdb.omdb-daily-budget`; its free key allows 1,000), every answer kept in
+     `catasonarr_omdb_cache` (a season airing asked again daily, the others once); (c) **IMDb wins** where it says
+     something: the series' rating, year, runtime, genres and end; each episode's title, runtime and day of airing
+     (OMDb's day, **TVmaze's time of day and zone**); **a placeholder title** ("Episode #3.1", "TBA") **never
+     replaces one**; (d) **the numbering stays TVmaze's** (TheTVDB's in most series, which the indexers search by):
+     IMDb joins a season only when it has as many episodes or more under the same numbers, adding the ones TVmaze
+     lacks; a season IMDb numbers otherwise keeps TVmaze's and the series' page names it, with **Number as IMDb…**
+     (per series, asks first, audited `series.numberingChanged`, then refreshed: TVmaze's episodes take IMDb's
+     seasons and numbers in order, keeping their files); (e) the page shows **IMDb's rating and votes** of the
+     series and **of each episode** (linking to IMDb), marks **each value that came from IMDb**, and the Series list
+     **orders and filters by rating**; Add series' search also finds, by IMDb's names (the original included), the
+     series TVmaze's and TMDB's did not (the five most voted, read from TVmaze by their IMDb id); (f) **not backed
+     up**: IMDb's files and OMDb's answers come again; OMDb's key
+     (`catasonarr_omdb`) and what came from IMDb per series (`catasonarr_imdbseries`, with the numbering chosen)
+     are; (g) **in catarr** (`com.catacumbas69.catarr.imdb`, `system/imdb.js`), for Cataradarr too; the join is
+     Catasonarr's (`ImdbMerge`, `ImdbSource`). Decided on my own, to be confirmed: the series' names (decision 146),
+     summary and pictures stay TVmaze's and TMDB's; IMDb's adult titles are left out; an episode only IMDb has gets
+     a TVmaze id of its own, minus its IMDb number, and stays the same episode (with its file) once TVmaze has it;
+     the refresh also reads a series when IMDb's files changed it (votes aside, as they change daily) or OMDb is due
+     for a season airing (an episode aired in the last 30 days or to come); *Check now* in Settings checks the
+     files at once (it reads them only when changed or a series was added); numbered as IMDb, TVmaze's episodes past
+     IMDb's last go on from it; the footer credits IMDb and OMDb.

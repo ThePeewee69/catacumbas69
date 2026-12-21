@@ -1,6 +1,8 @@
 package com.catacumbas69.catasonarr.metadata;
 
+import com.catacumbas69.catarr.imdb.ImdbDatasets;
 import com.catacumbas69.catarr.metadata.MetadataUnavailableException;
+import com.catacumbas69.catarr.model.ImdbTitle;
 import com.catacumbas69.catasonarr.config.CatasonarrProperties;
 import com.catacumbas69.catasonarr.model.MediaCover;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -12,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -29,6 +32,7 @@ public class MetadataService {
 
     private final TvMazeClient tvmaze;
     private final TmdbClient tmdb;
+    private final ImdbDatasets imdb;
     private final String language;
     private final String imageUrl;
 
@@ -38,10 +42,13 @@ public class MetadataService {
      * @param tvmaze TVmaze
      * @param tmdb TMDB
      * @param properties language and TMDB's image address
+     * @param imdb IMDb's files, whose search adds the series TVmaze's and TMDB's did not find (orch.md decision 200)
      */
-    public MetadataService(TvMazeClient tvmaze, TmdbClient tmdb, CatasonarrProperties properties) {
+    public MetadataService(TvMazeClient tvmaze, TmdbClient tmdb, CatasonarrProperties properties,
+                           ImdbDatasets imdb) {
         this.tvmaze = tvmaze;
         this.tmdb = tmdb;
+        this.imdb = imdb;
         this.language = properties.metadata().language();
         this.imageUrl = properties.metadata().tmdbImageUrl().replaceAll("/+$", "");
     }
@@ -86,6 +93,7 @@ public class MetadataService {
             }
         }
         found.addAll(byOtherNames(folder.title(), found));
+        found.addAll(byImdb(folder.title(), found));
         if (folder.year() != null) {
             int year = folder.year();
             found.sort(Comparator.comparing(s -> s.year() != year)); // the year asked first, TVmaze's order kept
@@ -177,6 +185,28 @@ public class MetadataService {
             }
         } catch (MetadataUnavailableException e) {
             LOG.warn("TMDB not searched for {}: {}", title, e.getMessage());
+        }
+        return more;
+    }
+
+    /**
+     * The series IMDb's files find by name (its original included) that the others did not (orch.md decision 200):
+     * the five most voted, each read from TVmaze by its IMDb id; those TVmaze has no TheTVDB id for are left out.
+     */
+    private List<SeriesInfo> byImdb(String title, List<SeriesInfo> already) {
+        List<SeriesInfo> more = new ArrayList<>();
+        try {
+            for (ImdbTitle t : imdb.search(title, OTHER_NAMES)) {
+                boolean known = already.stream().anyMatch(s -> t.id().equals(s.imdbId()))
+                        || more.stream().anyMatch(s -> t.id().equals(s.imdbId()));
+                if (!known) {
+                    tvmaze.lookupImdb(t.id()).map(TvMazeMapper::show)
+                            .filter(s -> s.tvdbId() > 0 && already.stream().noneMatch(a -> a.tvdbId() == s.tvdbId()))
+                            .ifPresent(more::add);
+                }
+            }
+        } catch (MetadataUnavailableException | DataAccessException e) {
+            LOG.warn("IMDb not searched for {}: {}", title, e.getMessage());
         }
         return more;
     }

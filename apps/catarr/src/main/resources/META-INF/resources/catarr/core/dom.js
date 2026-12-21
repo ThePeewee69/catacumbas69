@@ -67,11 +67,12 @@ function toast(text, error = false, action = null) {
   }
   box.showPopover();
   clearTimeout(toast.timer);
+  const shown = action ? 10000 : 6000; // a button needs time to be read and pressed
   toast.timer = setTimeout(() => {
     if (box.matches(':popover-open')) {
       box.hidePopover();
     }
-  }, action ? 10000 : 6000);
+  }, shown);
 }
 
 /**

@@ -8,6 +8,7 @@ const GENERAL_SUBTABS = [
   ['rootfolders', 'Root folders', 'The folders the series live in'],
   ['tags', 'Tags', 'The tags series, profiles and clients share'],
   ['notices', 'Notices', 'Which changes are told at the bottom right, by who made them'],
+  ['imdb', 'IMDb', 'IMDb’s daily files and OMDb’s key: the second source after TVmaze'],
 ];
 
 /**
@@ -34,6 +35,21 @@ async function generalSettings(tabs, sub) {
   }
   if (sub === 'about') {
     settingsView(tabs, subTabs, aboutSection(), null);
+    return;
+  }
+  if (sub === 'imdb') {
+    let body;
+    try {
+      body = await imdbSection(); // catarr's (orch.md decision 200)
+    } catch (e) {
+      body = notLoaded(e);
+    }
+    settingsView(tabs, subTabs, body, null);
+    onChange = (change) => {
+      if (['imdb', 'omdb'].includes(change.entity)) {
+        redraw(() => generalSettings(tabs, sub));
+      }
+    };
     return;
   }
   if (sub === 'notices') {

@@ -3,6 +3,7 @@ package com.catacumbas69.catasonarr.service;
 import com.catacumbas69.catarr.metadata.MetadataUnavailableException;
 import com.catacumbas69.catarr.service.NotFoundException;
 import com.catacumbas69.catasonarr.media.DiskScan;
+import com.catacumbas69.catasonarr.metadata.ImdbSource;
 import com.catacumbas69.catasonarr.metadata.TvMazeClient;
 import com.catacumbas69.catasonarr.model.Series;
 import java.time.Clock;
@@ -32,6 +33,7 @@ public class SeriesRefresher {
     private final TvMazeClient tvmaze;
     private final DiskScan disk;
     private final Clock clock;
+    private final ImdbSource imdb;
     private final ReentrantLock running = new ReentrantLock();
 
     /**
@@ -41,12 +43,15 @@ public class SeriesRefresher {
      * @param tvmaze TVmaze, for its list of changed shows
      * @param disk the rescan of every series' folder after the refresh, as Sonarr's "rescan after refresh: always"
      * @param clock the time
+     * @param imdb IMDb, whose changes refresh a series too (orch.md decision 200)
      */
-    public SeriesRefresher(SeriesService series, TvMazeClient tvmaze, DiskScan disk, Clock clock) {
+    public SeriesRefresher(SeriesService series, TvMazeClient tvmaze, DiskScan disk, Clock clock,
+                           ImdbSource imdb) {
         this.series = series;
         this.tvmaze = tvmaze;
         this.disk = disk;
         this.clock = clock;
+        this.imdb = imdb;
     }
 
     /**
@@ -83,7 +88,8 @@ public class SeriesRefresher {
                 Long changedAt = changed.get(s.tvMazeId());
                 boolean changedSince = !stale && changedAt != null
                         && Instant.ofEpochSecond(changedAt).isAfter(s.lastInfoSync());
-                if (force || stale || changedSince) {
+                // IMDb's files changed it, or OMDb is due for a season airing (orch.md decision 200)
+                if (force || stale || changedSince || imdb.wantsRefresh(s)) {
                     try {
                         series.refresh(s.id(), actor);
                         done++;

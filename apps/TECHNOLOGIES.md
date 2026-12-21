@@ -23,6 +23,8 @@ brackets is the one seen running on the date given.
 | catacommons | the repository's version | `apps/catacommons/pom.xml` | Shared library: CloudEvents, publisher, provisioning, settings, consumer control |
 | CloudEvents | 1.0 (JSON, our own envelope) | `catacommons` | Every event (§4.4, ADR 0008); extension attribute `trackingid` for the events of one flow (EVT-9) |
 | TVmaze API | public REST, no key | `catasonarr.metadata.tvmaze-url` in `apps/catasonarr/src/main/resources/application.properties` | Catasonarr's series, episodes and other titles (decision 112); CC BY-SA, credited in its page |
+| IMDb non-commercial datasets | daily gzipped TSV, `datasets.imdbws.com` | `catarr.imdb.*` in `apps/catasonarr/src/main/resources/application.properties`; PVC `catasonarr-imdb` | Catasonarr's second source (decision 200): ratings, years, genres, episodes' titles; personal, non-commercial use, credited in its page |
+| OMDb API | REST, a free key (1,000 requests a day) | Settings → General → IMDb (MongoDB `catasonarr_omdb`) | The day each episode aired, for IMDb's episodes (decision 200); at most 900 a day, each answer kept |
 | TMDB API | v3, API Read Access Token | `catasonarr.metadata.tmdb-url` (same file); Secret `catasonarr-tmdb` | Catasonarr's pictures and pt-PT summaries, optional (decision 112) |
 | JDK `HttpClient` (Spring `RestClient`) | Java 25 | `CoreConfig` in `apps/catasonarr` | Catasonarr's calls to TVmaze and TMDB, following TVmaze's redirects |
 | SnakeYAML | managed by Spring Boot (2.4) | `apps/catasonarr/pom.xml` | Catasonarr reads recyclarr.yml and catasonarr.yml, safely, keeping Recyclarr's `!env_var` (decision 152) |

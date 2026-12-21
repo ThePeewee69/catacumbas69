@@ -6,13 +6,15 @@
  * @param {number} id the series
  */
 async function detailPage(id) {
-  const [s, episodes, profiles, files, queue, suspects] = await Promise.all([
+  const [s, episodes, profiles, files, queue, suspects, imdb] = await Promise.all([
     api('GET', `/api/v3/series/${id}`),
     api('GET', `/api/v3/episode?seriesId=${id}`),
     api('GET', '/api/v3/qualityprofile'),
     api('GET', `/api/v3/episodefile?seriesId=${id}`),
     queueByEpisode(`?seriesId=${id}`),
     readSuspects(),
+    // What IMDb gave it (orch.md decision 200); the page goes on without
+    api('GET', `/api/v1/series/${id}/imdb`).catch(() => null),
   ]);
   // Orch.md decision 176: the folder may be another series'
   const suspect = suspects.get(s.id);
@@ -65,6 +67,8 @@ async function detailPage(id) {
         ? el('div', { className: 'detail-original', textContent: `Original title: ${s.originalTitle}` })
         : null,
       el('div', { className: 'facts' }, facts),
+      imdb ? imdbFacts(imdb) : null,
+      imdb ? imdbNumbering(s, imdb) : null,
       el('p', { className: 'overview', textContent: s.overview || '' }),
       el('div', { textContent: `Path: ${s.path}` }),
       suspect ? suspectBanner(s, suspect) : null,
@@ -129,7 +133,7 @@ async function detailPage(id) {
   ]);
   const seasons = [...s.seasons]
     .sort((a, b) => b.seasonNumber - a.seasonNumber)
-    .map((season) => seasonBlock(s, season, episodes, fileById, profile));
+    .map((season) => seasonBlock(s, season, episodes, fileById, profile, imdbNotes(imdb)));
   page.replaceChildren(el('div', { className: 'hero' }, [backdrop, head]), ...seasons);
   onChange = (change) => {
     if (change.entity === 'series' && change.seriesId === id && change.action === 'deleted') {
@@ -153,9 +157,10 @@ async function detailPage(id) {
  * @param {Array<object>} episodes every episode of the series
  * @param {Map<number, object>} fileById the series' files by id
  * @param {object} [profile] the series' quality profile, for the files' scores
+ * @param {Map<string, object>} [notes] what IMDb gave each episode, by season and number (orch.md decision 200)
  * @returns {HTMLElement} the block
  */
-function seasonBlock(s, season, episodes, fileById, profile) {
+function seasonBlock(s, season, episodes, fileById, profile, notes = new Map()) {
   const mine = episodes
     .filter((e) => e.seasonNumber === season.seasonNumber)
     .sort((a, b) => b.episodeNumber - a.episodeNumber);
@@ -193,8 +198,13 @@ function seasonBlock(s, season, episodes, fileById, profile) {
         }),
       ]),
       el('td', { textContent: e.episodeNumber }),
-      el('td', { textContent: e.title || 'TBA' }),
-      el('td', { textContent: date(e.airDateUtc) }),
+      fromImdb(el('td', { textContent: e.title || 'TBA' }), notes.get(`${e.seasonNumber}x${e.episodeNumber}`), 'title'),
+      fromImdb(
+        el('td', { textContent: date(e.airDateUtc) }),
+        notes.get(`${e.seasonNumber}x${e.episodeNumber}`),
+        'airDate',
+      ),
+      imdbRatingCell(notes.get(`${e.seasonNumber}x${e.episodeNumber}`)),
       episodeFileCell(s, e, fileById.get(e.episodeFileId), profile),
       el('td', { className: 'actions' }, [
         button('Info', 'The episode, its file (full path, size, video, audio, subtitles) and its history', () =>
@@ -263,10 +273,138 @@ function seasonBlock(s, season, episodes, fileById, profile) {
         el(
           'tr',
           {},
-          ['', '#', 'Title', 'Air date', 'File', ''].map((t) => el('th', { textContent: t })),
+          ['', '#', 'Title', 'Air date', 'IMDb', 'File', ''].map((t) => el('th', { textContent: t })),
         ),
       ]),
       el('tbody', {}, rows),
     ]),
+  ]);
+}
+
+/**
+ * What IMDb gave each episode, by season and number (orch.md decision 200).
+ *
+ * @param {object} [imdb] what IMDb gave the series
+ * @returns {Map<string, object>} e.g. 1x2 → its note
+ */
+function imdbNotes(imdb) {
+  return new Map(((imdb && imdb.episodes) || []).map((n) => [`${n.season}x${n.episode}`, n]));
+}
+
+/** What a value from IMDb is called on the page. */
+const IMDB_FIELDS = {
+  rating: 'rating',
+  year: 'year',
+  runtime: 'runtime',
+  genres: 'genres',
+  status: 'end',
+  title: 'title',
+  airDate: 'day of airing',
+  number: 'numbering',
+  added: 'the episode itself',
+};
+
+/**
+ * Marks a cell whose value came from IMDb: a mark and a tooltip.
+ *
+ * @param {HTMLElement} cell the cell
+ * @param {object} [note] what IMDb gave the episode
+ * @param {string} field title or airDate
+ * @returns {HTMLElement} the cell
+ */
+function fromImdb(cell, note, field) {
+  if (note && (note.fields.includes(field) || note.fields.includes('added'))) {
+    cell.classList.add('from-imdb');
+    cell.dataset.tip = note.fields.includes('added')
+      ? 'Only IMDb has this episode (TVmaze does not yet)'
+      : `The ${IMDB_FIELDS[field]} is IMDb’s (TVmaze says otherwise)`;
+  }
+  return cell;
+}
+
+/**
+ * An episode's IMDb rating, linking to its IMDb page.
+ *
+ * @param {object} [note] what IMDb gave the episode
+ * @returns {HTMLElement} the cell
+ */
+function imdbRatingCell(note) {
+  if (!note || !note.rating) {
+    return el('td', { className: 'muted', textContent: '' });
+  }
+  return el('td', {}, [
+    el('a', {
+      href: `https://www.imdb.com/title/${note.imdbId}/`,
+      target: '_blank',
+      rel: 'noopener',
+      className: 'imdb-rating',
+      textContent: `★ ${note.rating.toFixed(1)}`,
+      tip: note.votes ? `IMDb: ${note.votes.toLocaleString()} votes` : 'IMDb',
+    }),
+  ]);
+}
+
+/**
+ * The series' IMDb rating and which of its values are IMDb's.
+ *
+ * @param {object} imdb what IMDb gave the series
+ * @returns {HTMLElement|null} the line, or nothing without IMDb
+ */
+function imdbFacts(imdb) {
+  if (!imdb.imdbId) {
+    return null;
+  }
+  const from = (imdb.seriesFields || []).filter((f) => f !== 'rating').map((f) => IMDB_FIELDS[f] || f);
+  return el('div', { className: 'imdb-facts' }, [
+    el('a', {
+      href: `https://www.imdb.com/title/${imdb.imdbId}/`,
+      target: '_blank',
+      rel: 'noopener',
+      className: 'badge imdb-badge',
+      textContent: imdb.rating ? `IMDb ★ ${imdb.rating.toFixed(1)}` : 'IMDb',
+      tip: imdb.votes ? `${imdb.votes.toLocaleString()} votes on IMDb` : 'Its page on IMDb',
+    }),
+    from.length ? el('span', { className: 'muted small', textContent: ` From IMDb: ${from.join(', ')}` }) : null,
+  ]);
+}
+
+/**
+ * The seasons IMDb numbers otherwise, and the choice of numbering as IMDb or as TVmaze (orch.md decision 200).
+ *
+ * @param {object} s the series
+ * @param {object} imdb what IMDb gave it
+ * @returns {HTMLElement|null} the note, or nothing when IMDb agrees
+ */
+function imdbNumbering(s, imdb) {
+  const asImdb = imdb.numbering === 'imdb';
+  const seasons = imdb.differingSeasons || [];
+  if (!asImdb && !seasons.length) {
+    return null;
+  }
+  const change = async () => {
+    const question = asImdb
+      ? `Number ${s.title} as TVmaze again? Its episodes take TVmaze’s seasons and numbers; Rename… then shows the files to rename.`
+      : `Number ${s.title} as IMDb? Its episodes take IMDb’s seasons and numbers, in order. The indexers and Prowlarr search by TheTVDB’s numbering (usually TVmaze’s), so searches may find nothing; Rename… then shows the files to rename.`;
+    if (!window.confirm(question)) {
+      return;
+    }
+    try {
+      await api('PUT', `/api/v1/series/${s.id}/imdb/numbering`, { numbering: asImdb ? 'tvmaze' : 'imdb' });
+      toast(asImdb ? 'Numbered as TVmaze' : 'Numbered as IMDb');
+      redraw(() => detailPage(s.id));
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  const text = asImdb
+    ? 'Numbered as IMDb. The indexers search by TheTVDB’s numbering, usually TVmaze’s.'
+    : `IMDb numbers season${seasons.length > 1 ? 's' : ''} ${seasons.join(', ')} otherwise: TVmaze’s numbering is kept.`;
+  return el('div', { className: 'imdb-numbering' }, [
+    el('span', { textContent: text }),
+    button(
+      asImdb ? 'Number as TVmaze…' : 'Number as IMDb…',
+      asImdb ? 'Take TVmaze’s seasons and numbers again; asks first' : 'Take IMDb’s seasons and numbers; asks first',
+      change,
+    ),
   ]);
 }

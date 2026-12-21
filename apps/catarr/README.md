@@ -18,12 +18,13 @@ Part A of decision 180: what in Catasonarr was not already about series.
 |---|---|
 | `config` | `CatarrProperties` (`catarr.*`), `CatarrApp` (the app's id and name), `CatarrCollections` (the app's collections), `CatarrConfig` (clock, MongoDB's timeouts, Pulsar's clients), login (Dex for the page, the API key for `/api/v3`), filters (trace id, version, `/recyclarr`), OpenAPI, `updatedAt` |
 | `quality`, `parser` | Sonarr's qualities and sources; the parser pieces that are not episodes: qualities, languages, extensions, .NET's regex |
-| `model`, `dto` | Quality profiles and definitions, custom formats, delay and release profiles, tags, languages, indexers, download clients, remote path mappings, torrents, task runs, Plex's sign-in, the calendar feed's key; the API bodies they travel in |
-| `service` | `QualityService` (profiles, definitions, custom formats; it asks the app through `ProfileRules`), `ProfileService`, `RemotePathMappingService`, `TrashGuides`, `RecyclarrMarks`, `Sequences` (ids), `CatarrEvents` and `Flow` (events), the file system, YAML |
+| `model`, `dto` | Quality profiles and definitions, custom formats, delay and release profiles, tags, languages, indexers, download clients, remote path mappings, torrents, task runs, Plex's sign-in, the calendar feed's key, which notices are shown (decision 198); the API bodies they travel in |
+| `service` | `QualityService` (profiles, definitions, custom formats; it asks the app through `ProfileRules`), `ProfileService`, `RemotePathMappingService`, `TrashGuides`, `RecyclarrMarks`, `Sequences` (ids), `CatarrEvents` and `Flow` (events), `NoticeService` (which changes the page tells, decision 198), the file system, YAML |
 | `indexers`, `jackett`, `providers` | Torznab, the indexers and their health, Prowlarr's "disabled till", Jackett read by the app itself, the providers' fields and schema |
 | `download`, `decision` | qBittorrent and Transmission, a profile's qualities in order, rejections, release profiles' terms |
 | `tasks` | `TaskTracker` (every background run), `ScheduledTasks` and its stats, `Jobs` (the app's list), Recyclarr's API |
-| `media`, `pages`, `controller` | ffprobe's reader, Plex sign-in; the pages' topic and bridge; the controllers of all of these |
+| `imdb` | IMDb as a second source (decision 200): `ImdbDatasets` (its daily files, downloaded when changed and read into MongoDB on a thread of their own; the titles an app wants in full come from its `ImdbWanted`), `OmdbService` (OMDb's key, a daily budget and every answer kept), `TsvReader`, `ImdbIds` |
+| `media`, `pages`, `controller` | ffprobe's reader, Plex sign-in; the pages' topic and bridge; the controllers of all of these, `/api/v1/notices`, `/api/v1/imdb` and `/api/v1/omdb` among them |
 
 Part B is made common when Cataradarr starts, with both cases in view: the decision engine, downloads followed,
 the queue, history, blocklist, commands, backups, Sonarr's API mapping and Sonarr's own fields (`tvCategory`).
@@ -40,12 +41,15 @@ the queue, history, blocklist, commands, backups, Sonarr's API mapping and Sonar
     the actor of what the app does by itself, threads and Secrets.
   - `catarr.tasks.keep`: how long the background runs are kept.
   - The others: `auth`, `pulsar`, `mongo`, `outside`, `compat`, `trash`, `profiles`, `recyclarr`, `plex`,
-    `grafana-url` and `indexers`.
+    `grafana-url`, `indexers` and `imdb` (`dir`, `datasets-url`, `omdb-url`, `omdb-daily-budget`; defaults in
+    `ImdbProperties`).
 - **Beans the app gives**:
   - a `ProfileRules`: whether a profile is in use, which custom format conditions it knows, and what to do when the
     grading changes (Catasonarr's `SonarrProfileRules`);
   - a `Jobs`: its scheduled tasks, catarr's among them;
-  - a `trashRestClient`.
+  - a `trashRestClient`;
+  - an `ImdbWanted` (optional): the IMDb ids to read in full from IMDb's files (Catasonarr's `ImdbSource`: its
+    series').
 - **Each app keeps its own** indexers, download clients and profiles, as Sonarr and Radarr do. Prowlarr syncs
   both.
 - **Errors**: catarr's error handler answers for every controller under `com.catacumbas69`, so the app's
@@ -60,7 +64,11 @@ Plain HTML, CSS and JavaScript, as the apps' pages (decision 165). The files are
 
 - `core/`: state, calls (`api.js`), elements and dialogs (`dom.js`), the session, live updates, tooltips, the
   folder browser, sorted lists, and the base, layout, table, dialog and tooltip styles;
+- `core/live.js` tells the changes in a notice at the bottom right, except the kinds hidden; each notice has *Don't
+  show again* (decision 198);
 - `system/badge.js`: the badge of what runs;
+- `system/notices.js`: `noticesSection()`, the app's Settings → General → Notices;
+- `system/imdb.js`: `imdbSection()`, the app's Settings → General → IMDb (decision 200);
 - `fonts/`: Inter (OFL).
 
 The app's page loads these with its own scripts. Its `app.js`, first, declares `APP` (`id`, `name`, `icon`). It
@@ -77,6 +85,6 @@ Settings, System → Tasks, scores, dates and the problem card still mix in seri
 
 `mvn verify` in `apps/`: catarr's unit tests (qualities and profiles, the default profile, TRaSH Guides, Recyclarr's
 marks, YAML, tasks and the scheduler, indexers and their status, Jackett, providers, qBittorrent, torrents, the
-filters, `updatedAt`, Plex sign-in, HDR, flows), Checkstyle, and ESLint, Stylelint and Prettier on the page
+filters, `updatedAt`, Plex sign-in, HDR, flows, notices, IMDb's ids and files), Checkstyle, and ESLint, Stylelint and Prettier on the page
 (`package.json`; `npm run format` fixes the formatting). The tests that start a Spring context stay in the app
 (Catasonarr's `SecurityConfigTests`, `SystemControllerTest` and others test catarr's controllers there).
