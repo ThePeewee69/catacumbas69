@@ -533,3 +533,19 @@ async function numberingPreview(s, imdb) {
   );
   change.disabled = false;
 }
+
+/**
+ * Compare numbering… from outside the series' IMDb line (the Library check, the banner of files not recognised):
+ * reads what IMDb gave the series first (orch.md decision 205).
+ *
+ * @param {object} s the series: id and title
+ */
+async function openNumberingPreview(s) {
+  let imdb = { numbering: 'tvmaze' };
+  try {
+    imdb = await api('GET', `/api/v1/series/${s.id}/imdb`);
+  } catch {
+    // as TVmaze, then
+  }
+  await numberingPreview(s, imdb);
+}

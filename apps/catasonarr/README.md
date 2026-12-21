@@ -194,9 +194,9 @@ requests a day, each answer kept (`catasonarr_omdb_cache`; a season airing is as
 refresh joins IMDb to TVmaze, and **IMDb wins where it says something**: the series' rating, year, runtime, genres
 and end; each episode's title (never a placeholder such as "Episode #3.1"), runtime and day of airing (the time of
 day and zone stay TVmaze's). **The numbering stays TVmaze's** (TheTVDB's in most series, as the indexers search):
-IMDb joins a season only when it has as many episodes or more under the same numbers, and adds those TVmaze lacks
-(their TVmaze id is minus their IMDb number); a season IMDb numbers otherwise keeps TVmaze's and the series' page
-names it, with *Number as IMDb…* (per series, audited, then refreshed: the episodes in IMDb's order); *Compare
+each episode is paired with IMDb's by its title, then its day, then by order in its season when as many are left
+(decision 205); IMDb adds the episodes past TVmaze's last (their TVmaze id is minus their IMDb number); a season where
+IMDb numbers a paired episode otherwise keeps TVmaze's and the series' page names it, with *Number as IMDb…* (per series, audited, then refreshed: the episodes in IMDb's order); *Compare
 numbering…* (decision 203) shows first, changing nothing, each episode now and as IMDb numbers it, its file and
 whether its name fits, and the folder's files that would fit. The refresh
 also reads the series IMDb's files changed and those with a season airing. The page shows IMDb's rating (series and
@@ -346,7 +346,12 @@ library, a folder given to a series of the library takes it from its old folder,
 **Suspects**: each rescan looks at the series' folder; season folders the series has no season for, or at least 3
 files fitting none of its episodes and a fifth of them, mark the series ⚠ (card, its page with *Fix match…*, the
 filter *May be in another's folder*) and **Series → Library check** (decision 202, was System → Health; the Series list says how many above it) lists them, with why, *Fix match…* and *Rescan*; Sonarr's
-`GET /api/v3/health` says how many.
+`GET /api/v3/health` says how many. When most of those files bear the series' own name (decision 205), the
+series is no other's: its files are **not recognised** (named in a way Catasonarr does not read), said so, with
+*Compare numbering…* instead of *Fix match…*, and Sonarr's health check says it apart. A rescan reads such names
+too: in a season folder, the season and episode written together after the series' name (`Season #1/Allo Allo -
+101 - The Fallen Madonna.avi` is S01E01; `Season #1` is a season folder like `Season 1`), else the episode's
+title in the name (specials included), when it means one episode.
 
 **After a change, the files** (decision 177): a new series type, season folders on or off, or a Fix match asks whether
 to **move the files to their season folders** (names kept) and whether to **rename** them; each shows first what it

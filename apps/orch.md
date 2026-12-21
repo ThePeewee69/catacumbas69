@@ -842,6 +842,9 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-21, names Catasonarr did not read** (decision 205): `Season #1/Allo Allo - 101 - Title.avi` and titles in
+  names are read; IMDb's episodes paired by title, then day, then order; files not recognised are not "another
+  series' folder".
 - **2026-12-21, one Refresh, ▾ Only rescan** (decision 204): Refresh (the series again, then its folder) and Rescan
   (the folder only) side by side read as the same; now one button, Refresh, with ▾ for Only rescan the folder.
 - **2026-12-21, Compare numbering** (decision 203): a series' episodes as numbered now beside IMDb's numbering (or
@@ -3433,3 +3436,22 @@ Catasonarr (2026-11-21):
      becomes *Refresh* ▾ *Only rescan the folder*; `splitButton()` in catarr's `dom.js`. Decided on my own, to be
      confirmed: *Force refresh all* went behind the ▾ too; the choices close on a click elsewhere, Escape, or once
      chosen; the tooltips now name IMDb among what a refresh reads.
+
+205. **Names Catasonarr did not read.** 'Allo 'Allo!'s 23 files that fit no episode were neither another series'
+     nor numbered otherwise: their names are `Season #1/Allo Allo - 101 - The Fallen Madonna.avi` (season and
+     episode written together after the series' name; Sonarr's parser reads such a number only at the start of the
+     name, and a season folder only without `#`) and specials with their title only. The preview also showed that
+     pairing TVmaze's and IMDb's episodes by order goes one off when one side has an episode more. With Hugo's
+     answers: (a) **`Season #1` is a season folder** and, in one, **a number of three digits after the series'
+     name whose first is the folder's season** is that season's episode (`101` is S01E01) — in Catasonarr's own
+     fallback (`NameFallback`), so Sonarr's parser and its tests stay as they are; (b) else **the episode's title in
+     the name** (specials included; the folder's season first, the longest title, one episode only); (c) **TVmaze's
+     and IMDb's episodes are paired by title, then by day of airing (OMDb), then by order in a season** only when as
+     many are left on each side, for the join and for *Number as IMDb*; (d) **files not recognised are said apart**:
+     when most of those files bear the series' own name or its folder's, the series is no other's, its line says
+     *N of M files not recognised*, with *Compare numbering…* (each episode beside its file, and the files that fit
+     none) instead of *Fix match…*, and Sonarr's health check says it apart (`SeriesFilesNotRecognisedCheck`).
+     Decided on my own, to be confirmed: a title shorter than 5 letters is not looked for in a name; a season
+     paired otherwise is the only *numbered otherwise* (one with fewer episodes on IMDb is not); numbered as IMDb, an
+     episode IMDb does not know follows the one before it; the manual choice of files (an *Import…* for them) is
+     not made yet.

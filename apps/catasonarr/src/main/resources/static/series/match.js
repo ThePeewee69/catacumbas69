@@ -382,6 +382,15 @@ async function filesPlaceDialog(s, why) {
  * @returns {HTMLElement} the mark
  */
 function suspectBanner(s, suspect) {
+  // Orch.md decision 205: its own files, only named in a way Catasonarr does not read, are no other series'
+  if (suspect.unrecognised) {
+    return el('div', { className: 'suspect-banner', 'data-testid': 'suspect-banner' }, [
+      el('span', { textContent: `⚠ ${suspect.why}.`, tip: (suspect.examples || []).join('\n') }),
+      button('Compare numbering…', 'Each episode beside its file, and the files that fit no episode', () =>
+        openNumberingPreview(s),
+      ),
+    ]);
+  }
   return el('div', { className: 'suspect-banner', 'data-testid': 'suspect-banner' }, [
     el('span', { textContent: `⚠ This folder may be another series’: ${suspect.why}.` }),
     button('Fix match…', 'Choose the series this folder belongs to', () => fixMatchDialog(s), 'primary'),

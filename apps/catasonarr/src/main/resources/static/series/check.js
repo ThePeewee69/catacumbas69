@@ -62,7 +62,7 @@ async function libraryCheckView(tabs) {
       : el('p', { className: 'empty', textContent: 'Nothing to say: every check is well.' }),
     list.length
       ? el('section', {}, [
-          el('h2', { textContent: 'Series that may be in another series’ folder' }),
+          el('h2', { textContent: 'Series that may be in another series’ folder, or with files not recognised' }),
           el('p', {
             className: 'muted small',
             textContent:
@@ -86,9 +86,15 @@ async function libraryCheckView(tabs) {
                   el('td', {}, [el('code', { textContent: x.path })]),
                   el('td', { className: 'muted', textContent: x.why, tip: (x.examples || []).join('\n') }),
                   el('td', { className: 'actions' }, [
-                    button('Fix match…', 'Choose the series this folder belongs to', () =>
-                      fixMatchDialog({ id: x.seriesId, title: x.title, path: x.path }),
-                    ),
+                    x.unrecognised
+                      ? button(
+                          'Compare numbering…',
+                          'Each episode beside its file, and the files that fit no episode',
+                          () => openNumberingPreview({ id: x.seriesId, title: x.title }),
+                        )
+                      : button('Fix match…', 'Choose the series this folder belongs to', () =>
+                          fixMatchDialog({ id: x.seriesId, title: x.title, path: x.path }),
+                        ),
                     splitButton(
                       'Refresh',
                       'Read this series again from TVmaze, TMDB and IMDb, then its folder',

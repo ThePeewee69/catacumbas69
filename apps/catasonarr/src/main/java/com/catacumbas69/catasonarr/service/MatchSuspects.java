@@ -1,5 +1,6 @@
 package com.catacumbas69.catasonarr.service;
 
+import com.catacumbas69.catarr.imdb.ImdbIds;
 import com.catacumbas69.catasonarr.model.Season;
 import com.catacumbas69.catasonarr.model.Series;
 import java.io.IOException;
@@ -68,6 +69,10 @@ public class MatchSuspects {
          * @return e.g. "Season folders 3, 4 and 22, which the series does not have"
          */
         public String why() {
+            if (unrecognised()) {
+                return notLinked + " of " + files + " files not recognised: their names hold no episode Catasonarr "
+                        + "can read";
+            }
             List<String> parts = new ArrayList<>();
             if (!seasonsNotInSeries.isEmpty()) {
                 parts.add("season folder" + (seasonsNotInSeries.size() == 1 ? " " : "s ")
@@ -78,6 +83,27 @@ public class MatchSuspects {
                 parts.add(notLinked + " of " + files + " files fit none of its episodes");
             }
             return String.join("; ", parts);
+        }
+
+        /**
+         * Whether the files that fit no episode are the series' own, only named in a way Catasonarr does not read
+         * (orch.md decision 205): no season folder it lacks, and most of the files seen bear its name or its
+         * folder's. Not another series' folder, then.
+         *
+         * @return {@code true} when they are its own
+         */
+        public boolean unrecognised() {
+            if (!seasonsNotInSeries.isEmpty() || notLinked == 0 || examples.isEmpty()) {
+                return false;
+            }
+            String series = ImdbIds.searchText(title);
+            String folder = path == null ? "" : ImdbIds.searchText(Path.of(path).getFileName() == null ? path
+                    : Path.of(path).getFileName().toString());
+            long own = examples.stream().map(ImdbIds::searchText)
+                    .filter(name -> !series.isEmpty() && (" " + name + " ").contains(" " + series + " ")
+                            || !folder.isEmpty() && (" " + name + " ").contains(" " + folder + " "))
+                    .count();
+            return own * 2 > examples.size();
         }
     }
 
@@ -178,13 +204,23 @@ public class MatchSuspects {
         return List.copyOf(foreign);
     }
 
-    /** A season folder's number, 0 for the specials, or {@code null} when the name is no season's. */
-    static Integer seasonNumber(String name) {
+    /**
+     * A season folder's number, 0 for the specials, or {@code null} when the name is no season's.
+     *
+     * @param name the folder's name, e.g. {@code Season #1}
+     * @return its season
+     */
+    public static Integer seasonNumber(String name) {
         if ("specials".equalsIgnoreCase(name.trim())) {
             return 0;
         }
         Matcher m = SEASON_FOLDER.matcher(name.trim());
         return m.matches() ? Integer.valueOf(m.group(1)) : null;
+    }
+
+    private static String names(List<Suspect> suspects) {
+        return suspects.stream().limit(EXAMPLES).map(Suspect::title).collect(Collectors.joining(", "))
+                + (suspects.size() > EXAMPLES ? ", …" : "");
     }
 
     private static List<Integer> ints(Object o) {
@@ -207,10 +243,20 @@ public class MatchSuspects {
         if (suspects.isEmpty()) {
             return List.of();
         }
-        String names = suspects.stream().limit(EXAMPLES).map(Suspect::title).collect(Collectors.joining(", "));
-        return List.of(Map.of("id", 1, "source", "SeriesFolderMatchCheck", "type", "warning",
-                "message", suspects.size() + " series may be in another series' folder: " + names
-                        + (suspects.size() > EXAMPLES ? ", …" : "") + ". Fix match puts them right.",
-                "wikiUrl", "#/?match=suspect"));
+        List<Map<String, Object>> checks = new ArrayList<>();
+        List<Suspect> other = suspects.stream().filter(s -> !s.unrecognised()).toList();
+        List<Suspect> unread = suspects.stream().filter(Suspect::unrecognised).toList();
+        if (!other.isEmpty()) {
+            checks.add(Map.of("id", 1, "source", "SeriesFolderMatchCheck", "type", "warning",
+                    "message", other.size() + " series may be in another series' folder: " + names(other)
+                            + ". Fix match puts them right.", "wikiUrl", "#/library-check"));
+        }
+        if (!unread.isEmpty()) {
+            // Orch.md decision 205: their own files, named in a way Catasonarr does not read
+            checks.add(Map.of("id", 2, "source", "SeriesFilesNotRecognisedCheck", "type", "warning",
+                    "message", unread.size() + " series have files not recognised: " + names(unread)
+                            + ". Their names hold no episode Catasonarr can read.", "wikiUrl", "#/library-check"));
+        }
+        return checks;
     }
 }

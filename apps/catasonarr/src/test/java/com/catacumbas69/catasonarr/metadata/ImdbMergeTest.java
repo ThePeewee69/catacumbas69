@@ -39,7 +39,24 @@ class ImdbMergeTest {
     }
 
     @Test
-    void aSeasonImdbNumbersOtherwise_isLeftToTvmaze_andNamed_whileAnEpisodeOnlyImdbHasIsAdded() {
+    void anEpisodeIsPairedByItsTitle_soOneMoreOnOneSide_shiftsNothing() {
+        SeriesInfo tv = series(List.of(tv(11, 1, 1, "The British Are Coming", null, null),
+                tv(12, 1, 2, "The Fallen Madonna", null, null), tv(21, 2, 1, "Six Big Boobies", null, null)));
+        List<ImdbTitle> imdb = List.of(imdb("tt0000101", 1, 1, "The Fallen Madonna", 7.5),
+                imdb("tt0000201", 2, 1, "Six Big Boobies", 7.9));
+
+        ImdbMerge.Merged asTvmaze = ImdbMerge.merge(tv, null, imdb, Map.of(), false);
+        ImdbMerge.Merged asImdb = ImdbMerge.merge(tv, null, imdb, Map.of(), true);
+
+        assertThat(asTvmaze.episodes()).extracting(n -> n.imdbId() + "@" + n.season() + "x" + n.episode())
+                .containsExactlyInAnyOrder("tt0000101@1x2", "tt0000201@2x1");
+        assertThat(asTvmaze.differingSeasons()).containsExactly(1);
+        assertThat(asImdb.info().episodes()).extracting(e -> e.title() + ":" + e.seasonNumber() + "x"
+                + e.episodeNumber()).contains("The Fallen Madonna:1x1", "Six Big Boobies:2x1");
+    }
+
+    @Test
+    void aSeasonWithFewerEpisodesOnImdb_keepsTvmazes_whileAnEpisodeOnlyImdbHasIsAdded() {
         SeriesInfo tv = series(List.of(tv(11, 1, 1, "A", "2025-01-01", null), tv(12, 1, 2, "B", "2025-01-08", null),
                 tv(13, 1, 3, "C", "2025-01-15", null), tv(21, 2, 1, "D", "2026-01-01", null)));
         List<ImdbTitle> imdb = List.of(imdb("tt0000101", 1, 1, "A", null), imdb("tt0000102", 1, 2, "B", null),
@@ -47,7 +64,7 @@ class ImdbMergeTest {
 
         ImdbMerge.Merged m = ImdbMerge.merge(tv, null, imdb, Map.of(), false);
 
-        assertThat(m.differingSeasons()).containsExactly(1);
+        assertThat(m.differingSeasons()).isEmpty();
         assertThat(m.info().episodes()).extracting(EpisodeInfo::tvMazeId).containsExactly(11, 12, 13, 21, -202);
         assertThat(m.info().episodes().get(4).title()).isEqualTo("E");
     }

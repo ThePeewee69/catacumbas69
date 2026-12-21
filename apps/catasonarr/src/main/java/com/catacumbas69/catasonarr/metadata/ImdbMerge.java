@@ -14,9 +14,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -26,11 +29,12 @@ import java.util.stream.Collectors;
  * Joins IMDb to what TVmaze says of a series (orch.md decision 200): IMDb wins where it says something. The series
  * takes IMDb's rating, year, runtime, genres and, when IMDb says it ended, its end. An episode takes IMDb's title
  * (never a placeholder such as "Episode #3.1" or "TBA"), runtime and day of airing (OMDb's; the time of day and the
- * zone stay TVmaze's). The numbering stays TVmaze's, which is TheTVDB's in most series, as the indexers search by
- * it: IMDb joins a season only when it has as many episodes or more, under the same numbers, and adds the ones
- * TVmaze lacks; a season it numbers otherwise is left to TVmaze and named. Numbered as IMDb (a choice per series),
- * the episodes are taken in order, the k-th of TVmaze's being the k-th of IMDb's. The specials (season 0) are
- * TVmaze's. An episode only IMDb has gets a TVmaze id of its own: minus its IMDb number.
+ * zone stay TVmaze's). Each of TVmaze's episodes is paired with IMDb's by its title, then its day, then by order in
+ * its season when as many are left (orch.md decision 205). The numbering stays TVmaze's, which is TheTVDB's in most
+ * series, as the indexers search by it; a season where IMDb numbers a paired episode otherwise is named, and IMDb adds
+ * the episodes past TVmaze's last. Numbered as IMDb (a choice per series), each episode takes the season and number of
+ * the IMDb episode it is paired with. The specials (season 0) are TVmaze's. An episode only IMDb has gets a TVmaze id
+ * of its own: minus its IMDb number.
  */
 public final class ImdbMerge {
 
@@ -159,58 +163,127 @@ public final class ImdbMerge {
             timeOfDay = timeOfDay(tv == null ? List.of() : tv);
         }
 
-        /** TVmaze's numbering; IMDb joins the seasons that agree. */
-        List<EpisodeInfo> byNumber() {
-            List<EpisodeInfo> out = new ArrayList<>(specials);
-            int lastTvSeason = tvSeasons.isEmpty() ? 0 : tvSeasons.lastKey();
-            TreeSet<Integer> seasons = new TreeSet<>(tvSeasons.keySet());
-            seasons.addAll(imdbSeasons.keySet());
-            for (int s : seasons) {
-                List<EpisodeInfo> t = tvSeasons.getOrDefault(s, List.of());
-                List<ImdbTitle> i = imdbSeasons.getOrDefault(s, List.of());
-                Map<Integer, ImdbTitle> byNumber = i.stream()
-                        .collect(Collectors.toMap(ImdbTitle::episode, e -> e, (a, b) -> a));
-                boolean agrees = i.size() >= t.size() && t.stream().allMatch(e -> byNumber.containsKey(
-                        e.episodeNumber()));
-                if (i.isEmpty() || !agrees || (t.isEmpty() && s <= lastTvSeason)) {
-                    out.addAll(t);
-                    if (!i.isEmpty()) {
-                        differing.add(s);
+        /**
+         * Which IMDb episode each of TVmaze's is (orch.md decision 205): the same title first (one of each), then the
+         * same day of airing (OMDb's), then, in a season, by order when as many are left on each side.
+         */
+        Map<Integer, ImdbTitle> pairs() {
+            List<EpisodeInfo> t = tvSeasons.values().stream().flatMap(List::stream).toList();
+            List<ImdbTitle> i = imdbSeasons.values().stream().flatMap(List::stream).toList();
+            Map<Integer, ImdbTitle> out = new LinkedHashMap<>();
+            Set<String> used = new HashSet<>();
+            Map<String, List<ImdbTitle>> imdbByTitle = i.stream().filter(e -> !placeholder(titleOf(e)))
+                    .collect(Collectors.groupingBy(e -> ImdbIds.searchText(titleOf(e))));
+            Map<String, Long> tvByTitle = t.stream().filter(e -> !placeholder(e.title()))
+                    .collect(Collectors.groupingBy(e -> ImdbIds.searchText(e.title()), Collectors.counting()));
+            for (EpisodeInfo e : t) {
+                String key = placeholder(e.title()) ? null : ImdbIds.searchText(e.title());
+                List<ImdbTitle> same = key == null ? List.of() : imdbByTitle.getOrDefault(key, List.of());
+                if (same.size() == 1 && tvByTitle.get(key) == 1) {
+                    out.put(e.tvMazeId(), same.get(0));
+                    used.add(same.get(0).id());
+                }
+            }
+            Map<LocalDate, List<ImdbTitle>> imdbByDay = i.stream().filter(e -> !used.contains(e.id()))
+                    .filter(e -> released(e) != null).collect(Collectors.groupingBy(this::released));
+            for (EpisodeInfo e : t) {
+                LocalDate day = e.airDate() == null ? null : day(e.airDate());
+                List<ImdbTitle> same = day == null ? List.of() : imdbByDay.getOrDefault(day, List.of()).stream()
+                        .filter(x -> !used.contains(x.id())).toList();
+                if (!out.containsKey(e.tvMazeId()) && same.size() == 1) {
+                    out.put(e.tvMazeId(), same.get(0));
+                    used.add(same.get(0).id());
+                }
+            }
+            for (int season : tvSeasons.keySet()) {
+                List<EpisodeInfo> left = tvSeasons.get(season).stream().filter(e -> !out.containsKey(e.tvMazeId()))
+                        .toList();
+                List<ImdbTitle> imdbLeft = imdbSeasons.getOrDefault(season, List.of()).stream()
+                        .filter(e -> !used.contains(e.id())).toList();
+                if (!left.isEmpty() && left.size() == imdbLeft.size()) {
+                    for (int k = 0; k < left.size(); k++) {
+                        out.put(left.get(k).tvMazeId(), imdbLeft.get(k));
+                        used.add(imdbLeft.get(k).id());
                     }
-                    continue;
                 }
-                for (EpisodeInfo e : t) {
-                    out.add(join(e, byNumber.remove(e.episodeNumber()), s, e.episodeNumber()));
-                }
-                byNumber.values().stream().sorted(Comparator.comparingInt(ImdbTitle::episode))
-                        .forEach(e -> out.add(added(e, s, e.episode())));
             }
             return out;
         }
 
-        /** IMDb's numbering: the k-th episode of TVmaze's (seasons 1 on) is IMDb's k-th. */
-        List<EpisodeInfo> inImdbOrder() {
-            List<EpisodeInfo> t = tvSeasons.values().stream().flatMap(List::stream).toList();
-            List<ImdbTitle> i = imdbSeasons.values().stream().flatMap(List::stream).toList();
-            byNumber(); // only for the seasons numbered otherwise, which the page names
-            notes.clear();
-            if (i.isEmpty()) {
-                List<EpisodeInfo> out = new ArrayList<>(specials);
-                out.addAll(t);
-                return out;
-            }
+        /** TVmaze's numbering; each episode takes what IMDb says of it, and IMDb adds the ones past TVmaze's last. */
+        List<EpisodeInfo> byNumber() {
+            Map<Integer, ImdbTitle> pairs = pairs();
             List<EpisodeInfo> out = new ArrayList<>(specials);
-            for (int k = 0; k < Math.max(t.size(), i.size()); k++) {
-                if (k < t.size() && k < i.size()) {
-                    out.add(join(t.get(k), i.get(k), i.get(k).season(), i.get(k).episode()));
-                } else if (k < i.size()) {
-                    out.add(added(i.get(k), i.get(k).season(), i.get(k).episode()));
-                } else {
-                    ImdbTitle last = i.getLast();
-                    EpisodeInfo e = t.get(k);
-                    out.add(renumbered(e, last.season(), last.episode() + k - i.size() + 1));
+            Set<String> paired = new HashSet<>();
+            pairs.values().forEach(x -> paired.add(x.id()));
+            for (List<EpisodeInfo> season : tvSeasons.values()) {
+                for (EpisodeInfo e : season) {
+                    ImdbTitle i = pairs.get(e.tvMazeId());
+                    if (i == null) {
+                        out.add(e);
+                        continue;
+                    }
+                    if (!i.season().equals(e.seasonNumber()) || !i.episode().equals(e.episodeNumber())) {
+                        differing.add(e.seasonNumber());
+                    }
+                    out.add(join(e, i, e.seasonNumber(), e.episodeNumber()));
                 }
             }
+            int lastSeason = tvSeasons.isEmpty() ? 0 : tvSeasons.lastKey();
+            for (List<ImdbTitle> season : imdbSeasons.values()) {
+                for (ImdbTitle i : season) {
+                    int s = i.season();
+                    List<EpisodeInfo> tv = tvSeasons.getOrDefault(s, List.of());
+                    int lastNumber = tv.isEmpty() ? 0 : tv.getLast().episodeNumber();
+                    boolean past = s > lastSeason || (!tv.isEmpty() && i.episode() > lastNumber);
+                    if (!paired.contains(i.id()) && past && !differing.contains(s)) {
+                        out.add(added(i, s, i.episode()));
+                    }
+                }
+            }
+            return out;
+        }
+
+        /**
+         * IMDb's numbering: each of TVmaze's episodes takes the season and number of the IMDb episode it is; one IMDb
+         * does not know follows the one before it.
+         */
+        List<EpisodeInfo> inImdbOrder() {
+            byNumber(); // only for the seasons numbered otherwise, which the page names
+            notes.clear();
+            Map<Integer, ImdbTitle> pairs = pairs();
+            List<EpisodeInfo> out = new ArrayList<>(specials);
+            if (imdbSeasons.isEmpty()) {
+                tvSeasons.values().forEach(out::addAll);
+                return out;
+            }
+            Set<String> taken = new HashSet<>();
+            imdbSeasons.values().forEach(l -> l.forEach(x -> taken.add(x.season() + "x" + x.episode())));
+            Set<String> paired = new HashSet<>();
+            int[] last = {0, 0};
+            for (List<EpisodeInfo> season : tvSeasons.values()) {
+                for (EpisodeInfo e : season) {
+                    ImdbTitle i = pairs.get(e.tvMazeId());
+                    if (i != null) {
+                        paired.add(i.id());
+                        out.add(join(e, i, i.season(), i.episode()));
+                        last[0] = i.season();
+                        last[1] = i.episode();
+                        continue;
+                    }
+                    int s = last[0] > 0 ? last[0] : e.seasonNumber();
+                    int n = last[0] > 0 ? last[1] + 1 : e.episodeNumber();
+                    while (taken.contains(s + "x" + n)) {
+                        n++;
+                    }
+                    taken.add(s + "x" + n);
+                    out.add(renumbered(e, s, n));
+                    last[0] = s;
+                    last[1] = n;
+                }
+            }
+            imdbSeasons.values().forEach(l -> l.stream().filter(x -> !paired.contains(x.id()))
+                    .forEach(x -> out.add(added(x, x.season(), x.episode()))));
             return out;
         }
 
@@ -228,6 +301,20 @@ public final class ImdbMerge {
             return episodes.stream().filter(e -> e.seasonNumber() > 0)
                     .filter(e -> e.airDate() == null || !day(e.airDate()).isBefore(since))
                     .map(EpisodeInfo::seasonNumber).distinct().sorted().toList();
+        }
+
+        /** An IMDb episode's title: the files', else OMDb's (a placeholder when both are). */
+        private String titleOf(ImdbTitle i) {
+            OmdbEpisode o = omdb(i, Objects.requireNonNullElse(i.season(), 0), Objects.requireNonNullElse(i.episode(),
+                    0));
+            return !placeholder(i.title()) || o == null ? i.title() : o.title();
+        }
+
+        /** The day an IMDb episode aired, as OMDb says, or {@code null}. */
+        private LocalDate released(ImdbTitle i) {
+            OmdbEpisode o = omdb(i, Objects.requireNonNullElse(i.season(), 0), Objects.requireNonNullElse(i.episode(),
+                    0));
+            return o == null ? null : o.released();
         }
 
         private EpisodeInfo join(EpisodeInfo t, ImdbTitle i, int season, int number) {

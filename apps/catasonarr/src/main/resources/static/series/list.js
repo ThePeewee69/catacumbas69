@@ -228,7 +228,7 @@ async function seriesPage() {
     const n = matchSuspects.size;
     warning.hidden = n === 0;
     warning.replaceChildren(
-      `⚠ ${n} series may be in another series’ folder: `,
+      `⚠ ${n} series may be in another series’ folder, or have files not recognised: `,
       el('a', { href: '#/library-check', textContent: 'Library check' }),
     );
     const fresh = seriesTabs('series');

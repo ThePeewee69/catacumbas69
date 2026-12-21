@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -446,6 +447,13 @@ public class EpisodeImporter {
             if (l.episodes.isEmpty() && videos.size() == 1 && fallback != null) {
                 l.info = fallback;
                 l.episodes = matcher.episodesFor(fallback, series);
+            }
+            // A name the parser does not read: "- 101 -" in Season #1, or the episode's title (orch.md decision 205)
+            Optional<NameFallback.Match> byName = l.episodes.isEmpty() && (l.info == null || !l.info.fullSeason)
+                    ? NameFallback.match(library, series, video) : Optional.empty();
+            if (byName.isPresent() && byName.get().info() != null) {
+                l.info = byName.get().info();
+                l.episodes = byName.get().episodes();
             }
             if (l.info == null) {
                 l.rejection = "Unable to parse file";

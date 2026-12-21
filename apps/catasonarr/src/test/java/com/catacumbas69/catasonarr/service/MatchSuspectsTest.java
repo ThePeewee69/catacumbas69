@@ -70,6 +70,19 @@ class MatchSuspectsTest {
     }
 
     @Test
+    void filesBearingTheSeriesName_areNotRecognised_notAnotherSeriesFolder() {
+        MatchSuspects.Suspect s = new MatchSuspects.Suspect(1, "'Allo 'Allo!", "/tv/'Allo 'Allo!", List.of(), 23, 86,
+                List.of("Season #1/Allo Allo - 101 - The Fallen Madonna.avi", "The Return Of 'Allo 'Allo.avi",
+                        "Season #3/Allo Allo - 301 - The Nicked Knockwurst.avi"), null);
+        MatchSuspects.Suspect other = new MatchSuspects.Suspect(2, "Daredevil", "/tv/Daredevil", List.of(), 5, 10,
+                List.of("Daredevil Born Again S01E01.mkv", "The Punisher S01E01.mkv", "The Punisher S01E02.mkv"), null);
+
+        assertThat(s.unrecognised()).isTrue();
+        assertThat(s.why()).startsWith("23 of 86 files not recognised");
+        assertThat(other.unrecognised()).isFalse();
+    }
+
+    @Test
     void why_saysItInWords() {
         MatchSuspects.Suspect s = new MatchSuspects.Suspect(1, "One Piece", "/tv/One Piece", List.of(21, 22), 3, 10,
                 List.of(), null);

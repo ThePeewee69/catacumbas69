@@ -64,7 +64,7 @@ public class MatchController {
         return suspects.list(library()).stream().map(s -> Map.<String, Object>of("seriesId", s.seriesId(),
                 "title", String.valueOf(s.title()), "path", String.valueOf(s.path()),
                 "seasonsNotInSeries", s.seasonsNotInSeries(), "notLinked", s.notLinked(), "files", s.files(),
-                "examples", s.examples(), "why", s.why())).toList();
+                "examples", s.examples(), "why", s.why(), "unrecognised", s.unrecognised())).toList();
     }
 
     /**
