@@ -79,7 +79,7 @@ alerts on them (`microshift/apps/monitoring/catacumbas69-alerts.yaml`): a downlo
 10 min, no indexer usable for 30 min, an import blocked for 1 h, a task failing 3 times in a row, a torrent stalled
 for 6 h, files found on disk (at once, for an hour).
 
-**Files put there by someone else** (decision 160): **Rescan all** on the Series page reads every series' folder
+**Files put there by someone else** (decision 160): *Refresh all ▾ → Only rescan the folders* (was **Rescan all**, decision 204) on the Series page reads every series' folder
 again, without TVmaze (a rescan also follows every refresh). A video file found there that Catasonarr did not
 import is added where it is, recorded in the history as **File found on disk** (Sonarr's `seriesFolderImported`,
 `data.reason` `FoundOnDisk`, with its path), told as `episodefile.added` with `source: rescan` and all that is known
@@ -207,7 +207,7 @@ OMDb's answers are not: they come again).
 
 **Pictures** (decision 128): each series' poster (500 px) and fanart (1280 px) are kept by Catasonarr on the PVC
 `catasonarr-mediacover` and served at `/MediaCover/<id>/poster.jpg` and `fanart.jpg`. *Refresh all* downloads again
-only the pictures that changed; *Force refresh all* deletes them all and downloads them again. The list of series is
+only the pictures that changed; *Refresh all ▾ → Force refresh all* deletes them all and downloads them again. The list of series is
 kept in memory, and the page shows the last list the browser kept while Catasonarr answers.
 
 **Calendar** (decision 130): Month, Week and Agenda, each episode coloured by its state (downloaded green, missing
@@ -355,8 +355,8 @@ file found on the NAS keeps the name it was found with), shown in the file's det
 
 **Search and actions apart** (decision 164): on the Series page and in Wanted → Missing and Cutoff unmet, the search
 is on one row and the actions on another, a thin line between them; both stay under the top bar while the page
-scrolls. Series: the filter, its selects, *Show all* and the count; then *Refresh all*, *Force refresh all*, *Rescan
-all*, *Upgrades…*, *Monitoring…* and *Rename…*. Wanted: the **Series** box, *Unmonitored too* and the pages; then
+scrolls. Series: the filter, its selects, *Show all* and the count; then *Refresh all* (▾ *Force refresh all*, *Only rescan
+the folders*; decision 204), *Upgrades…*, *Monitoring…* and *Rename…*. Wanted: the **Series** box, *Unmonitored too* and the pages; then
 *This page*, *Search selected* and *Search all*.
 
 **Backups** (decision 171): **System → Backups** lists Catasonarr's own backups, in the NAS folder
@@ -416,7 +416,8 @@ calculating.
 
 A series' page
 shows each episode's file (quality, size, below the cutoff) with *Search* and *Interactive…* per episode and per
-season, *Search monitored* and *Rescan*, and *Search missing* for the series and for each monitored season: only the
+season, *Search monitored* and *Refresh* (TVmaze, TMDB and IMDb, then the folder; ▾ *Only rescan the folder*,
+decision 204), and *Search missing* for the series and for each monitored season: only the
 monitored episodes already aired and without a file, never an upgrade; a season pack only when every episode in it
 is missing, else episode by episode (decision 141). Each episode has *Info* (decision 143): the episode, its file's
 full path (with *Copy*), size, quality, languages, release group, release and original name, custom formats, the

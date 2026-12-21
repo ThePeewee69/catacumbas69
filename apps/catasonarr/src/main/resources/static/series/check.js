@@ -89,8 +89,17 @@ async function libraryCheckView(tabs) {
                     button('Fix match…', 'Choose the series this folder belongs to', () =>
                       fixMatchDialog({ id: x.seriesId, title: x.title, path: x.path }),
                     ),
-                    button('Rescan', 'Look at the folder again', () =>
-                      command({ name: 'RescanSeries', seriesId: x.seriesId }, `Rescan of ${x.title}`),
+                    splitButton(
+                      'Refresh',
+                      'Read this series again from TVmaze, TMDB and IMDb, then its folder',
+                      () => refresh(x.seriesId),
+                      [
+                        [
+                          'Only rescan the folder',
+                          'Read only its folder again, without the internet',
+                          () => command({ name: 'RescanSeries', seriesId: x.seriesId }, `Rescan of ${x.title}`),
+                        ],
+                      ],
                     ),
                   ]),
                 ]),

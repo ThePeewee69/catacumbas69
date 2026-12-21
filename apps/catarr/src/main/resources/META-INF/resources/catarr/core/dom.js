@@ -142,6 +142,52 @@ function tickBox(checked, tip) {
 }
 
 /**
+ * A button with a ▾ beside it that opens its other choices (orch.md decision 204): e.g. Refresh, and Only rescan
+ * the folder. The choices close on a click elsewhere, Escape, or once one is chosen.
+ *
+ * @param {string} label the button's text
+ * @param {string} tip its tooltip
+ * @param {Function} onclick what it does
+ * @param {Array<[string, string, Function]>} choices each other choice: its text, tooltip and what it does
+ * @returns {HTMLElement} the button and its choices
+ */
+function splitButton(label, tip, onclick, choices) {
+  const menu = el('div', { className: 'split-menu', hidden: true, role: 'menu' });
+  const close = () => {
+    menu.hidden = true;
+  };
+  menu.append(
+    ...choices.map(([text, choiceTip, run]) =>
+      el('button', {
+        type: 'button',
+        role: 'menuitem',
+        className: 'split-choice',
+        textContent: text,
+        tip: choiceTip,
+        onclick: () => {
+          close();
+          run();
+        },
+      }),
+    ),
+  );
+  const more = el('button', {
+    type: 'button',
+    className: 'split-more',
+    textContent: '▾',
+    tip: choices.map(([text]) => text).join(' · '),
+    'aria-label': `More: ${choices.map(([text]) => text).join(', ')}`,
+    onclick: (event) => {
+      event.stopPropagation();
+      menu.hidden = !menu.hidden;
+    },
+  });
+  document.addEventListener('click', (event) => !menu.contains(event.target) && close());
+  document.addEventListener('keydown', (event) => event.key === 'Escape' && close());
+  return el('span', { className: 'split-button' }, [button(label, tip, onclick), more, menu]);
+}
+
+/**
  * A small on/off switch with its label (orch.md decision 201).
  *
  * @param {string} label beside it

@@ -240,3 +240,48 @@ button.text-link:hover {
 .switch input:checked::after {
   transform: translateX(12px);
 }
+
+/* A button with its other choices behind a ▾ (orch.md decision 204): Refresh, and Only rescan the folder */
+.split-button {
+  position: relative;
+  display: inline-flex;
+}
+
+.split-button > button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.split-button > .split-more {
+  padding: 0 0.45rem;
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.split-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  padding: 0.25rem;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lift);
+}
+
+.split-menu[hidden] {
+  display: none;
+}
+
+.split-choice {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: nowrap;
+  background: transparent;
+  border-color: transparent;
+}

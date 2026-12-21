@@ -65,7 +65,8 @@ Plain HTML, CSS and JavaScript, as the apps' pages (decision 165). The files are
 - `core/`: state, calls (`api.js`), elements and dialogs (`dom.js`), the session, live updates, tooltips, the
   folder browser, sorted lists, and the base, layout, table, dialog and tooltip styles;
 - `core/live.js` tells the changes in a notice at the bottom right, except the kinds hidden; each notice has a *Notify*
-  switch, `toggleSwitch()` in `dom.js` (decisions 198, 201);
+  switch, `toggleSwitch()` in `dom.js` (decisions 198, 201); `splitButton()` there too, a button with its
+  other choices behind ▾ (decision 204);
 - `system/badge.js`: the badge of what runs;
 - `system/notices.js`: `noticesSection()`, the app's Settings → General → Notices;
 - `system/imdb.js`: `imdbSection()`, the app's Settings → General → IMDb (decision 200);

@@ -842,6 +842,8 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-21, one Refresh, ▾ Only rescan** (decision 204): Refresh (the series again, then its folder) and Rescan
+  (the folder only) side by side read as the same; now one button, Refresh, with ▾ for Only rescan the folder.
 - **2026-12-21, Compare numbering** (decision 203): a series' episodes as numbered now beside IMDb's numbering (or
   TVmaze's, numbered as IMDb), with their files and whether their names fit, before changing anything.
 - **2026-12-21, Series → Library check** (decision 202): System → Health moves into Series as a tab, *Library
@@ -3422,3 +3424,12 @@ Catasonarr (2026-11-21):
      /api/v1/series/{id}/imdb/preview`, `ImdbPreview`). Decided on my own, to be confirmed: numbered as IMDb, the
      preview shows the way back to TVmaze's numbering (TVmaze read again); the rows that change are tinted; the
      files that would fit are listed first; a file's name is read by the parser, as an import reads it.
+
+204. **One Refresh, ▾ Only rescan.** Hugo: Refresh and Rescan side by side are a strange mix (a refresh rescans the
+     folder at its end, so a rescan is part of it). With his answers: (a) **one button, Refresh**, which does both as
+     before, with **▾** beside it for **Only rescan the folder** (files new, changed or gone, without the internet);
+     (b) **the same on the Series list**: *Refresh all* ▾ *Force refresh all* (the pictures again too) and *Only
+     rescan the folders* (was *Rescan all*, decision 160); (c) **and in the Library check**: each series' *Rescan*
+     becomes *Refresh* ▾ *Only rescan the folder*; `splitButton()` in catarr's `dom.js`. Decided on my own, to be
+     confirmed: *Force refresh all* went behind the ▾ too; the choices close on a click elsewhere, Escape, or once
+     chosen; the tooltips now name IMDb among what a refresh reads.

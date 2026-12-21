@@ -92,12 +92,19 @@ async function detailPage(id) {
           () => monitoringDialog([{ id: s.id, title: s.title, monitoring: s.monitoring || null }], null, true),
         ),
         button('Edit…', 'Its quality profile, new seasons, series type and season folders', () => editSeriesDialog(s)),
-        el('button', {
-          type: 'button',
-          textContent: 'Refresh',
-          tip: 'Read this series again from TVmaze (and TMDB): new episodes, dates and pictures',
-          onclick: () => refresh(s.id),
-        }),
+        // Orch.md decision 204: Refresh does both; ▾ Only rescan the folder
+        splitButton(
+          'Refresh',
+          'Read this series again from TVmaze, TMDB and IMDb (new episodes, dates, titles, pictures), then its folder',
+          () => refresh(s.id),
+          [
+            [
+              'Only rescan the folder',
+              'Read only its folder again, without the internet: new, changed and missing files',
+              () => command({ name: 'RescanSeries', seriesId: s.id }, `Rescan of ${s.title}`),
+            ],
+          ],
+        ),
         button(
           'Search monitored…',
           'Search the indexers for the monitored episodes: only what is missing, or the upgrades too (asks)',
@@ -110,9 +117,6 @@ async function detailPage(id) {
           'Search missing',
           'Search only the monitored episodes already aired and without a file; nothing on disk is replaced',
           () => command({ name: 'MissingEpisodeSearch', seriesId: s.id }, `Search for what ${s.title} is missing`),
-        ),
-        button('Rescan', "Read the series' folder again: new, changed and missing files", () =>
-          command({ name: 'RescanSeries', seriesId: s.id }, `Rescan of ${s.title}`),
         ),
         button('Rename…', 'See what a rename would change (its name, folder and files) and choose what to rename', () =>
           renameDialog(s),

@@ -248,23 +248,23 @@ async function seriesPage() {
         count,
       ]),
       el('div', { className: 'toolbar actions' }, [
-        el('button', {
-          type: 'button',
-          textContent: 'Refresh all',
-          tip: 'Read every series again from TVmaze (and TMDB): new episodes and dates; only the pictures that changed are downloaded again. Runs in the background',
-          onclick: () => refresh(),
-        }),
-        el('button', {
-          type: 'button',
-          textContent: 'Force refresh all',
-          tip: 'As Refresh all, and every picture kept by Catasonarr is deleted and downloaded again. Runs in the background',
-          onclick: () => forceRefreshAll(),
-        }),
-        // Orch.md decision 160: the folders only, without TVmaze, for files put there by someone else
-        button(
-          'Rescan all',
-          'Read every series’ folder again, without TVmaze: new, changed and missing files. A file found that Catasonarr did not import goes to the history (File found on disk), the audit and an alert. Runs in the background',
-          () => command({ name: 'RescanSeries' }, 'Rescan of every series'),
+        // Orch.md decision 204: Refresh all does both; ▾ the pictures again too, or only the folders (decision 160)
+        splitButton(
+          'Refresh all',
+          'Read every series again from TVmaze, TMDB and IMDb (new episodes and dates; only the pictures that changed are downloaded again), then their folders. Runs in the background',
+          () => refresh(),
+          [
+            [
+              'Force refresh all',
+              'As Refresh all, and every picture kept by Catasonarr is deleted and downloaded again. Runs in the background',
+              () => forceRefreshAll(),
+            ],
+            [
+              'Only rescan the folders',
+              'Read every series’ folder again, without the internet: new, changed and missing files. A file found that Catasonarr did not import goes to the history (File found on disk), the audit and an alert. Runs in the background',
+              () => command({ name: 'RescanSeries' }, 'Rescan of every series'),
+            ],
+          ],
         ),
         button(
           'Upgrades…',
