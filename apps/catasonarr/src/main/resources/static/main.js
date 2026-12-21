@@ -18,6 +18,11 @@ async function route() {
     : sub
       ? sub[1]
       : { '#/add': 'add', '#/import': 'import', '#/calendar': 'calendar' }[hash] || 'series';
+  // Orch.md decision 202: the Library check is the Series' (System → Health before)
+  if (hash === '#/system/health') {
+    window.location.replace('#/library-check');
+    return;
+  }
   document
     .querySelectorAll('.sidebar-nav a')
     .forEach((a) => a.classList.toggle('active', a.dataset.page === name && !detail));
@@ -39,6 +44,8 @@ async function route() {
       await wantedPage(['cutoff', 'upgrading'].includes(sub[2]) ? sub[2] : 'missing');
     } else if (name === 'calendar') {
       await calendarPage();
+    } else if (hash === '#/library-check') {
+      await libraryCheckPage();
     } else {
       await seriesPage();
     }

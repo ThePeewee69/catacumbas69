@@ -36,7 +36,7 @@ profile, recyclarr.yml and catasonarr.yml), 153 (what runs in the background: th
 161 (automatic upgrades only for the series that say so), 163 (a monitor option applied to series already there;
 the Series page's filters), 164 (the search on one row, the actions on another), 165 (the page's code by area),
 171 (its own backups), 172 (how far a backup is), 173 (the Series page's order), 174 (how far a load is), 175 (the
-folders' formats), 176 (Fix match; series in another's folder; System → Health), 177 (files to their season
+folders' formats), 176 (Fix match; series in another's folder; System → Health, now Series → Library check, 202), 177 (files to their season
 folders after a change; original names kept), 178 (the Series filters on one row), 179 (no
 tooltip on the series' cards), 180 (catarr: what it shares with Cataradarr), 181 (the interactive search's filter
 and its own search; titles saved for a series' searches), 183 (choosing what a release is before grabbing it), 184
@@ -173,8 +173,9 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /feed/v3/calendar/Catasonarr.ics?token=` | The calendar as an iCal feed (decision 130), from 7 days ago to 28 ahead; no login, its own token |
 | `GET /api/v1/calendar/feed`, `POST /api/v1/calendar/feed/renew` | Catasonarr's own, for the page's *iCal feed* (decision 130): the feed's address with its token, and a new token (the old address stops working); Dex session only |
 | `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127), and Grafana's address, for the error card (decision 129); not Sonarr's version |
-| `GET /api/v1/notices`, `PUT /api/v1/notices` | catarr's, for Settings → General → Notices and a notice's *Don't show again* (decision 198): the kinds of change seen and those not told (`<entity>.<action>@<user\|apiKey\|app>`); setting them is audited (`notices.changed`); Dex session only |
+| `GET /api/v1/notices`, `PUT /api/v1/notices` | catarr's, for Settings → General → Notices and a notice's *Notify* switch (decision 198): the kinds of change seen and those not told (`<entity>.<action>@<user\|apiKey\|app>`); setting them is audited (`notices.changed`); Dex session only |
 | `GET /api/v1/imdb`, `POST /api/v1/imdb/check`, `PUT /api/v1/omdb`, `POST /api/v1/omdb/test` | catarr's, for Settings → General → IMDb (decision 200): where IMDb's files stand, check them now (on their own thread), OMDb's key (tested, then kept; never in an answer: `********`; audited `omdb.saved`) and today's requests; Dex session only |
+| `GET /api/v1/series/{id}/imdb/preview` | Catasonarr's own (decision 203): what numbering the series as IMDb would do (or back as TVmaze), changing nothing: each episode now and then, its file and whether its name fits, the folder's files that fit no episode and whether they would |
 | `GET /api/v1/series/{id}/imdb`, `PUT /api/v1/series/{id}/imdb/numbering` | Catasonarr's own (decision 200): a series' IMDb rating, the values and episodes that came from IMDb (with their ratings), the seasons IMDb numbers otherwise; numbering as IMDb or TVmaze (`{"numbering": "imdb"}`, audited `series.numberingChanged`, then refreshed) |
 | `POST /api/v1/plex/auth`, `GET /api/v1/plex/auth/{id}` | Catasonarr's own, for Settings → Plex's *Authenticate with Plex.tv* (decision 126): a PIN from plex.tv and its sign-in page, then whether the sign-in ended; through the Dex session only; the token is kept in MongoDB and never in an answer |
 | `POST /api/v3/catasonarr/import/sonarr` | Catasonarr's own: the import from a Sonarr backup (below) |
@@ -195,7 +196,9 @@ and end; each episode's title (never a placeholder such as "Episode #3.1"), runt
 day and zone stay TVmaze's). **The numbering stays TVmaze's** (TheTVDB's in most series, as the indexers search):
 IMDb joins a season only when it has as many episodes or more under the same numbers, and adds those TVmaze lacks
 (their TVmaze id is minus their IMDb number); a season IMDb numbers otherwise keeps TVmaze's and the series' page
-names it, with *Number as IMDb…* (per series, audited, then refreshed: the episodes in IMDb's order). The refresh
+names it, with *Number as IMDb…* (per series, audited, then refreshed: the episodes in IMDb's order); *Compare
+numbering…* (decision 203) shows first, changing nothing, each episode now and as IMDb numbers it, its file and
+whether its name fits, and the folder's files that would fit. The refresh
 also reads the series IMDb's files changed and those with a season airing. The page shows IMDb's rating (series and
 episodes, linking to IMDb), marks each value that came from IMDb, and the Series list orders and filters by rating;
 Add series' search also finds, by IMDb's names, the series TVmaze's and TMDB's did not.
@@ -225,7 +228,7 @@ the same 2 s together). Catasonarr's events reach the pages through the system b
 `catacumbas69/catasonarr/pages` (message TTL 1 h), the subscription `catasonarr-pages-<pod>-<suffix>` of each replica
 (non-durable since decision 158: it goes with its pod; in Catapulsar's Consumers panel, `pages`) and the WebSocket
 `/api/v1/updates`. Which changes are told is a choice (decision 198): **Settings → General → Notices** lists each
-kind of change seen by who made it (people, API keys, Catasonarr), and each notice has *Don't show again*; kept in
+kind of change seen by who made it (people, API keys, Catasonarr), and each notice has a *Notify* switch (off: not told again; decision 201); kept in
 MongoDB (`catasonarr_notices`), so for every browser. Until changed, the commands sent with an API key are not told
 (Seerr's *RefreshMonitoredDownloads*, every minute).
 
@@ -265,8 +268,9 @@ quality, languages and download client; the rules are asked with what was chosen
 
 **Activity** (decision 122; *Needs attention* and *Stalled*, decision 197: the downloads that are not fine, each with
 why and which files, and the stalled torrents with their files, seeds, peers, trackers and since when they are still,
-*Force resume* or *Replace…*; the number of those that need attention beside Activity): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
-release now; *Filter* keeps the items with every word written, in any column, until another page is opened,
+*Force resume* or *Replace…*; the number of those that need attention beside Activity): the queue (without the
+downloads in Needs attention or Stalled, decision 201; Sonarr's API keeps them all; progress, state and why an
+import waits; remove, blocklist, grab a held-back release now; *Filter* keeps the items with every word written, in any column, until another page is opened,
 decision 186; the series' list next to it, a click on a series' name or *Only these series* (the series of the
 ticked items) show only those series, also until another page is opened, and **↗** opens the series, decision 193;
 a tick per item and one for all shown, then *Grab selected* or *Remove selected…* on the ticked items shown (the
@@ -341,7 +345,7 @@ stays where it is, unlinked, listed. It runs as the command `FixMatch` (System �
 library, a folder given to a series of the library takes it from its old folder, whose files stay there to import.
 **Suspects**: each rescan looks at the series' folder; season folders the series has no season for, or at least 3
 files fitting none of its episodes and a fifth of them, mark the series ⚠ (card, its page with *Fix match…*, the
-filter *May be in another's folder*) and **System → Health** lists them, with why, *Fix match…* and *Rescan*; Sonarr's
+filter *May be in another's folder*) and **Series → Library check** (decision 202, was System → Health; the Series list says how many above it) lists them, with why, *Fix match…* and *Rescan*; Sonarr's
 `GET /api/v3/health` says how many.
 
 **After a change, the files** (decision 177): a new series type, season folders on or off, or a Fix match asks whether

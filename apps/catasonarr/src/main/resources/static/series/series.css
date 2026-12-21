@@ -756,3 +756,45 @@ dialog.fix-match {
   margin: 0.5rem 0;
   border-left: 3px solid #f5c518;
 }
+
+/* A series that may be in another's folder: a line above the list (orch.md decision 202) */
+.library-warning {
+  padding: 0.5rem 0.8rem;
+  margin: 0.5rem 0;
+  font-size: 13px;
+  border-left: 3px solid #f59e0b;
+}
+
+/* Compare numbering… (orch.md decision 203) */
+.imdb-numbering.quiet {
+  border-left-color: var(--border-strong);
+}
+
+.numbering-table {
+  max-height: 55vh;
+  overflow: auto;
+}
+
+.numbering-table tr.changed td {
+  background: rgb(245 197 24 / 8%);
+}
+
+.numbering-table td.then {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fit.yes {
+  color: #4ade80;
+}
+
+.fit.no {
+  color: #f87171;
+}
+
+.numbering-unlinked {
+  max-height: 20vh;
+  padding-left: 1rem;
+  overflow: auto;
+  font-size: 12px;
+}

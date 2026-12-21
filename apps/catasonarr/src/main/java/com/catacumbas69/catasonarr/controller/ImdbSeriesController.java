@@ -3,6 +3,7 @@ package com.catacumbas69.catasonarr.controller;
 import com.catacumbas69.catarr.controller.RequestActor;
 import com.catacumbas69.catarr.imdb.ImdbDatasets;
 import com.catacumbas69.catarr.model.ImdbTitle;
+import com.catacumbas69.catasonarr.metadata.ImdbPreview;
 import com.catacumbas69.catasonarr.metadata.ImdbSource;
 import com.catacumbas69.catasonarr.model.ImdbOverlay;
 import com.catacumbas69.catasonarr.model.Series;
@@ -33,6 +34,7 @@ public class ImdbSeriesController {
     private final SeriesService series;
     private final ImdbSource imdb;
     private final ImdbDatasets datasets;
+    private final ImdbPreview preview;
 
     /**
      * Creates the controller.
@@ -40,11 +42,33 @@ public class ImdbSeriesController {
      * @param series the series
      * @param imdb what IMDb gave them
      * @param datasets IMDb's files
+     * @param preview what numbering as IMDb would do (orch.md decision 203)
      */
-    public ImdbSeriesController(SeriesService series, ImdbSource imdb, ImdbDatasets datasets) {
+    public ImdbSeriesController(SeriesService series, ImdbSource imdb, ImdbDatasets datasets,
+                                ImdbPreview preview) {
         this.series = series;
         this.imdb = imdb;
         this.datasets = datasets;
+        this.preview = preview;
+    }
+
+    /**
+     * What numbering the series as IMDb would do (or, numbered as IMDb, going back to TVmaze's), without doing it
+     * (orch.md decision 203): each episode as it is beside its season and number then, its file and whether its
+     * name fits now and would; the folder's files that fit no episode now, and whether they would.
+     *
+     * @param id the series
+     * @return {@code rows}, {@code unlinked}, {@code summary} and {@code numbering}
+     */
+    @Operation(summary = "Preview numbering a series as IMDb")
+    @GetMapping("/preview")
+    public Map<String, Object> preview(@PathVariable int id) {
+        Series s = series.get(id);
+        ImdbOverlay o = imdb.overlay(id);
+        boolean asImdb = o != null && o.numberedAsImdb();
+        Map<String, Object> p = preview.preview(s, !asImdb);
+        p.put("numbering", asImdb ? "imdb" : "tvmaze");
+        return p;
     }
 
     /**

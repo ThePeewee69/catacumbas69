@@ -369,42 +369,163 @@ function imdbFacts(imdb) {
 }
 
 /**
- * The seasons IMDb numbers otherwise, and the choice of numbering as IMDb or as TVmaze (orch.md decision 200).
+ * The seasons IMDb numbers otherwise, and the choice of numbering as IMDb or as TVmaze (orch.md decision 200), each
+ * through the preview (orch.md decision 203); Compare numbering… opens the preview at any time.
  *
  * @param {object} s the series
  * @param {object} imdb what IMDb gave it
- * @returns {HTMLElement|null} the note, or nothing when IMDb agrees
+ * @returns {HTMLElement|null} the note, or nothing without IMDb's episodes
  */
 function imdbNumbering(s, imdb) {
   const asImdb = imdb.numbering === 'imdb';
   const seasons = imdb.differingSeasons || [];
-  if (!asImdb && !seasons.length) {
+  if (!imdb.imdbId || (!asImdb && !(imdb.episodes || []).length)) {
     return null;
   }
-  const change = async () => {
-    const question = asImdb
-      ? `Number ${s.title} as TVmaze again? Its episodes take TVmaze’s seasons and numbers; Rename… then shows the files to rename.`
-      : `Number ${s.title} as IMDb? Its episodes take IMDb’s seasons and numbers, in order. The indexers and Prowlarr search by TheTVDB’s numbering (usually TVmaze’s), so searches may find nothing; Rename… then shows the files to rename.`;
-    if (!window.confirm(question)) {
-      return;
-    }
-    try {
-      await api('PUT', `/api/v1/series/${s.id}/imdb/numbering`, { numbering: asImdb ? 'tvmaze' : 'imdb' });
-      toast(asImdb ? 'Numbered as TVmaze' : 'Numbered as IMDb');
-      redraw(() => detailPage(s.id));
-    } catch (e) {
-      toast(e.message, true);
-    }
-  };
   const text = asImdb
     ? 'Numbered as IMDb. The indexers search by TheTVDB’s numbering, usually TVmaze’s.'
-    : `IMDb numbers season${seasons.length > 1 ? 's' : ''} ${seasons.join(', ')} otherwise: TVmaze’s numbering is kept.`;
-  return el('div', { className: 'imdb-numbering' }, [
+    : seasons.length
+      ? `IMDb numbers season${seasons.length > 1 ? 's' : ''} ${seasons.join(', ')} otherwise: TVmaze’s numbering is kept.`
+      : 'IMDb numbers it as TVmaze does.';
+  return el('div', { className: seasons.length || asImdb ? 'imdb-numbering' : 'imdb-numbering quiet' }, [
     el('span', { textContent: text }),
     button(
-      asImdb ? 'Number as TVmaze…' : 'Number as IMDb…',
-      asImdb ? 'Take TVmaze’s seasons and numbers again; asks first' : 'Take IMDb’s seasons and numbers; asks first',
-      change,
+      'Compare numbering…',
+      asImdb
+        ? 'Each episode as numbered now (IMDb) beside TVmaze’s numbering, with its file; changes nothing'
+        : 'Each episode as numbered now (TVmaze) beside IMDb’s numbering, with its file; changes nothing',
+      () => numberingPreview(s, imdb),
     ),
+    asImdb || seasons.length
+      ? button(asImdb ? 'Number as TVmaze…' : 'Number as IMDb…', 'Shows what changes first, then asks', () =>
+          numberingPreview(s, imdb),
+        )
+      : null,
   ]);
+}
+
+/**
+ * A season and number, as Sonarr writes them.
+ *
+ * @param {object} [x] season and episode
+ * @returns {string} e.g. S01E02, or —
+ */
+function seasonEpisode(x) {
+  return x ? `S${String(x.season).padStart(2, '0')}E${String(x.episode).padStart(2, '0')}` : '—';
+}
+
+/**
+ * Whether a file's name fits, now and then: ✓ or ✗.
+ *
+ * @param {boolean} now fits now
+ * @param {boolean} then would fit
+ * @returns {HTMLElement} the mark
+ */
+function fitMark(now, then) {
+  const mark = (ok) => (ok ? '✓' : '✗');
+  return el('span', {
+    className: then ? 'fit yes' : 'fit no',
+    textContent: `${mark(now)} → ${mark(then)}`,
+    tip: `Its name fits ${now ? 'now' : 'nothing now'}; ${then ? 'it would fit' : 'it would not fit (Rename… would rename it)'}`,
+  });
+}
+
+/**
+ * What numbering the series as IMDb would do (or back as TVmaze), without doing it (orch.md decision 203): every
+ * episode as it is beside its season and number then, its file and whether the file's name fits now and would, the
+ * episodes only IMDb has, and the folder's files that fit no episode now with those that would fit. The change is
+ * made from here.
+ *
+ * @param {object} s the series
+ * @param {object} imdb what IMDb gave it
+ */
+async function numberingPreview(s, imdb) {
+  const asImdb = imdb.numbering === 'imdb';
+  const then = asImdb ? 'TVmaze' : 'IMDb';
+  const body = el('div', { className: 'numbering-preview' }, [
+    el('p', { className: 'muted', textContent: 'Reading…' }),
+  ]);
+  const change = button(
+    asImdb ? 'Number as TVmaze' : 'Number as IMDb',
+    asImdb
+      ? 'Take TVmaze’s seasons and numbers again; Rename… then shows the files to rename'
+      : 'Take IMDb’s seasons and numbers; the indexers search by TheTVDB’s (usually TVmaze’s), so searches may find nothing',
+    async () => {
+      change.disabled = true;
+      try {
+        await api('PUT', `/api/v1/series/${s.id}/imdb/numbering`, { numbering: asImdb ? 'tvmaze' : 'imdb' });
+        dialog.close();
+        toast(asImdb ? 'Numbered as TVmaze' : 'Numbered as IMDb');
+        redraw(() => detailPage(s.id));
+      } catch (e) {
+        change.disabled = false;
+        toast(e.message, true);
+      }
+    },
+    'primary',
+  );
+  change.disabled = true;
+  const dialog = modal(
+    `Numbering of ${s.title}: now and as ${then}`,
+    [body, el('div', { className: 'toolbar' }, [change, button('Cancel', 'Change nothing', () => dialog.close())])],
+    'wide',
+  );
+  let p;
+  try {
+    p = await api('GET', `/api/v1/series/${s.id}/imdb/preview`);
+  } catch (e) {
+    body.replaceChildren(el('p', { className: 'test-result failed', textContent: e.message }));
+    return;
+  }
+  const sum = p.summary;
+  const rows = p.rows.map((r) =>
+    el('tr', { className: r.changed ? 'changed' : '' }, [
+      el('td', { textContent: seasonEpisode(r.now) }),
+      el('td', { textContent: r.now ? r.now.title : '' }),
+      el('td', { textContent: r.now ? r.now.airDate : '' }),
+      el('td', { className: 'then', textContent: r.after ? seasonEpisode(r.after) : 'goes' }),
+      el('td', { textContent: r.after ? r.after.title : '' }),
+      el(
+        'td',
+        {},
+        r.file ? [el('code', { textContent: r.file.path }), ' ', fitMark(r.file.fitsNow, r.file.fitsAfter)] : [],
+      ),
+    ]),
+  );
+  const unlinked = [...p.unlinked].sort((a, b) => Number(b.fitsAfter) - Number(a.fitsAfter));
+  body.replaceChildren(
+    el('p', {
+      textContent: `${sum.changed} of ${sum.episodes} episodes change season or number${sum.imdbOnly ? `, ${sum.imdbOnly} only ${then} has` : ''}. Files whose name fits: ${sum.filesFitNow} of ${sum.files} now, ${sum.filesFitAfter} as ${then}. Files that fit no episode: ${sum.unlinked}, of which ${sum.unlinkedWouldFit} would fit.`,
+    }),
+    el('div', { className: 'numbering-table' }, [
+      el('table', { className: 'activity' }, [
+        el('thead', {}, [
+          el(
+            'tr',
+            {},
+            ['Now', 'Title', 'Aired', `As ${then}`, `${then}’s title`, 'File (fits now → then)'].map((t) =>
+              el('th', { textContent: t }),
+            ),
+          ),
+        ]),
+        el('tbody', {}, rows),
+      ]),
+    ]),
+    unlinked.length
+      ? el('section', {}, [
+          el('h3', { textContent: 'Files that fit no episode now' }),
+          el(
+            'ul',
+            { className: 'numbering-unlinked' },
+            unlinked.map((u) =>
+              el('li', { className: u.fitsAfter ? 'fit yes' : 'fit no' }, [
+                el('code', { textContent: u.path }),
+                ` ${u.fitsAfter ? `✓ would fit as ${then}` : '✗ would still fit none'}`,
+              ]),
+            ),
+          ),
+        ])
+      : null,
+  );
+  change.disabled = false;
 }

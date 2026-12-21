@@ -98,9 +98,11 @@ textarea {
   border-radius: 8px;
 }
 
+/* Smaller, all over the application (orch.md decision 201): 30 px, 13 px type, fields as high */
 button {
-  min-height: 38px;
-  padding: 0 1rem;
+  min-height: 30px;
+  padding: 0 0.75rem;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -148,8 +150,8 @@ button.danger:hover {
 
 input,
 select {
-  min-height: 38px;
-  padding: 0 0.7rem;
+  min-height: 30px;
+  padding: 0 0.6rem;
 }
 
 textarea {
@@ -192,4 +194,49 @@ button.text-link:hover {
 
 .small {
   font-size: 12px;
+}
+
+/* An on/off switch (orch.md decision 201): a notice's Notify; on is the accent */
+.switch {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch input {
+  position: relative;
+  width: 28px;
+  min-height: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  appearance: none;
+  background: var(--border-strong);
+  border: 0;
+  border-radius: 999px;
+  transition: background 0.15s;
+}
+
+.switch input::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  content: '';
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+
+.switch input:checked {
+  background: var(--accent);
+}
+
+.switch input:checked::after {
+  transform: translateX(12px);
 }

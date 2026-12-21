@@ -1,12 +1,40 @@
-// System → Health (orch.md decision 176): what may be wrong, as Sonarr's /api/v3/health says it; for now the series
-// a rescan saw in what may be another series' folder, each with why and Fix match.
+// Series → Library check (orch.md decision 202, was System → Health): Sonarr's health checks that warn, and the
+// series that may be in another series' folder, each with Fix match and Rescan.
 
 /**
- * Health: the checks that warn, and the series that may be in another series' folder.
+ * The Series page's tabs: the series, and the Library check with how many series may be in another's folder.
+ *
+ * @param {string} current series or check
+ * @returns {HTMLElement} the tabs
+ */
+function seriesTabs(current) {
+  const n = matchSuspects.size;
+  return tabBar(
+    [
+      ['series', 'Series', '#/', 'Every series in the library'],
+      [
+        'check',
+        `Library check${n ? ` (${n})` : ''}`,
+        '#/library-check',
+        'What may be wrong in the library: series that may be in another series’ folder, and Sonarr’s health checks',
+      ],
+    ],
+    current,
+  );
+}
+
+/** Series → Library check. */
+async function libraryCheckPage() {
+  await readSuspects();
+  await libraryCheckView(seriesTabs('check'));
+}
+
+/**
+ * The Library check: the checks that warn, and the series that may be in another series' folder.
  *
  * @param {HTMLElement} tabs the tabs
  */
-async function healthView(tabs) {
+async function libraryCheckView(tabs) {
   const [checks, suspects] = await Promise.all([api('GET', '/api/v3/health'), readSuspects()]);
   const list = [...suspects.values()];
   const showAll = button('Show them in Series', 'The Series page with only these series', () => {
@@ -75,7 +103,7 @@ async function healthView(tabs) {
   page.replaceChildren(...parts.filter(Boolean));
   onChange = (change) => {
     if (change.entity === 'series' && ['matchfixed', 'rescanned', 'deleted'].includes(change.action)) {
-      redraw(() => healthView(tabs));
+      redraw(() => libraryCheckPage());
     }
   };
 }

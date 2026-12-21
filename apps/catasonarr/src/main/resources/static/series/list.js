@@ -221,7 +221,23 @@ async function seriesPage() {
     }
   };
   // Orch.md decision 164: the search on one row, the actions on another, a thin line between them
+  // Orch.md decision 202: Series | Library check, and a line when a series may be in another's folder
+  let tabs = seriesTabs('series');
+  const warning = el('p', { className: 'library-warning', hidden: true });
+  const warn = () => {
+    const n = matchSuspects.size;
+    warning.hidden = n === 0;
+    warning.replaceChildren(
+      `⚠ ${n} series may be in another series’ folder: `,
+      el('a', { href: '#/library-check', textContent: 'Library check' }),
+    );
+    const fresh = seriesTabs('series');
+    tabs.replaceWith(fresh);
+    tabs = fresh;
+  };
   page.replaceChildren(
+    tabs,
+    warning,
     el('div', { className: 'toolbar-rows sticky' }, [
       el('div', { className: 'toolbar series-filters' }, [
         filter,
@@ -295,7 +311,12 @@ async function seriesPage() {
   } else {
     keepSeries(series);
   }
-  readSuspects().then(() => mine === generation && draw());
+  readSuspects().then(() => {
+    if (mine === generation) {
+      warn();
+      draw();
+    }
+  });
 }
 
 /** Where the browser keeps the last list of series (orch.md decision 128); v3 with what the orders read (173). */

@@ -842,6 +842,13 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-21, Compare numbering** (decision 203): a series' episodes as numbered now beside IMDb's numbering (or
+  TVmaze's, numbered as IMDb), with their files and whether their names fit, before changing anything.
+- **2026-12-21, Series → Library check** (decision 202): System → Health moves into Series as a tab, *Library
+  check (n)*, with a line above the Series list when a series may be in another's folder.
+- **2026-12-21, smaller buttons, Notify switch, Queue without the troubled** (decision 201): buttons and fields 30 px
+  everywhere; a notice's *Don't show again* became a small *Notify* switch; the Queue page leaves out what Needs
+  attention or Stalled show.
 - **2026-12-21, IMDb as the second source** (decision 200): IMDb's daily files and OMDb (with a key) join TVmaze;
   IMDb wins where it says something, the numbering stays TVmaze's (or IMDb's, per series); ratings on the page,
   order and filter by rating; TheTVDB left out (its API asks for a paid subscription).
@@ -3383,3 +3390,35 @@ Catasonarr (2026-11-21):
      for a season airing (an episode aired in the last 30 days or to come); *Check now* in Settings checks the
      files at once (it reads them only when changed or a series was added); numbered as IMDb, TVmaze's episodes past
      IMDb's last go on from it; the footer credits IMDb and OMDb.
+
+201. **Smaller buttons, a Notify switch, the Queue without the troubled.** Hugo: the buttons could be smaller; a
+     notice needs no button, but a small switch that, on, means notify; the downloads in Needs attention or Stalled
+     need not stay in the Queue. With his answers: (a) **every button** of the application is 30 px high (was 38),
+     13 px type; (b) **the notice's *Don't show again*** (decision 198) **is a small switch, *Notify***, on as it
+     comes: off stops telling those kinds of change by who made them, on again tells them again (the same as
+     Settings → General → Notices; audited `notices.changed`); `toggleSwitch()` in catarr's `dom.js`; (c) **the Queue
+     page** leaves out the downloads Needs attention or Stalled show, its count too; **Sonarr's API**
+     (`/api/v3/queue`) keeps them all, as Seerr, Homarr and Bazarr expect. Decided on my own, to be confirmed: the
+     fields (inputs, selects) are 30 px too, to line up with the buttons; the icon buttons (Queue's toolbar, the
+     calendar's arrows) 30 px square; the switch is 28 × 16 px, the accent when on; the notice stays 10 s.
+
+202. **Series → Library check.** Hugo: System → Health, which shows the series' "health", has the wrong name and
+     place: he had forgotten it and would never look for it under System. With his answers: (a) it moves **into
+     Series**, a tab beside the list: **Series | Library check (n)**, n being the series that may be in another
+     series' folder; (b) its name is **Library check**; (c) the Series list says it in a line above when there are
+     some (*⚠ 34 series may be in another series' folder: Library check*); (d) **Sonarr's `/api/v3/health`** keeps
+     its warning, as Homarr reads it. Decided on my own, to be confirmed: the old address `#/system/health` opens
+     the Library check; System keeps Now, Scheduled, History, Dashboard and Backups; the page is the same as
+     before (Sonarr's checks that warn, then the series with why, *Fix match…* and *Rescan*; the files that fit no
+     episode are in the tooltip of *Why*), now `series/check.js` (`system/health.js` goes).
+
+203. **Compare numbering.** Hugo: 'Allo 'Allo! (23 of 86 files fit none of its episodes) may be right with IMDb's
+     numbering; he wants to see it before changing it. With his answers: (a) **both** a button of its own on the
+     series' page, **Compare numbering…** (whenever IMDb has its episodes), and **Number as IMDb…** / **Number as
+     TVmaze…** open the preview, the change being made from it (*Number as IMDb* / *Cancel*); (b) **every
+     episode** in a row: as numbered now (season and number, title, day), as it would be (IMDb's season and number,
+     title), **its file** and whether its name fits now and would (✓ → ✗); the episodes only IMDb has; (c) **the
+     folder's files that fit no episode now**, with those that would fit; changing nothing (`GET
+     /api/v1/series/{id}/imdb/preview`, `ImdbPreview`). Decided on my own, to be confirmed: numbered as IMDb, the
+     preview shows the way back to TVmaze's numbering (TVmaze read again); the rows that change are tinted; the
+     files that would fit are listed first; a file's name is read by the parser, as an import reads it.

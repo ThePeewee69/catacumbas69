@@ -15,7 +15,7 @@ function noticeWhos() {
 
 /**
  * Which kinds of change are told in a notice: each kind seen, by who made it; ticked is told. Save keeps it for every
- * browser (audited); a notice's Don't show again unticks one.
+ * browser (audited); a notice's Notify switch changes one too.
  *
  * @returns {Promise<HTMLElement>} the section
  */

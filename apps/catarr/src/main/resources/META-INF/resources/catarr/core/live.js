@@ -82,15 +82,17 @@ function noticeKind(c) {
 }
 
 /**
- * Stops telling these kinds of change, for good (Settings → General → Notices brings them back).
+ * Tells these kinds of change again, or stops telling them (Settings → General → Notices shows the same).
  *
  * @param {Array<string>} kinds e.g. command.received@apiKey
+ * @param {boolean} notify whether to tell them
  */
-async function hideNotices(kinds) {
+async function notifyNotices(kinds, notify) {
+  const hidden = new Set(hiddenNotices);
+  kinds.forEach((k) => (notify ? hidden.delete(k) : hidden.add(k)));
   try {
-    const rules = await api('PUT', '/api/v1/notices', { hidden: [...new Set([...hiddenNotices, ...kinds])] });
+    const rules = await api('PUT', '/api/v1/notices', { hidden: [...hidden] });
     hiddenNotices = new Set(rules.hidden);
-    toast('Not shown again: Settings → General → Notices brings it back');
   } catch (e) {
     toast(e.message, true);
   }
@@ -114,9 +116,10 @@ function tellChanges() {
   }
   const kinds = [...new Set(changes.map(noticeKind))];
   const again = {
-    label: 'Don’t show again',
-    tip: `Never tell ${kinds.map((k) => k.replace('@', ' by ')).join(', ')} again; Settings → General → Notices`,
-    onclick: () => hideNotices(kinds),
+    label: 'Notify',
+    on: true,
+    tip: `Off: never tell ${kinds.map((k) => k.replace('@', ' by ')).join(', ')} again (Settings → General → Notices)`,
+    onchange: (on) => notifyNotices(kinds, on),
   };
   if (changes.length <= 3) {
     const told = changes.map((c) => `${c.subject || c.entity} ${c.action} by ${actorName(c.actor)}`);

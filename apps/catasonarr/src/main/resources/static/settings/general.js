@@ -62,7 +62,7 @@ async function generalSettings(tabs, sub) {
     settingsView(tabs, subTabs, body);
     onChange = (change) => {
       if (change.entity === 'notices') {
-        redraw(() => generalSettings(tabs, sub)); // saved in another browser, or Don't show again
+        redraw(() => generalSettings(tabs, sub)); // saved in another browser, or a notice's Notify
       }
     };
     return;

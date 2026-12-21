@@ -103,6 +103,17 @@ public final class ImdbMerge {
     }
 
     /**
+     * The episodes numbered as IMDb, without joining anything else: for the preview (orch.md decision 203).
+     *
+     * @param tv the episodes as they are
+     * @param imdbEpisodes IMDb's episodes of the series
+     * @return the episodes in IMDb's seasons and numbers, each keeping its TVmaze id; IMDb's own ones below 0
+     */
+    public static List<EpisodeInfo> inImdbOrder(List<EpisodeInfo> tv, List<ImdbTitle> imdbEpisodes) {
+        return new Join(tv, imdbEpisodes, Map.of()).inImdbOrder();
+    }
+
+    /**
      * Whether a title is only a placeholder.
      *
      * @param title a title

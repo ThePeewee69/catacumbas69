@@ -47,18 +47,14 @@ function progressBar(percent, text = '') {
  *
  * @param {string} text the message
  * @param {boolean} [error] whether it is an error
- * @param {{label: string, tip: string, onclick: Function}} [action] a button beside the message (orch.md
- *   decision 198: a notice's Don't show again)
+ * @param {{label: string, tip: string, on: boolean, onchange: Function}} [action] a switch beside the message
+ *   (orch.md decisions 198, 201: a notice's Notify), given whether it is on when changed
  */
 function toast(text, error = false, action = null) {
   const box = document.getElementById('toast');
   box.replaceChildren(el('span', { textContent: text }));
   if (action) {
-    const hide = () => {
-      box.hidePopover();
-      action.onclick();
-    };
-    box.append(button(action.label, action.tip, hide, 'toast-action'));
+    box.append(toggleSwitch(action.label, action.on, action.tip, action.onchange));
   }
   box.classList.toggle('error', error);
   // A popover, in the top layer: shown again, it comes above a dialog opened since (a test's result, say)
@@ -143,6 +139,21 @@ function textField(value, tip, props = {}) {
  */
 function tickBox(checked, tip) {
   return el('input', { type: 'checkbox', checked: Boolean(checked), tip });
+}
+
+/**
+ * A small on/off switch with its label (orch.md decision 201).
+ *
+ * @param {string} label beside it
+ * @param {boolean} on whether it starts on
+ * @param {string} tip its tooltip
+ * @param {Function} onchange given whether it is on, when changed
+ * @returns {HTMLElement} the switch
+ */
+function toggleSwitch(label, on, tip, onchange) {
+  const input = el('input', { type: 'checkbox', role: 'switch', checked: Boolean(on) });
+  input.addEventListener('change', () => onchange(input.checked));
+  return el('label', { className: 'switch', tip }, [input, el('span', { textContent: label })]);
 }
 
 /**

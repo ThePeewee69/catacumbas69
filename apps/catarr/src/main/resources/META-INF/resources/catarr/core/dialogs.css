@@ -99,9 +99,8 @@
   align-items: center;
 }
 
-/* A notice's button: Don't show again (orch.md decision 198) */
-.toast-action {
+/* A notice's switch: Notify (orch.md decisions 198, 201) */
+.toast .switch {
   margin-left: 0.75rem;
-  padding: 0.15rem 0.6rem;
-  font-size: 12px;
+  vertical-align: middle;
 }

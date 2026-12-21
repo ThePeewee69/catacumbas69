@@ -40,8 +40,8 @@
 .button-link {
   display: inline-flex;
   align-items: center;
-  min-height: 38px;
-  padding: 0 1rem;
+  min-height: 30px;
+  padding: 0 0.75rem;
   font-weight: 500;
   color: var(--text);
   text-decoration: none;

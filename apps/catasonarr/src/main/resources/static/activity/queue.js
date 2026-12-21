@@ -138,10 +138,13 @@ const queueSelected = new Set();
  */
 async function queueView(tabs) {
   const mine = generation;
-  const data = await api(
+  const all = await api(
     'GET',
     '/api/v3/queue?page=1&pageSize=500&includeSeries=true&includeEpisode=true&includeUnknownSeriesItems=true',
   );
+  // The downloads in Needs attention or Stalled are there only, not here too (orch.md decision 201)
+  const records = all.records.filter((q) => !q.problem);
+  const data = { ...all, records, totalRecords: all.totalRecords - (all.records.length - records.length) };
   const rowOf = (q) => {
     const done = q.size ? Math.round(((q.size - q.sizeleft) / q.size) * 100) : 0;
     const messages = (q.statusMessages || []).flatMap((m) => m.messages.map((text) => `${m.title}: ${text}`));
