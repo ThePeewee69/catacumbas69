@@ -3,6 +3,8 @@ package com.catacumbas69.catasonarr.download;
 import com.catacumbas69.catarr.decision.ProfileQualities;
 import com.catacumbas69.catarr.download.ClientItem;
 import com.catacumbas69.catarr.download.DownloadClientService;
+import com.catacumbas69.catarr.download.TorrentClient;
+import com.catacumbas69.catarr.download.TorrentHealth;
 import com.catacumbas69.catarr.model.DownloadClient;
 import com.catacumbas69.catarr.model.ReleaseInfo;
 import com.catacumbas69.catarr.parser.ParserText;
@@ -212,6 +214,69 @@ public class TrackedDownloadService implements QueueView {
         } catch (RuntimeException e) {
             LOG.warn("Removal of {} not told: {}", t.item.title(), e.getMessage());
         }
+    }
+
+    /**
+     * How many downloads need a look (orch.md decision 197): {@code needsAttention} (blocked or failed imports,
+     * warnings, unknown series) and {@code stalled}.
+     *
+     * @return the two counts
+     */
+    public Map<String, Integer> attention() {
+        int needs = 0;
+        int stalled = 0;
+        for (TrackedDownload t : all()) {
+            String problem = t.problem();
+            if ("stalled".equals(problem)) {
+                stalled++;
+            } else if (problem != null) {
+                needs++;
+            }
+        }
+        return Map.of("needsAttention", needs, "stalled", stalled);
+    }
+
+    /**
+     * Why a download's torrent is where it is (orch.md decision 197): its files and their progress, its seeds and
+     * peers, what its trackers answer, as its client tells it.
+     *
+     * @param downloadId the torrent's hash
+     * @return its health
+     * @throws NotFoundException if the download is not followed
+     * @throws BadRequestException if its client cannot tell
+     */
+    public TorrentHealth health(String downloadId) {
+        TrackedDownload t = find(downloadId).orElseThrow(() -> new NotFoundException("Download " + downloadId));
+        DownloadClient client = clients.find(t.item.clientId())
+                .orElseThrow(() -> new NotFoundException("The download's client"));
+        try {
+            return clients.implementation(client).health(client, t.item.downloadId());
+        } catch (TorrentClient.ClientException e) {
+            throw new BadRequestException(null, e.getMessage());
+        }
+    }
+
+    /**
+     * Starts a download's torrent at once, whatever its client's queue and limits say (orch.md decision 197):
+     * qBittorrent's <i>Force resume</i>. Audited ({@code download.forceResumed}).
+     *
+     * @param downloadId the torrent's hash
+     * @param actor who asked
+     * @throws NotFoundException if the download is not followed
+     * @throws BadRequestException if its client cannot
+     */
+    public void forceResume(String downloadId, String actor) {
+        TrackedDownload t = find(downloadId).orElseThrow(() -> new NotFoundException("Download " + downloadId));
+        DownloadClient client = clients.find(t.item.clientId())
+                .orElseThrow(() -> new NotFoundException("The download's client"));
+        Flow.run(t.trackingId, () -> {
+            try {
+                clients.implementation(client).forceResume(client, t.item.downloadId());
+            } catch (TorrentClient.ClientException e) {
+                throw new BadRequestException(null, e.getMessage());
+            }
+            events.action("download", "forceResumed", subject(t), actor, details(t, client));
+        });
     }
 
     /**

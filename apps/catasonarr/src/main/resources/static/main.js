@@ -74,3 +74,7 @@ setInterval(tellChanges, 2000);
 refreshTasksBadge();
 
 setInterval(refreshTasksBadge, 30000);
+
+refreshAttentionBadge();
+
+setInterval(refreshAttentionBadge, 30000);

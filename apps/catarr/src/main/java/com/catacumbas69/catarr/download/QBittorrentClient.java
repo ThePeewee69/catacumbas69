@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -182,6 +183,48 @@ public class QBittorrentClient implements TorrentClient {
             files.add(new TorrentFile(f.path("name").asText(), f.path("size").asLong()));
         }
         return files;
+    }
+
+    @Override
+    public TorrentHealth health(DownloadClient client, String hash) {
+        String h = hash.toLowerCase();
+        List<TorrentHealth.FileProgress> files = new ArrayList<>();
+        for (JsonNode f : read(call(client, "GET", "/api/v2/torrents/files?hash=" + h, null, null).body())) {
+            files.add(new TorrentHealth.FileProgress(f.path("name").asText(), f.path("size").asLong(),
+                    f.path("progress").asDouble(), f.path("priority").asInt(1) != 0));
+        }
+        JsonNode p = read(call(client, "GET", "/api/v2/torrents/properties?hash=" + h, null, null).body());
+        JsonNode info = read(call(client, "GET", "/api/v2/torrents/info?hashes=" + h, null, null).body()).path(0);
+        List<TorrentHealth.Tracker> trackers = new ArrayList<>();
+        for (JsonNode t : read(call(client, "GET", "/api/v2/torrents/trackers?hash=" + h, null, null).body())) {
+            trackers.add(new TorrentHealth.Tracker(t.path("url").asText(), trackerStatus(t.path("status").asInt()),
+                    t.path("msg").asText(""), t.path("num_seeds").asInt(-1), t.path("num_leeches").asInt(-1)));
+        }
+        return new TorrentHealth(files, p.path("seeds").asInt(), p.path("seeds_total").asInt(-1),
+                p.path("peers").asInt(), p.path("peers_total").asInt(-1), p.path("dl_speed").asLong(),
+                epoch(info.path("last_activity").asLong(0)), epoch(info.path("seen_complete").asLong(0)), trackers);
+    }
+
+    @Override
+    public void forceResume(DownloadClient client, String hash) {
+        call(client, "POST", "/api/v2/torrents/setForceStart", ClientHttp.form(Map.of("hashes", hash.toLowerCase(),
+                "value", "true")), "application/x-www-form-urlencoded");
+    }
+
+    /** qBittorrent's tracker statuses: 0 disabled (DHT, PeX, LSD), 1 not contacted, 2 working, 3 updating. */
+    private static String trackerStatus(int status) {
+        return switch (status) {
+            case 0 -> "disabled";
+            case 1 -> "notContacted";
+            case 2 -> "working";
+            case 3 -> "updating";
+            default -> "notWorking";
+        };
+    }
+
+    /** Seconds since 1970, or {@code null} for none (qBittorrent says 0 or -1). */
+    private static Instant epoch(long seconds) {
+        return seconds <= 0 ? null : Instant.ofEpochSecond(seconds);
     }
 
     @Override

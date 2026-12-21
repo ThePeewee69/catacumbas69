@@ -15,7 +15,9 @@ import static org.mockito.Mockito.when;
 
 import com.catacumbas69.catarr.download.ClientItem;
 import com.catacumbas69.catarr.download.DownloadClientService;
+import com.catacumbas69.catarr.download.QBittorrentClient;
 import com.catacumbas69.catarr.download.TorrentClient;
+import com.catacumbas69.catarr.download.TorrentHealth;
 import com.catacumbas69.catarr.model.DownloadClient;
 import com.catacumbas69.catarr.model.QualityProfile;
 import com.catacumbas69.catarr.service.BadRequestException;
@@ -238,6 +240,40 @@ class TrackedDownloadFlowTest {
         moving.countDown();
         org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(() ->
                 verify(events).action(eq("download"), eq("imported"), anyString(), eq("peewee69"), anyMap()));
+    }
+
+    @Test
+    void forceResume_startsTheTorrent_andIsAudited_byWhoAsked() {
+        // Decision 197: Activity → Stalled → Force resume
+        grabbedIn("flow-8");
+        when(torrents.items(client)).thenReturn(List.of(new ClientItem(1, "qBittorrent", HASH, RELEASE, "tv", 100, 90,
+                null, "warning", QBittorrentClient.STALLED, null, 0)));
+        service.refresh();
+        when(clients.find(1)).thenReturn(java.util.Optional.of(client));
+        told.clear();
+
+        service.forceResume(HASH, "peewee69");
+
+        verify(torrents).forceResume(client, HASH);
+        assertThat(told).extracting(Told::type).containsExactly("download.forceResumed");
+        assertThat(told.get(0).trackingId()).isEqualTo("flow-8");
+        assertThat(service.attention()).containsEntry("stalled", 1).containsEntry("needsAttention", 0);
+    }
+
+    @Test
+    void health_isWhatTheClientTells_andAClientThatCannot_isABadRequest() {
+        grabbedIn("flow-9");
+        when(torrents.items(client)).thenReturn(List.of(item("downloading")));
+        service.refresh();
+        when(clients.find(1)).thenReturn(java.util.Optional.of(client));
+        TorrentHealth health = new TorrentHealth(List.of(), 0, 3, 0, 9, 0, null, null, List.of());
+        when(torrents.health(client, HASH)).thenReturn(health);
+
+        assertThat(service.health(HASH)).isSameAs(health);
+
+        when(torrents.health(client, HASH)).thenThrow(new TorrentClient.ClientException("cannot tell"));
+        assertThatThrownBy(() -> service.health(HASH)).isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("cannot tell");
     }
 
     private void grabbedIn(String trackingId) {

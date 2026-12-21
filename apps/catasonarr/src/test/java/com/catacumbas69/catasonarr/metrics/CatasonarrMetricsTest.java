@@ -14,6 +14,7 @@ import com.catacumbas69.catarr.model.Indexer;
 import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.download.TrackedDownload;
 import com.catacumbas69.catasonarr.download.TrackedDownloadService;
+import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.service.HistoryService;
 import com.catacumbas69.catasonarr.service.PendingReleaseService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -77,6 +78,30 @@ class CatasonarrMetricsTest {
                 .gauge().value()).isEqualTo(1);
         assertThat(registry.get("catasonarr.download.problem").tag("problem", "importBlocked")
                 .tag("download_id", "BBB").gauge().value()).isEqualTo(1);
+    }
+
+    @Test
+    void everyProblem_ofTheNeedsAttentionTab_isExported() {
+        // Decision 197: a warning of the client, an unknown series and a failure count too
+        TrackedDownload missing = new TrackedDownload(new ClientItem(1, "qBittorrent", "CCC", "Show.S01E03", "tv",
+                100, 50, null, "warning", "The download is missing files", null, 0));
+        missing.series = mock(Series.class);
+        TrackedDownload unknown = new TrackedDownload(new ClientItem(1, "qBittorrent", "DDD", "Other.S01E01", "tv",
+                100, 50, null, "downloading", null, null, 0));
+        TrackedDownload failed = new TrackedDownload(new ClientItem(1, "qBittorrent", "EEE", "Show.S01E04", "tv",
+                100, 0, null, "completed", null, "/downloads/y", 1));
+        failed.state = TrackedDownload.FAILED_PENDING;
+        when(tracked.all()).thenReturn(List.of(missing, unknown, failed));
+        when(pending.all()).thenReturn(List.of());
+
+        metrics.update();
+
+        assertThat(registry.get("catasonarr.download.problem").tag("download_id", "CCC").gauge().getId()
+                .getTag("problem")).isEqualTo("warning");
+        assertThat(registry.get("catasonarr.download.problem").tag("download_id", "DDD").gauge().getId()
+                .getTag("problem")).isEqualTo("unknownSeries");
+        assertThat(registry.get("catasonarr.download.problem").tag("download_id", "EEE").gauge().getId()
+                .getTag("problem")).isEqualTo("failed");
     }
 
     @Test

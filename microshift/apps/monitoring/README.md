@@ -41,8 +41,9 @@ removed): `PulsarDeadLetters`, `PulsarBacklog` (above 10 000), `CataponteBridgeF
 only StatefulSets with members, as the operator's `catacumbas69-arb` has 0 when there are no arbiters, decision 159),
 each after 2 minutes in a row; and Catasonarr's (orch.md decision 157), from its own metrics:
 `CatasonarrDownloadClientDown` (critical, 10 min), `CatasonarrIndexersFailing` (no indexer usable, 30 min),
-`CatasonarrImportBlocked` (1 h), `CatasonarrTaskFailing` (3 failed runs in a row), `CatasonarrTorrentStalled`
-(6 h; the queue's *Replace…* blocklists it and searches for another) and `CatasonarrFilesFoundOnDisk` (files a
+`CatasonarrDownloadNeedsAttention` (12 h in Activity → *Needs attention*: an import blocked or failed, a warning,
+an unknown series; decision 197), `CatasonarrTaskFailing` (3 failed runs in a row), `CatasonarrTorrentStalled`
+(12 h in Activity → *Stalled*, which tells why and offers *Force resume* or *Replace…*, decision 197) and `CatasonarrFilesFoundOnDisk` (files a
 rescan found that Catasonarr did not import; at once, for an hour, decision 160), warnings; and the backup's (decision
 169): `BackupFailed` (the newest backup of meloes failed or never ended, from Catapulsar, 5 min) and `BackupTooOld`
 (no scheduled backup completed in 26 h, from kube-state-metrics, so it fires with Catapulsar down), warnings. **Alertmanager** (`prometheus-kube-prometheus-alertmanager:9093`, inside the

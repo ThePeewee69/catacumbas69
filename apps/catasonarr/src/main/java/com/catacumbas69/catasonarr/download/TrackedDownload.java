@@ -121,6 +121,31 @@ public final class TrackedDownload {
     }
 
     /**
+     * What is wrong with it, for Activity's <i>Needs attention</i> and <i>Stalled</i> (orch.md decision 197):
+     * {@code stalled} (its torrent finds no one to download from), {@code importBlocked}, {@code failed},
+     * {@code unknownSeries} (not matched to a series), {@code warning} (its client or Catasonarr warns), or
+     * {@code null} when nothing is.
+     *
+     * @return the problem, or {@code null}
+     */
+    public String problem() {
+        if (stalled()) {
+            return "stalled";
+        }
+        if (IMPORT_BLOCKED.equals(state)) {
+            return "importBlocked"; // with why in its messages, an unknown series too
+        }
+        if (FAILED_PENDING.equals(state) || FAILED.equals(state)) {
+            return "failed";
+        }
+        if (series == null) {
+            return "unknownSeries";
+        }
+        boolean clientWarns = "warning".equals(item.status()) || "failed".equals(item.status());
+        return clientWarns || !OK.equals(status) ? "warning" : null;
+    }
+
+    /**
      * The episodes' ids.
      *
      * @return the ids

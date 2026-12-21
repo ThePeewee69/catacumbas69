@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -142,6 +143,53 @@ public class TransmissionClient implements TorrentClient {
             }
         }
         return files;
+    }
+
+    @Override
+    public TorrentHealth health(DownloadClient client, String hash) {
+        ObjectNode args = json.createObjectNode();
+        args.putArray("ids").add(hash.toLowerCase());
+        ArrayNode fields = args.putArray("fields");
+        for (String f : List.of("files", "fileStats", "peersConnected", "peersSendingToUs", "rateDownload",
+                "activityDate", "trackerStats")) {
+            fields.add(f);
+        }
+        JsonNode t = rpc(client, "torrent-get", args).path("torrents").path(0);
+        List<TorrentHealth.FileProgress> files = new ArrayList<>();
+        JsonNode stats = t.path("fileStats");
+        int i = 0;
+        for (JsonNode f : t.path("files")) {
+            long length = f.path("length").asLong();
+            files.add(new TorrentHealth.FileProgress(f.path("name").asText(), length,
+                    length == 0 ? 1.0 : f.path("bytesCompleted").asDouble() / length,
+                    stats.path(i).path("wanted").asBoolean(true)));
+            i++;
+        }
+        List<TorrentHealth.Tracker> trackers = new ArrayList<>();
+        int seedsInSwarm = -1;
+        int peersInSwarm = -1;
+        for (JsonNode s : t.path("trackerStats")) {
+            int seeders = s.path("seederCount").asInt(-1);
+            int leechers = s.path("leecherCount").asInt(-1);
+            seedsInSwarm = Math.max(seedsInSwarm, seeders);
+            peersInSwarm = Math.max(peersInSwarm, leechers);
+            boolean ok = s.path("lastAnnounceSucceeded").asBoolean(false);
+            String status = s.path("hasAnnounced").asBoolean(false) ? (ok ? "working" : "notWorking")
+                    : "notContacted";
+            trackers.add(new TorrentHealth.Tracker(s.path("announce").asText(), status,
+                    s.path("lastAnnounceResult").asText(""), seeders, leechers));
+        }
+        long activity = t.path("activityDate").asLong(0);
+        return new TorrentHealth(files, t.path("peersSendingToUs").asInt(), seedsInSwarm,
+                t.path("peersConnected").asInt(), peersInSwarm, t.path("rateDownload").asLong(),
+                activity <= 0 ? null : Instant.ofEpochSecond(activity), null, trackers);
+    }
+
+    @Override
+    public void forceResume(DownloadClient client, String hash) {
+        ObjectNode args = json.createObjectNode();
+        args.putArray("ids").add(hash.toLowerCase());
+        rpc(client, "torrent-start-now", args);
     }
 
     @Override

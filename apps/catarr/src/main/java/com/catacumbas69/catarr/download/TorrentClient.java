@@ -41,6 +41,31 @@ public interface TorrentClient {
     List<TorrentFile> files(DownloadClient client, String hash);
 
     /**
+     * Why a torrent is where it is (orch.md decision 197): its files and their progress, who it can download from,
+     * what its trackers answer.
+     *
+     * @param client the client
+     * @param hash the torrent's hash
+     * @return its health
+     * @throws ClientException when the client cannot tell
+     */
+    default TorrentHealth health(DownloadClient client, String hash) {
+        throw new ClientException(implementation() + " does not tell a torrent's files, peers and trackers");
+    }
+
+    /**
+     * Starts a torrent at once, whatever its queue and limits say (orch.md decision 197): qBittorrent's
+     * <i>Force resume</i>, Transmission's <i>Start now</i>.
+     *
+     * @param client the client
+     * @param hash the torrent's hash
+     * @throws ClientException when the client cannot
+     */
+    default void forceResume(DownloadClient client, String hash) {
+        throw new ClientException(implementation() + " cannot force a torrent to start");
+    }
+
+    /**
      * Removes a torrent.
      *
      * @param client the client

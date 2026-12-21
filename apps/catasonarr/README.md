@@ -71,7 +71,8 @@ flow of the search that found it; it keeps that flow, which its grab goes on, an
 
 **Metrics, alerts and a dashboard** (decision 157): `/actuator/prometheus` has, besides the JVM and HTTP ones,
 `catasonarr_downloadclient_available{client}`, `catasonarr_indexer_usable{indexer}`, `catasonarr_queue_items{state}`
-(and `held`), `catasonarr_download_problem{download_id,release,problem}` (`importBlocked`, `stalled`),
+(and `held`), `catasonarr_download_problem{download_id,release,problem}` (`importBlocked`, `failed`, `warning`, `unknownSeries`,
+`stalled`, decision 197),
 `catasonarr_task_failures_consecutive{task}`, `catasonarr_task_duration_seconds{task,status}`,
 `catasonarr_events_total{entity,action}` and `catasonarr_files_found_recent{series}` (decision 160). Prometheus
 alerts on them (`microshift/apps/monitoring/catacumbas69-alerts.yaml`): a download client that does not answer for
@@ -133,6 +134,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET`, `POST`, `DELETE /api/v1/series/{id}/search-terms` | Catasonarr's own (decision 181): the titles saved to search a series by, first; `POST {term}` leaves out a season or episode at its end, `DELETE ?term=`; audited |
 | `GET /api/v3/indexerstatus` | Each indexer's health (decisions 131 and 134): until when it is left out and why, and its last test (when, passed, why not) |
 | `GET /api/v3/queue`, `/queue/details`, `/queue/status`; `DELETE /queue/{id}`, `/queue/bulk`; `POST /queue/grab/{id}`, `/queue/grab/bulk` | The queue: one item per episode of each download in `catasonarr`, and the releases held back; remove (`removeFromClient`, `blocklist`, `skipRedownload`) or grab a held-back one now; `/bulk` takes `{"ids": [...]}` (decision 156) |
+| Catasonarr's own `GET /api/v1/queue/attention`; `GET /api/v1/queue/{downloadId}/health`; `POST /api/v1/queue/{downloadId}/force-resume` | Needs attention and Stalled (decision 197): how many downloads need attention and are stalled; a torrent's files and their progress, seeds and peers, trackers and their messages, last activity; force it to start (audited, `download.forceResumed`) |
 | Catasonarr's own `GET /api/v1/queue/import/{downloadId}`; `POST` the same with `{"files": [{"file": "...", "episodeIds": [...]}]}` | Import anyway (decision 193): a finished download's video files with their episodes, quality and why the import rejected them; then import the files chosen whatever the rejection, with the episodes chosen when given (an existing file goes to the recycle bin): `202` at once, the import runs in the background, one at a time per download, and the queue shows how it went; audited (`download.importStarted` with `anyway`, `episodefile.imported` with `importedAnyway`) |
 | `GET /api/v3/episodefile/sources?episodeFileIds=`; `DELETE /api/v3/episodefile/{id}`, `/bulk` with `removeTorrents`; `GET /api/v3/series/{id}/torrents`; `DELETE /api/v3/series/{id}` with `removeTorrents` | Catasonarr's own (decision 157): the torrent each file came from and whether it is still in its client; a series' torrents in the clients; delete them with the files or the series |
 | `GET /api/v3/rename?seriesId=&seasonNumber=`; Catasonarr's own `GET /api/v1/rename?seriesIds=&seasonNumber=&titleChoice=&keepNames=` (or `all=true`) | What a rename would change: files (Sonarr's); name, folder and files (decision 147), each file with its `originalName`; with `keepNames`, only each file to its season folder (decision 177). The rename is a command: `Rename` (with `keepNames`), `RenameFiles`, `RenameSeries` |
@@ -236,7 +238,9 @@ every word written, in any column. Saved titles are forgotten there (×) or in *
 episodes (*Unknown Series*, decision 183) asks for them instead: the season and episodes of the series searched, its
 quality, languages and download client; the rules are asked with what was chosen, and a rejection is confirmed.
 
-**Activity** (decision 122): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
+**Activity** (decision 122; *Needs attention* and *Stalled*, decision 197: the downloads that are not fine, each with
+why and which files, and the stalled torrents with their files, seeds, peers, trackers and since when they are still,
+*Force resume* or *Replace…*; the number of those that need attention beside Activity): the queue (progress, state and why an import waits; remove, blocklist, grab a held-back
 release now; *Filter* keeps the items with every word written, in any column, until another page is opened,
 decision 186; the series' list next to it, a click on a series' name or *Only these series* (the series of the
 ticked items) show only those series, also until another page is opened, and **↗** opens the series, decision 193;

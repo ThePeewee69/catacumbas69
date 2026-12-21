@@ -147,17 +147,19 @@ spec:
             description: >-
               Every enabled indexer failed or is left out for 30 minutes: the RSS sync and the searches find nothing.
               See Catasonarr → Settings → Indexers.
-        - alert: CatasonarrImportBlocked
-          expr: max by (release) (catasonarr_download_problem{problem="importBlocked"}) > 0
-          for: 1h
+        # A download in Activity → Needs attention for 12 hours (orch.md decision 197): its import blocked or failed,
+        # a warning of its client or of Catasonarr, or an unknown series
+        - alert: CatasonarrDownloadNeedsAttention
+          expr: max by (release, problem) (catasonarr_download_problem{problem!="stalled"}) > 0
+          for: 12h
           labels:
             severity: warning
             source: catacumbas69
           annotations:
-            summary: "{{ $labels.release }} cannot be imported"
+            summary: "{{ $labels.release }} needs attention ({{ $labels.problem }})"
             description: >-
-              Downloaded, but its import has been blocked for an hour. See Catasonarr → Activity → Queue for why, then
-              fix it or Remove….
+              For 12 hours: {{ $labels.problem }}. See Catasonarr → Activity → Needs attention for why and which
+              files, then Import…, fix it or Remove….
         - alert: CatasonarrTaskFailing
           expr: max by (task) (catasonarr_task_failures_consecutive) >= 3
           for: 2m
@@ -169,15 +171,16 @@ spec:
             description: "{{ $value }} failed runs in a row. See Catasonarr → System → Tasks → History."
         - alert: CatasonarrTorrentStalled
           expr: max by (release) (catasonarr_download_problem{problem="stalled"}) > 0
-          for: 6h
+          for: 12h
           labels:
             severity: warning
             source: catacumbas69
           annotations:
             summary: "{{ $labels.release }} is stalled"
             description: >-
-              For 6 hours its torrent has found no one to download from. See Catasonarr → Activity → Queue →
-              Replace…: it removes the torrent, blocklists the release and searches for another.
+              For 12 hours its torrent has found no one to download from. See Catasonarr → Activity → Stalled for its
+              files, seeds, peers and trackers, then Force resume, or Replace…: it removes the torrent and its files,
+              blocklists the release and searches for another.
         # Files put in a series' folder by someone else (orch.md decision 160): found by a rescan, they count for
         # an hour, so the alert fires at once and goes by itself an hour later
         - alert: CatasonarrFilesFoundOnDisk

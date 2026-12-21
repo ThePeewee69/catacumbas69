@@ -35,8 +35,9 @@ import org.springframework.stereotype.Component;
  *   <li>{@code catasonarr_indexer_usable{indexer}}: 1 when the enabled indexer is used by searches;</li>
  *   <li>{@code catasonarr_queue_items{state}}: the queue's downloads by state, and {@code held} for the releases held
  *       back;</li>
- *   <li>{@code catasonarr_download_problem{download_id, release, problem}}: 1 for each download whose import is
- *       blocked ({@code importBlocked}) or whose torrent finds no one to download from ({@code stalled});</li>
+ *   <li>{@code catasonarr_download_problem{download_id, release, problem}}: 1 for each download that needs a look
+ *       (orch.md decision 197): {@code importBlocked}, {@code failed}, {@code warning}, {@code unknownSeries}, or
+ *       {@code stalled} when its torrent finds no one to download from;</li>
  *   <li>{@code catasonarr_task_failures_consecutive{task}}: how many of a task's last runs failed in a row;</li>
  *   <li>{@code catasonarr_task_duration_seconds{task, status}}: how long its runs took;</li>
  *   <li>{@code catasonarr_events_total{entity, action}}: each event told, e.g. {@code release.grabbed},
@@ -101,7 +102,8 @@ public class CatasonarrMetrics {
         queueItems = MultiGauge.builder("catasonarr.queue.items")
                 .description("The queue's downloads by state; held: the releases held back").register(registry);
         problems = MultiGauge.builder("catasonarr.download.problem")
-                .description("1 for each download whose import is blocked or whose torrent is stalled")
+                .description("1 for each download that needs a look: its import blocked or failed, a warning, an"
+                        + " unknown series, or its torrent stalled")
                 .register(registry);
         taskFailures = MultiGauge.builder("catasonarr.task.failures.consecutive")
                 .description("How many of the task's last runs failed in a row").register(registry);
@@ -134,11 +136,9 @@ public class CatasonarrMetrics {
             List<MultiGauge.Row<?>> problemRows = new ArrayList<>();
             for (TrackedDownload t : tracked.all()) {
                 byState.merge(t.state, 1, Integer::sum);
-                if (TrackedDownload.IMPORT_BLOCKED.equals(t.state)) {
-                    problemRows.add(problem(t, "importBlocked"));
-                }
-                if (t.stalled()) {
-                    problemRows.add(problem(t, "stalled"));
+                String problem = t.problem();
+                if (problem != null) {
+                    problemRows.add(problem(t, problem));
                 }
             }
             byState.put("held", pending.all().size());

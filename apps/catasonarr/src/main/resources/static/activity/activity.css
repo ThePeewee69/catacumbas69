@@ -139,3 +139,113 @@ dialog.import-anyway-dialog {
 .import-anyway .import-rejection {
   color: var(--warning);
 }
+
+/* Activity → Needs attention and Stalled (orch.md decision 197): a card per download, why, file by file */
+.attention-cards {
+  display: grid;
+  gap: 1rem;
+}
+
+.attention-card {
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warning-solid);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.attention-card[data-problem='failed'] {
+  border-left-color: var(--danger-solid);
+}
+
+.attention-head {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.attention-series {
+  font-weight: 600;
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+.attention-badge {
+  flex: none;
+  padding: 0.2rem 0.6rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warning);
+  white-space: nowrap;
+  background: rgb(245 158 11 / 15%);
+  border-radius: 999px;
+}
+
+.attention-list {
+  margin: 0.75rem 0;
+  padding-left: 1.1rem;
+}
+
+.attention-list li + li {
+  margin-top: 0.5rem;
+}
+
+.attention-file {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.attention-why {
+  color: var(--warning);
+}
+
+.stalled-detail {
+  margin: 0.75rem 0;
+}
+
+.stalled-detail h4 {
+  margin: 1rem 0 0.4rem;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.stalled-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1.25rem;
+  margin: 0;
+}
+
+.stalled-facts dt {
+  color: var(--muted);
+}
+
+.stalled-facts dd {
+  margin: 0;
+}
+
+.stalled-table {
+  width: 100%;
+}
+
+/* The sidebar's count beside Activity: the downloads that need attention */
+.nav-count {
+  min-width: 1.4rem;
+  margin-left: auto;
+  padding: 0 0.45rem;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4rem;
+  color: #111827;
+  text-align: center;
+  background: var(--warning-solid);
+  border-radius: 999px;
+}
+
+.stalled-table .import-rejection {
+  color: var(--warning);
+}

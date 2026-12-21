@@ -842,6 +842,9 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-21, Activity → Needs attention and Stalled** (decision 197): the downloads that are not fine, each
+  with why and which files; the stalled torrents with their files, seeds, peers and trackers, *Force resume* or
+  *Replace…*; their number beside Activity; the alerts after 12 hours.
 - **2026-12-17, imports with a bar, in a safe order, never blocking** (decision 196): copies between the NAS's
   volumes in chunks on a thread of their own, the percentage in the queue's row, the old file to the bin only once
   the new one is whole; the queue's toolbar on one line, its buttons icons.
@@ -3290,3 +3293,25 @@ Catasonarr (2026-11-21):
      copy at a time (imports already are); *Import anyway* runs on a platform thread too and answers `202`
      (decision 193); the bar is the shared `progressBar` (decision 172); a copy keeps the file's modification
      time.
+
+197. **Activity → Needs attention and Stalled.** Hugo: there should be a section only for the downloads that are not
+     fine yet. With his answers: (a) **tabs of their own** in Activity: *Queue · Needs attention (n) · Stalled (n) ·
+     History · Blocklist*; (b) **Needs attention** holds the downloads whose import is blocked or failed, that their
+     client or Catasonarr warns about (an error, missing files, the content path, …) and those of an unknown
+     series, **each with why and which files exactly** (the queue's messages, file by file), *Import…* when blocked
+     and *Remove…*; (c) **Stalled in a tab of its own**, with why it is still: **each file and how much of it is
+     there** (skipped files marked), **seeds and peers** connected and in the swarm, when someone last had it all,
+     **each tracker's status and message** (e.g. *unregistered torrent*; DHT, PeX and LSD left out) and **since
+     when** no data came (the client's last activity) and its speed; and **Force resume** (qBittorrent's *Force
+     resume*, Transmission's *Start now*; audited, `download.forceResumed`) or **Replace…** (removes the torrent and
+     its files, blocklists the release, searches for another, decision 157); (d) **the number beside Activity** in
+     the sidebar counts only *Needs attention*; (e) **alerts after 12 hours**, for both:
+     `CatasonarrDownloadNeedsAttention` (in place of `CatasonarrImportBlocked`, 1 h) and `CatasonarrTorrentStalled`
+     (was 6 h), from `catasonarr_download_problem{problem}`, which now says `importBlocked`, `failed`, `warning`,
+     `unknownSeries` or `stalled`. The API: Catasonarr's `GET /api/v1/queue/attention` (the two counts), `GET
+     /api/v1/queue/{downloadId}/health` (files, seeds, peers, trackers, last activity, as `TorrentHealth`, read from
+     qBittorrent's `torrents/files`, `properties`, `info` and `trackers`, or Transmission's `torrent-get`) and `POST
+     /api/v1/queue/{downloadId}/force-resume`; each queue row says its `problem`. Decided on my own, to be
+     confirmed: the downloads stay in *Queue* too; a blocked import whose series is unknown counts as blocked (its
+     message says the series); the tabs are read again every 30 s, the sidebar's number too; the health of a
+     stalled torrent is asked of its client each time the tab is drawn.

@@ -361,6 +361,7 @@ public class QueueService {
         r.put("episodeHasFile", file != null);
         // Catasonarr's own: no one to download from, so the page offers Replace… (orch.md decision 157)
         r.put("stalled", t.stalled());
+        r.put("problem", t.problem()); // Activity's Needs attention and Stalled (decision 197)
         return r;
     }
 
