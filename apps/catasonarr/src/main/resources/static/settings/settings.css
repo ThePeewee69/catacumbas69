@@ -377,3 +377,8 @@ section h2 {
   gap: 0.6rem;
   align-items: center;
 }
+
+/* What a format would do wrong (orch.md decision 212) */
+.name-formats .warning {
+  color: var(--warning, #f59e0b);
+}

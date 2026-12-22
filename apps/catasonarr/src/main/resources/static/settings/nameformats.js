@@ -9,6 +9,36 @@ const NAME_FORMAT_KINDS = {
   builtIn: 'the built-in format',
 };
 
+/** What the form shows in its empty fields: a general format's example is one that suits every series. */
+const NAME_FORMAT_EXAMPLES = {
+  general: {
+    template: '{series} - {date} - {title}',
+    note: 'e.g. the talk shows, by date',
+    name: 'The Daily Show - 2005-02-20 - Interview.avi',
+  },
+  series: {
+    template: '{series} - {season}x{absolute} - {title}',
+    note: 'e.g. Carnivàle’s 2x19',
+    name: 'Carnivale - 2x19 - Damascus.avi',
+  },
+};
+
+/** What a general format with {season} and {absolute} does to the other series (orch.md decision 212). */
+const NAME_FORMAT_RISK =
+  'With {season} and {absolute}, a general format reads every series’ 2x16 as the 16th episode of the whole series, ' +
+  'not S02E16, and it wins over the built-in formats. If only one series names its files so, add it to that series: ' +
+  'its Edit… → File name formats…';
+
+/**
+ * Whether a format, if general, would take other series' ordinary names (2x16) for numbers in the whole series.
+ *
+ * @param {string} template the format
+ * @returns {boolean} whether it has both {season} and {absolute}
+ */
+function risksOtherSeries(template) {
+  return /\{\s*season\s*\}/i.test(template) && /\{\s*absolute\s*\}/i.test(template);
+}
+
 /**
  * Settings → Media → File name formats: the general formats, the form to add one, the tags, the test of a name and
  * Sonarr's built-in formats.
@@ -276,6 +306,9 @@ function formatsTable(formats, opts) {
           el('td', {}, [
             el('code', { className: 'name-format-template', textContent: f.template }),
             f.error ? el('div', { className: 'warning small', textContent: `⚠ ${f.error}: it reads no name` }) : '',
+            f.enabled && !f.seriesId && risksOtherSeries(f.template)
+              ? el('div', { className: 'warning small', textContent: `⚠ ${NAME_FORMAT_RISK}` })
+              : '',
           ]),
           el('td', { className: 'small', textContent: f.note || '' }),
           el('td', {}, [
@@ -303,20 +336,26 @@ function formatsTable(formats, opts) {
  */
 function formatForm(opts) {
   let editing = null;
-  const template = textField('', 'The format, with its tags, e.g. {series} - {season}x{absolute} - {title}', {
+  const example = opts.seriesId === null ? NAME_FORMAT_EXAMPLES.general : NAME_FORMAT_EXAMPLES.series;
+  const template = textField('', `The format, with its tags, e.g. ${example.template}`, {
     className: 'name-format-input',
-    placeholder: '{series} - {season}x{absolute} - {title}',
+    placeholder: example.template,
     size: 60,
     'data-testid': 'name-format-template',
   });
-  const note = textField('', 'What it is for, in your words (optional)', { placeholder: 'e.g. Carnivàle’s 2x19' });
+  const note = textField('', 'What it is for, in your words (optional)', { placeholder: example.note });
   const sample = textField('', 'A file’s name, to see what the format reads in it', {
     className: 'name-format-input',
-    placeholder: 'Carnivale - 2x19 - Damascus.avi',
+    placeholder: example.name,
     size: 60,
   });
   const result = el('div', { className: 'name-format-result', 'aria-live': 'polite' });
   const preview = el('div', { className: 'name-format-preview' });
+  const caution = el('div', { className: 'name-format-caution', 'aria-live': 'polite' });
+  const warn = () => {
+    const risky = opts.seriesId === null && risksOtherSeries(template.value);
+    caution.replaceChildren(risky ? el('p', { className: 'warning small', textContent: `⚠ ${NAME_FORMAT_RISK}` }) : '');
+  };
   const title = el('strong');
   const add = button('Add', 'Add the format, last of the list', () => save(), 'primary');
   const cancel = button('Cancel', 'Stop changing it', () => reset());
@@ -330,6 +369,7 @@ function formatForm(opts) {
     title.textContent = '';
     result.replaceChildren();
     preview.replaceChildren();
+    warn();
   };
   const tryIt = async () => {
     const text = template.value.trim();
@@ -406,6 +446,7 @@ function formatForm(opts) {
     );
   };
   const later = () => {
+    warn();
     clearTimeout(timer);
     timer = setTimeout(tryIt, 400);
   };
@@ -438,6 +479,7 @@ function formatForm(opts) {
       ...formRow('Note', note),
       ...formRow('Try it on', sample),
     ]),
+    caution,
     result,
     preview,
     el('div', { className: 'toolbar' }, [cancel, add]),
@@ -451,6 +493,7 @@ function formatForm(opts) {
       add.textContent = 'Save';
       cancel.hidden = false;
       title.textContent = `Changing ${f.template}`;
+      warn();
       node.scrollIntoView({ behavior: 'smooth', block: 'center' });
       template.focus();
       tryIt();

@@ -78,6 +78,7 @@
   border-left: 4px solid #6366f1;
   border-radius: 0;
   box-shadow: var(--shadow-lift);
+  cursor: pointer; /* a click closes it (orch.md decision 211) */
 }
 
 .toast.error {

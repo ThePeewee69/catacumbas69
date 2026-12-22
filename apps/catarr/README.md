@@ -65,7 +65,7 @@ Plain HTML, CSS and JavaScript, as the apps' pages (decision 165). The files are
 - `core/`: state, calls (`api.js`), elements and dialogs (`dom.js`), the session, live updates, tooltips, the
   folder browser, sorted lists, and the base, layout, table, dialog and tooltip styles;
 - `core/live.js` tells the changes in a notice at the bottom right, except the kinds hidden; each notice has a *Notify*
-  switch, `toggleSwitch()` in `dom.js` (decisions 198, 201); `splitButton()` there too, a button with its
+  switch, `toggleSwitch()` in `dom.js` (decisions 198, 201), and a click elsewhere on it closes it (decision 211); `splitButton()` there too, a button with its
   other choices behind ▾ (decision 204); `liveWatchers`: what an application follows in every change whatever page
   is shown, such as a badge (decision 208);
 - `system/badge.js`: the badge of what runs;

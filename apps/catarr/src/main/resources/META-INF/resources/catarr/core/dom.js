@@ -72,6 +72,44 @@ function toast(text, error = false, action = null) {
 }
 
 /**
+ * A click on the message closes it, and reaches nothing under it (orch.md decision 211); a click on its Notify switch
+ * only sets the switch, and text being selected in it, to be copied, keeps it. By place, not by target: under an open
+ * dialog the browser makes the message inert, and the click would go to what it covers.
+ *
+ * @param {MouseEvent} event a click anywhere on the page
+ */
+function closeToastOnClick(event) {
+  const box = document.getElementById('toast');
+  const on = (node) => {
+    const r = node.getBoundingClientRect();
+    return event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+  };
+  // detail 0: the keyboard's click, or a script's
+  if (!event.detail || !box?.matches(':popover-open') || !on(box)) {
+    return;
+  }
+  const selection = window.getSelection();
+  if (!selection.isCollapsed && box.contains(selection.anchorNode)) {
+    return;
+  }
+  const notify = box.querySelector('.switch');
+  const inert = !box.contains(event.target);
+  if (notify && on(notify)) {
+    if (inert) {
+      event.preventDefault();
+      event.stopPropagation();
+      notify.querySelector('input').click();
+    }
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  box.hidePopover();
+}
+
+document.addEventListener('click', closeToastOnClick, true);
+
+/**
  * A select with options.
  *
  * @param {Array<[string|number, string]>} options value and text of each option

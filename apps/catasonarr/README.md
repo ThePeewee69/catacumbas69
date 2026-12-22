@@ -231,7 +231,7 @@ the same 2 s together). Catasonarr's events reach the pages through the system b
 `catacumbas69/catasonarr/pages` (message TTL 1 h), the subscription `catasonarr-pages-<pod>-<suffix>` of each replica
 (non-durable since decision 158: it goes with its pod; in Catapulsar's Consumers panel, `pages`) and the WebSocket
 `/api/v1/updates`. Which changes are told is a choice (decision 198): **Settings → General → Notices** lists each
-kind of change seen by who made it (people, API keys, Catasonarr), and each notice has a *Notify* switch (off: not told again; decision 201); kept in
+kind of change seen by who made it (people, API keys, Catasonarr), and each notice has a *Notify* switch (off: not told again; decision 201); a click elsewhere on a notice closes it (decision 211); kept in
 MongoDB (`catasonarr_notices`), so for every browser. Until changed, the commands sent with an API key are not told
 (Seerr's *RefreshMonitoredDownloads*, every minute).
 
@@ -370,7 +370,8 @@ one another, letters any case, the video extension is left out and anything may 
 ones are in **Settings → Media → File name formats** (with the tags, a test of a name as Catasonarr reads it, and
 the 98 built-in formats, taken from Sonarr's source, each with what it is for and a name it reads); a series' own in its **Edit… → File name
 formats…**, which also turns off the general and built-in ones it should not use, and previews a format on its files
-no episode has. A name is read by the series' formats, then the general ones, then the built-in ones: the first that
+no episode has. A general format with `{season}` and `{absolute}` is warned about, as it would read every series'
+2x16 as the 16th of the whole series (decision 212). A name is read by the series' formats, then the general ones, then the built-in ones: the first that
 reads it decides. They read the files on disk, the downloads and the releases (a release only with `{series}`, and a
 series' format only for that series). Kept in `catasonarr_nameformats` and `catasonarr_seriesformats`, backed up,
 audited.

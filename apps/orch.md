@@ -842,6 +842,10 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-22, a general format that would misread other series** (decision 212): one with `{season}` and
+  `{absolute}` is warned about, and the form's example for a general format is now one by date.
+- **2026-12-22, a click closes a notice** (decision 211): the message at the bottom right goes away when clicked, also
+  over an open dialog; its *Notify* switch still only sets the switch.
 - **2026-12-22, file name formats** (decision 209): Hugo's formats written with tags
   (`{series} - {season}x{absolute} - {title}`), general (Settings → Media → File name formats) or a series' (Edit… →
   File name formats…), tried before Sonarr's 98 built-in ones, which are listed with an example each and can be
@@ -3535,3 +3539,17 @@ Catasonarr (2026-11-21):
      is awkward to use. Now the window itself never scrolls: the episodes take the room left and scroll inside it,
      the files that fit no episode scroll in theirs below, and the buttons are always in sight. Decided on my own, to
      be confirmed: the window takes at most 92% of the screen's height; the files' list keeps at most a fifth of it.
+
+211. **A click closes a notice.** Hugo: the notices at the bottom right cover what he is doing; a click on one should
+     close it, except on its *Notify* switch. So it is for every message shown there (changes, results and errors), in
+     catarr's `core/dom.js` (`closeToastOnClick`), also while a dialog is open, when the browser would let the click
+     through to what is under it. Decided on my own, to be confirmed: the click does nothing to what is under the
+     message; selecting its text, to copy an error, does not close it; the times stay (10 s with the switch, 6 s
+     without).
+
+212. **A general format that would misread other series.** The form to add a general format gave as its example
+     `{series} - {season}x{absolute} - {title}`, right for Carnivàle only: as a general format it would win over the
+     built-in ones and read every series' 2x16 as the 16th episode of the whole series. By Hugo's choice the general
+     form's example is now by date (`{series} - {date} - {title}`; a series' form keeps Carnivàle's), and a general
+     format with `{season}` and `{absolute}` shows a warning, which sends to the series' Edit…. Decided on my own, to be
+     confirmed: it warns while the format is written and beside it in the list while it is used, but does not refuse it.
