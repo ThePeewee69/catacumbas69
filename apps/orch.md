@@ -842,6 +842,14 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-22, file name formats** (decision 209): Hugo's formats written with tags
+  (`{series} - {season}x{absolute} - {title}`), general (Settings → Media → File name formats) or a series' (Edit… →
+  File name formats…), tried before Sonarr's 98 built-in ones, which are listed with an example each and can be
+  turned off per series; a test of a name, and a preview on a series' files no episode has. Used for the files on disk, the downloads and the releases.
+- **2026-12-22, Compare numbering… in one window** (decision 210): the window itself no longer scrolls; the episodes
+  scroll inside it, the files below them, and its buttons stay in sight.
+- **2026-12-22, the Activity badge at once** (decision 208): the number beside Activity counts Needs attention and
+  Stalled, and is read again as soon as a download is removed, fails, completes or is imported, not only every 30 s.
 - **2026-12-22, what stays while a list scrolls** (decision 207): Interactive search keeps the indexers' line, the
   filter and the headings at the top; Import files…, Compare numbering… and Import anyway keep their headings.
 - **2026-12-21, Import files…** (decision 206): a series' files not recognised, imported by hand with their episode
@@ -3480,3 +3488,48 @@ Catasonarr (2026-11-21):
      **the table's headings** (which sort), these under the other two; (b) **Import files…, Compare numbering… and
      Import anyway** keep their headings at the top while their rows scroll. Decided on my own, to be confirmed: the
      headings follow the height of what is above them (the indexers' line opened makes it taller).
+
+208. **The Activity badge at once.** Hugo: the number beside Activity was not updated after a download was removed;
+     it was read only every 30 s (the tabs' numbers were, the page being drawn again). With his answers: (a) it is
+     **read again at each live change of a download** (`queue` or `download` events: removed, failed, completed,
+     imported, here, in another browser or by Catasonarr itself), a burst reading it once; the 30 s stay for what
+     tells no event, such as a torrent that stalls; (b) it **counts Needs attention and Stalled together**, its
+     tooltip saying how many of each. `core/live.js` gets `liveWatchers`, what an application's pages follow in every
+     change whatever page is shown; Catasonarr's `main.js` adds the badge there (`attentionBadgeSoon()`). Decided on
+     my own, to be confirmed: read 400 ms after the last change of a burst, as the badge of what runs.
+
+209. **File name formats.** Hugo: files such as `Carnivale - 2x19 - Damascus.avi` are not linked; there should be a way
+     to see, add and manage such formats. Sonarr's parser already read `2x19`, as S02E19; what it means here is
+     season 2 and the 19th episode of the whole series (S02E07: season 1 has 12), so the number is the problem, not the
+     form. With his answers: (a) **formats per series and a general list**, a series' tried before the general ones;
+     (b) **written as a model with tags**, with a place to see the tags available: `{series}`, `{year}`, `{season}`,
+     `{episode}`, `{lastepisode}`, `{absolute}` (the number in the whole series), `{lastabsolute}`, `{date}`,
+     `{airyear}`, `{airmonth}`, `{airday}`, `{title}`, `{quality}`, `{group}` and `{any}`; the numbers mean the episode
+     in its season, in the whole series, or its air date; the text between the tags matches in any case, a run of
+     spaces, dots, underscores and dashes matches any such run, the video extension is left out, anything may follow
+     the last number after a separator, and a format ending in a text tag reads to the end; a format is refused with
+     why when it cannot find an episode or is written wrong (`NameTemplate`, `NameTags`); (c) **Sonarr's built-in
+     formats are shown, not changed**, each with what Sonarr's source says it is for and a name it reads, taken from
+     Sonarr's own tests (`formats/builtin-formats.tsv`, 89 of 98; `BuiltInFormatsTest` checks each is read by its own
+     expression first), and a series can turn each off; (d) **in Settings → Media → File name formats** (the general
+     ones, the tags, the test of a name, the built-in ones) and **a series' Edit… → File name formats…** (its own,
+     the general ones it uses, the built-in ones it uses); (e) **they read the files on disk (rescan, Import files…,
+     Library check, Compare numbering…), the files that come from the downloads and the releases' titles**; (f)
+     **Hugo's formats always win**: the series', then the general ones, then the built-in ones, the first that reads a
+     name deciding; (g) **trying a format**: a name to test it on, and on a series the preview of what it would read in
+     its files no episode has, and how many would then have one. `NameFormats` keeps them in `catasonarr_nameformats`
+     and each series' choices in `catasonarr_seriesformats` (both backed up; audited `nameformat.added`, `.updated`,
+     `.deleted`, `.reordered`, `series.nameFormatsChosen`); API under `/api/v1/nameformats` and
+     `/api/v1/series/{id}/nameformats`. Decided on my own, to be confirmed: a release's title is read only by a format
+     with `{series}` (and a series' format only when the title it reads is that series'), so a search never takes
+     another series' release for this one; a format without `{season}` takes a file's season from its folder (`Season
+     #2`); a date read by his format finds the episode in any series, not only a daily one; `{episode}` and
+     `{absolute}` are not both in one format; formats are read again from MongoDB at most every 30 s; the formats'
+     order is set with ↑ ↓; a format can be turned off and kept; Import files… says *one of your file name formats*
+     when one guessed the episode; the built-in list is folded, with a filter; the formats' window opens over Edit…,
+     which keeps what is not saved.
+
+210. **Compare numbering… in one window.** Hugo: the window scrolled as a whole besides its episodes and files, which
+     is awkward to use. Now the window itself never scrolls: the episodes take the room left and scroll inside it,
+     the files that fit no episode scroll in theirs below, and the buttons are always in sight. Decided on my own, to
+     be confirmed: the window takes at most 92% of the screen's height; the files' list keeps at most a fifth of it.

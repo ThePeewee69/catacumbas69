@@ -6,6 +6,7 @@ const FILE_GUESSES = {
   name: 'read in its name',
   number: 'its number in the season folder',
   title: 'the episode’s title in its name',
+  format: 'one of your file name formats',
 };
 
 /**

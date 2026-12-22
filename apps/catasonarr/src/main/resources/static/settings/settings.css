@@ -305,3 +305,75 @@ section h2 {
 .test-result.failed {
   color: var(--danger);
 }
+
+/* File name formats (orch.md decision 209): one scroll only, the page's or the window's; the lists grow with it */
+.name-formats code,
+.name-format-input {
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+.name-format-list td {
+  vertical-align: middle;
+}
+
+.name-format-order {
+  white-space: nowrap;
+}
+
+.name-format-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.name-format-off td {
+  opacity: 0.55;
+}
+
+.name-format-form {
+  padding: 0.6rem 0.8rem;
+  margin: 0.5rem 0 1rem;
+  background: var(--panel-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.name-format-result p {
+  margin: 0.3rem 0;
+}
+
+.name-format-tags-read code {
+  color: var(--accent-text);
+}
+
+.name-format-tag {
+  font-family: var(--mono, ui-monospace, monospace);
+  cursor: pointer;
+}
+
+.name-format-tags,
+.name-format-builtin {
+  margin: 0.75rem 0;
+}
+
+.name-format-tags summary,
+.name-format-builtin summary {
+  cursor: pointer;
+}
+
+.name-format-builtin input {
+  margin: 0.5rem 0;
+}
+
+.name-format-general {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.name-format-general li,
+.name-format-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}

@@ -58,6 +58,11 @@ public final class ParsedEpisodeInfo {
     public String releaseTokens;
     /** The part of a daily episode, or {@code null}. */
     public Integer dailyPart;
+    /**
+     * The id of Hugo's file name format that read it (orch.md decision 209), or {@code null} when Sonarr's did: a
+     * date read by his format finds the episode in any series, not only a daily one.
+     */
+    public String nameFormat;
 
     /**
      * A copy, to change without changing this one (orch.md decision 183).
@@ -88,6 +93,7 @@ public final class ParsedEpisodeInfo {
         c.seasonPart = seasonPart;
         c.releaseTokens = releaseTokens;
         c.dailyPart = dailyPart;
+        c.nameFormat = nameFormat;
         return c;
     }
 

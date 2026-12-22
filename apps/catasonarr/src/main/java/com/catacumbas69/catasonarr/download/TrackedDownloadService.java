@@ -423,7 +423,7 @@ public class TrackedDownloadService implements QueueView {
             t.trackingId = grab.data() == null ? null : grab.data().get("trackingId");
             t.added = grab.date();
         } else {
-            ParsedEpisodeInfo parsed = Parser.parseTitle(t.item.title());
+            ParsedEpisodeInfo parsed = matcher.parseTitle(t.item.title(), null);
             RemoteEpisode remote = parsed == null ? null : matcher.map(parsed, 0, null, null);
             if (remote != null && remote.series != null && !remote.episodes.isEmpty()) {
                 t.series = remote.series;

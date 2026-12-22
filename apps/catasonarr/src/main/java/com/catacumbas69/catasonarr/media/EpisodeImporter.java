@@ -316,9 +316,9 @@ public class EpisodeImporter {
         choices.forEach(c -> chosen.put(c.file(), c));
         List<Local> decided = decideDownload(series, path, download);
         ParsedEpisodeInfo downloadInfo = download == null || download.title() == null ? null
-                : Parser.parseTitle(download.title());
-        ParsedEpisodeInfo folderInfo = Files.isDirectory(path) ? Parser.parseTitle(path.getFileName().toString())
-                : null;
+                : matcher.parseTitle(download.title(), series);
+        ParsedEpisodeInfo folderInfo = Files.isDirectory(path)
+                ? matcher.parseTitle(path.getFileName().toString(), series) : null;
         List<History> downloadHistory = download == null || download.downloadId() == null ? List.of()
                 : history.byDownloadId(download.downloadId());
         Map<String, String> grabData = downloadHistory.stream()
@@ -410,9 +410,9 @@ public class EpisodeImporter {
     private List<Local> decideDownload(Series series, Path path, Download download) {
         List<Path> videos = videoFiles(path);
         ParsedEpisodeInfo downloadInfo = download == null || download.title() == null ? null
-                : Parser.parseTitle(download.title());
-        ParsedEpisodeInfo folderInfo = Files.isDirectory(path) ? Parser.parseTitle(path.getFileName().toString())
-                : null;
+                : matcher.parseTitle(download.title(), series);
+        ParsedEpisodeInfo folderInfo = Files.isDirectory(path)
+                ? matcher.parseTitle(path.getFileName().toString(), series) : null;
         return decide(series, videos, downloadInfo, folderInfo, download, Mode.MOVE);
     }
 
@@ -485,7 +485,8 @@ public class EpisodeImporter {
                 all.add(l);
                 continue;
             }
-            ParsedEpisodeInfo fileInfo = Parser.parsePath(video.toString());
+            // The file name formats: the series', the general ones, Sonarr's (orch.md decision 209)
+            ParsedEpisodeInfo fileInfo = matcher.parseFile(video.toString(), series);
             l.info = fileInfo;
             l.episodes = fileInfo == null || fileInfo.fullSeason ? List.of() : matcher.episodesFor(fileInfo, series);
             ParsedEpisodeInfo fallback = downloadInfo != null && !downloadInfo.fullSeason ? downloadInfo
@@ -529,7 +530,7 @@ public class EpisodeImporter {
     private void describe(Local l, Series series, QualityProfile profile, int videos, ParsedEpisodeInfo downloadInfo,
                           ParsedEpisodeInfo folderInfo, Download download, Map<String, String> grabData) {
         Path video = l.path;
-        ParsedEpisodeInfo fileInfo = Parser.parsePath(video.toString());
+        ParsedEpisodeInfo fileInfo = matcher.parseFile(video.toString(), series);
         l.mediaInfo = reader.read(video);
         l.quality = quality(fileInfo, downloadInfo != null ? downloadInfo : folderInfo, l.mediaInfo, video);
         l.languages = languages(l.info, downloadInfo, series);

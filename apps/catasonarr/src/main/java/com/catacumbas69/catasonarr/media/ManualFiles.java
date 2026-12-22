@@ -7,7 +7,6 @@ import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
-import com.catacumbas69.catasonarr.parser.Parser;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -132,9 +131,9 @@ public class ManualFiles {
     }
 
     private Map<String, Object> row(Series s, Path p, String file) {
-        ParsedEpisodeInfo parsed = Parser.parsePath(p.toString());
+        ParsedEpisodeInfo parsed = matcher.parseFile(p.toString(), s);
         List<Episode> episodes = parsed == null || parsed.fullSeason ? List.of() : matcher.episodesFor(parsed, s);
-        String how = episodes.isEmpty() ? null : "name";
+        String how = episodes.isEmpty() ? null : parsed.nameFormat != null ? "format" : "name";
         if (episodes.isEmpty()) {
             var byName = NameFallback.match(library, s, p);
             episodes = byName.map(NameFallback.Match::episodes).orElse(List.of());

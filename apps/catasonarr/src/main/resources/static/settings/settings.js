@@ -61,6 +61,11 @@ const PROFILE_SUBTABS = [
 const MEDIA_SUBTABS = [
   ['naming', 'Episode naming', 'The names of the episode files'],
   ['folders', 'Folders', 'The names of the series’, seasons’ and specials’ folders (orch.md decision 175)'],
+  [
+    'names',
+    'File name formats',
+    'How the names of files and releases are read: your formats, with tags, and Sonarr’s built-in ones (orch.md decision 209)',
+  ],
   ['importing', 'Importing', 'The recycle bin, extras, free space and empty folders'],
   [
     'quality',

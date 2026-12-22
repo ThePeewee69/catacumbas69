@@ -3,6 +3,7 @@ package com.catacumbas69.catasonarr.metadata;
 import com.catacumbas69.catarr.imdb.ImdbDatasets;
 import com.catacumbas69.catarr.model.ImdbTitle;
 import com.catacumbas69.catarr.service.BadRequestException;
+import com.catacumbas69.catasonarr.formats.NameFormats;
 import com.catacumbas69.catasonarr.media.EpisodeImporter;
 import com.catacumbas69.catasonarr.media.IgnoredFiles;
 import com.catacumbas69.catasonarr.media.RecycleBin;
@@ -10,7 +11,6 @@ import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.EpisodeFile;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
-import com.catacumbas69.catasonarr.parser.Parser;
 import com.catacumbas69.catasonarr.service.EpisodeFileService;
 import com.catacumbas69.catasonarr.service.EpisodeService;
 import java.nio.file.Files;
@@ -41,6 +41,7 @@ public class ImdbPreview {
     private final RecycleBin recycleBin;
     private final MetadataService metadata;
     private final IgnoredFiles ignored;
+    private final NameFormats formats;
 
     /**
      * Creates the preview.
@@ -51,9 +52,11 @@ public class ImdbPreview {
      * @param recycleBin what is in the recycle bin (left out of the folder's files)
      * @param metadata TVmaze, for the way back to its numbering
      * @param ignored the files that are no episodes (orch.md decision 206), left out
+     * @param formats the file name formats, which read the files' names (orch.md decision 209)
      */
     public ImdbPreview(EpisodeService episodes, EpisodeFileService files, ImdbDatasets datasets,
-                       RecycleBin recycleBin, MetadataService metadata, IgnoredFiles ignored) {
+                       RecycleBin recycleBin, MetadataService metadata, IgnoredFiles ignored, NameFormats formats) {
+        this.formats = formats;
         this.metadata = metadata;
         this.ignored = ignored;
         this.episodes = episodes;
@@ -108,7 +111,7 @@ public class ImdbPreview {
             row.put("changed", moves);
             EpisodeFile f = fileByEpisode.get(e.id());
             if (f != null) {
-                ParsedEpisodeInfo p = Parser.parsePath(f.relativePath());
+                ParsedEpisodeInfo p = formats.parseFile(f.relativePath(), s);
                 boolean now = fits(p, e.seasonNumber(), e.episodeNumber());
                 boolean then = after != null ? fits(p, after.seasonNumber(), after.episodeNumber()) : now;
                 fitNow += now ? 1 : 0;
@@ -162,7 +165,7 @@ public class ImdbPreview {
                 continue;
             }
             String relative = folder.relativize(p).toString();
-            ParsedEpisodeInfo parsed = Parser.parsePath(relative);
+            ParsedEpisodeInfo parsed = formats.parseFile(relative, s);
             int season = parsed == null ? -1 : parsed.seasonNumber;
             int[] numbers = parsed == null ? new int[0] : parsed.episodeNumbers;
             boolean fitsNow = numbers.length > 0 && Arrays.stream(numbers)

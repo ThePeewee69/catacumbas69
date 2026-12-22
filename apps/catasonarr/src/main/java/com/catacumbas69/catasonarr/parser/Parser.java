@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 /**
@@ -500,16 +501,49 @@ public final class Parser {
     }
 
     /**
+     * How many built-in formats there are: Sonarr's expressions for a release's or a file's name, tried in order
+     * (orch.md decision 209).
+     *
+     * @return their number
+     */
+    public static int builtInCount() {
+        return REPORT_TITLE_REGEX.length;
+    }
+
+    /**
+     * A built-in format's expression, as Sonarr writes it.
+     *
+     * @param place its place in Sonarr's list
+     * @return the expression
+     */
+    public static String builtInSource(int place) {
+        return REPORT_TITLE_REGEX[place].source();
+    }
+
+    /**
      * Parses a file's path: its name, or its season folder with a bare episode number, or its folder's name.
      *
      * @param path the file's path
      * @return what it says, or {@code null}
      */
     public static ParsedEpisodeInfo parsePath(String path) {
+        return parsePath(path, Set.of(), null);
+    }
+
+    /**
+     * Parses a file's path without some of the built-in formats (orch.md decision 209): a series may turn some off.
+     *
+     * @param path the file's path
+     * @param skipped the built-in formats not to use, by their place in Sonarr's list
+     * @param used where the place of the built-in format that read it is written, or {@code null}; {@code -1} when
+     *             none did
+     * @return what it says, or {@code null}
+     */
+    public static ParsedEpisodeInfo parsePath(String path, Set<Integer> skipped, int[] used) {
         String fileName = ParserText.fileName(path);
         String withoutName = path.substring(0, path.length() - fileName.length()).replaceAll("[/\\\\]+$", "");
         String directoryName = withoutName.isEmpty() ? null : ParserText.fileName(withoutName);
-        ParsedEpisodeInfo result = parseTitle(fileName);
+        ParsedEpisodeInfo result = parseTitle(fileName, skipped, used);
 
         NetMatch episodeNumberMatch = SIMPLE_EPISODE_NUMBER_REGEX.match(fileName);
         if (episodeNumberMatch.success() && directoryName != null
@@ -526,13 +560,13 @@ public final class Parser {
                 if (episodeNumberMatch.group("remaining").success()) {
                     pathTitle += " " + episodeNumberMatch.group("remaining").value();
                 }
-                return parseTitle(pathTitle);
+                return parseTitle(pathTitle, skipped, used);
             }
         }
 
         Integer number = ParserText.tryParseInt(ParserText.nameWithoutExtension(fileName));
         if (result == null && number != null && directoryName != null) {
-            result = parseTitle(directoryName);
+            result = parseTitle(directoryName, skipped, used);
             if (result != null && contains(result.absoluteEpisodeNumbers, number)) {
                 result.absoluteEpisodeNumbers = new int[] {number};
             } else if (result != null && contains(result.episodeNumbers, number)) {
@@ -542,10 +576,13 @@ public final class Parser {
             }
         }
         if (result == null && directoryName != null) {
-            result = parseTitle(directoryName + " " + fileName);
+            result = parseTitle(directoryName + " " + fileName, skipped, used);
         }
         if (result == null && directoryName != null) {
-            result = parseTitle(directoryName + ParserText.extension(fileName));
+            result = parseTitle(directoryName + ParserText.extension(fileName), skipped, used);
+        }
+        if (result == null && used != null) {
+            used[0] = -1;
         }
         return result;
     }
@@ -574,6 +611,22 @@ public final class Parser {
      * @return what it says, or {@code null} when it cannot be parsed
      */
     public static ParsedEpisodeInfo parseTitle(String title) {
+        return parseTitle(title, Set.of(), null);
+    }
+
+    /**
+     * Parses a release's title without some of the built-in formats (orch.md decision 209).
+     *
+     * @param title the release's title
+     * @param skipped the built-in formats not to use, by their place in Sonarr's list
+     * @param used where the place of the built-in format that read it is written, or {@code null}; {@code -1} when
+     *             none did
+     * @return what it says, or {@code null}
+     */
+    public static ParsedEpisodeInfo parseTitle(String title, Set<Integer> skipped, int[] used) {
+        if (used != null) {
+            used[0] = -1;
+        }
         try {
             if (!validateBeforeParsing(title)) {
                 return null;
@@ -603,8 +656,11 @@ public final class Parser {
                 }
             }
 
-            for (NetRegex regex : REPORT_TITLE_REGEX) {
-                List<NetMatch> match = regex.matches(simpleTitle);
+            for (int place = 0; place < REPORT_TITLE_REGEX.length; place++) {
+                if (skipped.contains(place)) {
+                    continue;
+                }
+                List<NetMatch> match = REPORT_TITLE_REGEX[place].matches(simpleTitle);
                 if (match.isEmpty()) {
                     continue;
                 }
@@ -629,6 +685,9 @@ public final class Parser {
                     result.releaseGroup = subGroup;
                 }
                 result.releaseHash = getReleaseHash(match);
+                if (used != null) {
+                    used[0] = place;
+                }
                 return result;
             }
         } catch (RuntimeException e) {

@@ -472,7 +472,7 @@ async function numberingPreview(s, imdb) {
   const dialog = modal(
     `Numbering of ${s.title}: now and as ${then}`,
     [body, el('div', { className: 'toolbar' }, [change, button('Cancel', 'Change nothing', () => dialog.close())])],
-    'wide',
+    'wide numbering-dialog',
   );
   let p;
   try {
@@ -516,7 +516,7 @@ async function numberingPreview(s, imdb) {
       ]),
     ]),
     unlinked.length
-      ? el('section', {}, [
+      ? el('section', { className: 'numbering-files' }, [
           el('h3', { textContent: 'Files that fit no episode now' }),
           button(
             'Import files…',

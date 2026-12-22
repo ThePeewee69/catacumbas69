@@ -5,7 +5,8 @@
  * sub-tab (orch.md decision 150).
  *
  * @param {HTMLElement} tabs the settings' tabs
- * @param {string} sub the sub-tab shown: naming, importing or quality
+ * @param {string} sub the sub-tab shown: naming, folders, names (file name formats), importing, quality, formats or
+ *                     qualities
  */
 async function mediaSettings(tabs, sub) {
   const open = (key) => {
@@ -28,6 +29,10 @@ async function mediaSettings(tabs, sub) {
   }
   if (sub === 'folders') {
     await foldersSettings(tabs, subTabs);
+    return;
+  }
+  if (sub === 'names') {
+    await nameFormatsSettings(tabs, subTabs);
     return;
   }
   const forms = {

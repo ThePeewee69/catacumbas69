@@ -1,0 +1,101 @@
+# Catasonarr's built-in file name formats (orch.md decision 209): Sonarr's expressions in Parser.java, in order.
+# place<TAB>id (start of the expression's SHA-256)<TAB>what Sonarr says it is for<TAB>a name it reads, from Sonarr's tests
+# Made with the parser; BuiltInFormatsTest checks that each id is its expression's and each example is read by it first.
+0	30f3003af0	Daily episode with year in series title and air time after date (Plex DVR format)	Series Title (1955) - 1954-01-23 05 00 00 - Cottage for Sale.ts
+1	8b820d3489	Daily episodes without title (2018-10-12, 20181012) (Strict pattern to avoid false matches)	2019_08_20_1080_all.mp4
+2	1a64839ee6	Multi-Part episodes without a title (S01E05.S01E06)	S03E01.S03E02.720p.HDTV.X264-DIMENSION
+3	38054482ac	Multi-Part episodes without a title (1x05.1x06)	
+4	d25ce7da8a	Episodes without a title, Multi (S01E04E05, 1x04x05, etc)	S02E04E05.720p.BluRay-FUTV
+5	36a3187fcc	Split episodes (S01E05a, S01E05b, etc)	Series.Title.S06E01b.Fade.Out.Fade.in.Part.2.1080p.DSNP.WEB-DL.AAC2.0.H.264-FLUX
+6	e7392c9735	Episodes without a title, Single (S01E05, 1x05)	5x10 WS PDTV XviD FUtV
+7	96c0d3b216	Anime - [SubGroup] Title Absolute (Season+Episode)	[Thighs] Anime Reincarnation - 17.5 (S00E01) (BD 1080p FLAC AAC) [Dual-Audio] [A6E2110E]
+8	818fa500fa	Anime - [SubGroup] Title Absolute - Season+Episode	[Dae-P9] Anime Series - 05 - S01E05 - Marrying by Contesting (BD 1080p HEVC FLAC AAC) [Dual Audio] [5BCD56B8]
+9	28583b7268	Anime - [SubGroup] Title Season+Episode	[Anime-Koi] Series Title - S01E07 - A High-Grade Sonarr
+10	aea8e1f8b7	Anime - [SubGroup] Title Episode Absolute Episode Number ([SubGroup] Series Title Episode 01)	[MGS] - Series Title - Episode 02v2 - [D8B6C90D]
+11	f0a7731cce	Anime - [SubGroup] Title Absolute Episode Number + Season+Episode	[K-F] Series Title 214 10x14
+12	755c6da2e4	Anime - [SubGroup] Title Season+Episode + Absolute Episode Number	[K-F] Some Anime Show 10x14 214
+13	d09090d371	Anime - [SubGroup] Title with trailing number Absolute Episode Number - Batch separated with tilde	[Erai-raws] Series Title! - 01 ~ 10 [1080p][Multiple Subtitle]
+14	d0c9ca6657	Anime - [SubGroup] Title with season number in brackets Absolute Episode Number	[DameDesuYo] Another Anime With Special Naming (Season 2) - 33 (1280x720 10bit EAC3) [42A12A76].mkv
+15	f99d1bfeec	Anime - [SubGroup] Title with trailing 3-digit number and sub title - Absolute Episode Number	[HorribleSubs] Show Slayer - 10.5 [1080p].mkv
+16	0487cdfc43	Anime - [SubGroup] Title with trailing number Absolute Episode Number	[HorribleSubs] Series Title 21 - 101 [480p].mkv
+17	1cffe5f258	Anime - [SubGroup] Title with trailing number S## (Full season)	[HorribleSubs] Series Title! S01 [Web][MKV][h264][AAC 2.0][Softsubs (HorribleSubs)]
+18	e41664ddf8	Anime - [SubGroup] Title with trailing number Absolute Episode Number	[K-F] Some Anime Show 214
+19	85dea04a76	Anime - [SubGroup] Title - Absolute Episode Number	
+20	2f0c85f8d3	Anime - [SubGroup] Title Absolute Episode Number - Absolute Episode Number (batches without full separator between title and absolute episode numbers)	[HorribleSubs] Some Anime Show 01 - 119 [1080p] [Batch]
+21	f16c9e59b6	Anime - [SubGroup] Title Absolute Episode Number	[Doremi].Show.Title.5.Go.Go!.31[1280x720].(C65D4B1F)
+22	74e97cbb22	Multi-episode Repeated (S01E05 - S01E06)	Series Title.S6E1-S6E2.Episode Name.1080p.WEB-DL
+23	bc294167cb	Multi-episode Repeated (1x05 - 1x06)	Series Kings - 2x9-2x10 - Served Code [SDTV] 
+24	d25e89e303	Single episodes with a title (S01E05, 1x05, etc) followed by ".5 [SP]"	Series Title S01E11.5 [SP]-The Poppies Bloom Red on the Battlefield
+25	883b1cf269	Single episodes with a title (S01E05, 1x05, etc) and trailing info in slashes	Name (2020) - S01E20 - [AAC 2.0].ru-something-else.srt
+26	27f66a01ef	Anime - Title Season EpisodeNumber + Absolute Episode Number [SubGroup]	Series Title (2010) - S01E01-02 (001-002) - Episode Title (1) HDTV-720p v2 [RlsGrp]
+27	2bc8cbc008	Multi-Episode with a title (S01E05E06, S01E05-06, S01E05 E06, etc) and trailing info in slashes	[AgusiQ-TorrentS.pl] The.Name.of.the.Series.S01E05-E06.PL.1080i.Ralf [jans12]
+28	7bf19acfbe	Anime - Title Absolute Episode Number [SubGroup] [Hash]? (Series Title Episode 99-100 [RlsGroup] [ABCD1234])	Series Title Episode 56 [VOSTFR V2][720p][AAC]-Mystic Z-Team
+29	a31dd054ad	Anime - Title Absolute Episode Number [SubGroup] [Hash]	
+30	27d750ea87	Anime - Title Absolute Episode Number (Year) [SubGroup]	Anime Title the Final - 09 (2021) [SubsPlease] [WEBRip] [HD 1080p]
+31	af79bda4a8	Anime - Title with trailing number, Absolute Episode Number and hash	Anime Title 100 S3 - 01 (1080p) [5A493522]
+32	39ca60fa34	Anime - Title Absolute Episode Number [Hash]	Terrible.Anime.Title.001.DBOX.480p.x264-iKaos [v3] [6AFFEF6B]
+33	263d4aa533	Episodes with airdate AND season/episode number, capture season/episode only	Judge Developer 2016 02 25 S20E142
+34	4ba9e8623d	Episodes with airdate AND season/episode number	The Show Series 2015 02 09 WEBRIP s01e13
+35	84aeb052ce	Episodes with absolute episode number AND airdate (TJET Wrestling)	Series On TitleClub E76 2024 08 08 1080p WEB H264-RnB96 [TJET]
+36	d1d228f00c	Single or multi episode releases with multiple titles, then season and episode numbers after the last title. (Title1 / Title2 / ... / S1E1-2 of 6)	Series Title / S1E1-8 of 8 [2024, WEB-DL 1080p] + Original + RUS
+37	c13416ab93	Multi-episode with title (S01E99-100, S01E05-06)	Series Title - S15E06-07 - City Sushi HDTV-720p
+38	ee1459e78e	Multi-episode with title (S01E05-06, S01E05-6)	The.Name.of.the.Series.S01E05-6.PL.1080p.WEBRip.x264-666
+39	bcd3946e6f	Episodes with a title, Single episodes (S01E05, 1x05, etc) & Multi-episode (S01E05E06, S01E05-06, S01E05 E06, etc)	Title.the.Series.S03E13.Greek.PDTV.XviD-Ouzo
+40	76511a919b	Episodes with a title, 4 digit season number, Single episodes (S2016E05, etc) & Multi-episode (S2016E05E06, S2016E05-06, S2016E05 E06, etc)	Series!.S2016E14.2016-01-20.avi
+41	40b6524778	Episodes with a title, 4 digit season number, Single episodes (2016x05, etc) & Multi-episode (2016x05x06, 2016x05-06, 2016x05 x06, etc)	Series - 2016x231
+42	e478a246d1	Episodes with a title, Single episodes (s01.05)	Titles.s06.01.1999.BDRip.1080p.Ukr.Eng.AC3.Hurtom.TNU.Tenax555
+43	0bd31620c1	Multi-season pack	Series Title S01 04 (1080p BluRay x265 HEVC 10bit AAC 5.1 Vyndros)
+44	fea8383eb6	Partial season pack	The.Series.2016.S02.Part.1.1080p.NF.WEBRip.DD5.1.x264-NTb
+45	861dc551f8	Anime - 4 digit absolute episode number	[HatSubs] Anime Title 1004 [E63F2984].mkv
+46	c25065ff62	Anime - Title 4-digit Absolute Episode Number [SubGroup]	
+47	33907fa1cb	Mini-Series with year in title, treated as season 1, episodes are labelled as Part01, Part 01, Part.1	Series and Show 2012 Part 1 REPACK 720p HDTV x264 2HD
+48	a42aea83e3	Mini-Series, treated as season 1, multi episodes are labelled as E1-E2	Series.Title.E07-E08.180612.1080p-NEXT
+49	88416fa787	Episodes with airdate and part (2018.04.28.Part.2)	Series.Title.2015.09.07.Part2.720p.HULU.WEBRip.AAC2.0.H.264-Sonarr
+50	b964720160	Mini-Series, treated as season 1, episodes are labelled as Part01, Part 01, Part.1	The.Big.Series.Leader.Part.2.DSR.XviD-SYS
+51	1fe4ded80a	Mini-Series, treated as season 1, episodes are labelled as Part One/Two/Three/...Nine, Part.One, Part_One	App.Sonarr.Made.in.Canada.Part.Two.720p.HDTV.x264-2HD
+52	3a969a42a1	Mini-Series, treated as season 1, episodes are labelled as XofY	John.Smith.The.Series.Title.5of9.The.Universe.Of.Development.1990.DVDRip.x264-HANDJOB
+53	92c60c025c	Supports Season 01 Episode 03	Series Title Season 01 Episode 05-06 720p
+54	f6a9a05944	Multi-episode with episodes in square brackets (Series Title [S01E11E12] or Series Title [S01E11-12])	The Series Title (2010) - [S01E01-02-03] - Episode Title
+55	54635593a8	Multi-episode with episodes in brackets (Series Title (S01E11E12) or Series Title (S01E11-12))	Series Title (S15E06-08) City Sushi
+56	2cf9976e3c	Multi-episode release with no space between series title and season (S01E11E12)	grp-zoos01e11e12-1080p
+57	540c9cd118	Multi-episode with single episode numbers (S6.E1-E2, S6.E1E2, S6E1E2, etc)	Series Title.S6E1E2.Episode Name.1080p.WEB-DL
+58	313fbd5394	Single or multi episode releases with multiple titles, each followed by season and episode numbers in brackets	
+59	1e4cd5c387	Single episode season or episode S1E1 or S1-E1 or S1.Ep1 or S01.Ep.01	Series.Title.S01EP01.English.AC3.DL.1080p.BluRay-Sonarr
+60	46c10a6a5a	3 digit season S010E05	Series.S010E16.720p.HDTV.X264-DIMENSION
+61	cd71fbf7cb	5 digit episode number with a title	The Series And the Show - S42 E10591 - 2015-01-27
+62	cfa2b64396	5 digit multi-episode with a title	The Series And The Code - S42 Ep10688 - Ep10692
+63	2b405a2579	Separated season and episode numbers S01 - E01	Red Show - S02 - E06 - Parallel Series
+64	971fc9d91e	Series Title - [02x01x02] - Episode 1	Series Title - [02x01-02] - Episode 1
+65	be9175b37f	Anime - Title with season number - Absolute Episode Number (Title S01 - EP14)	Series Title S3 -  15 VOSTFR [720p]
+66	8f08d0b40a	Anime - French titles with single episode numbers, with or without leading sub group ([RlsGroup] Title - Episode 1)	To Another Series III - Episode 5 VOSTFR (1080p)
+67	1f7b6bdff9	Anime - Absolute episode number in square brackets	
+68	5d938e2403	Japanese variety shows with leading date	221206 Series Title! ep08(Tanaka Miku).ts
+69	0889a0fd33	Season only releases followed by year	Series No More S01 2023 1080p WEB-DL AVC AC3 2.0 Dual Audio -ZR-
+70	b485fa119c	Season only releases	Series.S01.1080p.WEB-DL.AAC2.0.AVC-TrollHD
+71	979ea85188	4 digit season only releases	S for Series 2005 1080p UHD BluRay DD+7.1 x264-LoRD.mkv
+72	44063f972e	Spanish tracker releases	Series falls - Temporada 1 [HDTV][Cap.111_120]
+73	50fa132a34	Supports 103/113 naming	the.Series.101.102.hdtv-lol
+74	f80e439a25	Episodes without a title, Single (S01E05, 1x05) AND Multi (S01E04E05, 1x04x05, etc)	
+75	2999f1ee7d	Episodes with a title, Single episodes (S01E05, 1x05, etc) & Multi-episode (S01E05E06, S01E05-06, S01E05 E06, etc)	Shortland.Series.S22E5363-E5366.HDTV.x264-FiHTV
+76	81d6eec01a	Episodes with airdate (2018.04.28)	Series.Title.2016.03.14.2160p.WEB.h264-spamTV
+77	30399346b5	Turkish tracker releases (01 BLM, 3. Blm, 04.Bolum, etc)	Soap opera 01 BLM(01.11.2023) 1080p HDTV AC3 x264 TURG
+78	06fe2f4f39	Episodes with airdate (04.28.2018)	The_Series_US_04.28.2014_hdtv.x264.Poke.mp4
+79	9e41e588ef	Episodes with airdate (28.04.2018)	Series Title - 30-04-2024 HDTV 1080p H264 AAC
+80	e8a5c0ef81	Episodes with airdate (20180428)	Series and Title 20201013 Ep7432 [720p WebRip (x264)] [SUBS]
+81	9baee90168	Anime - Title Absolute Episode Number (E195 or E1206)	SeriesTitle.E1206.In.seinen.Augen.2022.GERMAN.1080p.WEB.h264-Group
+82	18180e5fbc	Supports 1103/1113 naming	2020.NZ.{year}.{month}.{day}.PDTV.XviD-C4TV
+83	5dc2d44ec9	Dutch/Flemish release titles	Series T Se.3 afl.3 en 4
+84	f2e20e0b3c	Episodes with single digit episode number (S01E1, S01E5E6, etc)	series title 7x4 audio latino
+85	7e94698f74	iTunes Season 1\05 Title (Quality).ext	
+86	8d5b0072cb	iTunes 1-05 Title (Quality).ext	11-02 The Series Reaction (HD).m4v
+87	6195a6f9e6	Anime Range - Title Absolute Episode Number (ep01-12)	Series.Title.Ep01-12.Complete.English.AC3.DL.1080p.BluRay.x264
+88	a93691e4cd	Anime - Title Absolute Episode Number (e66)	[Exiled-Destiny] Series Title Ep01 (D2201EC5).mkv
+89	034161d550	Anime - Title Episode Absolute Episode Number (Series Title Episode 01)	
+90	3b57e9f6bb	Anime Range - Title Absolute Episode Number (1 or 2 digit absolute episode numbers in a range, 1-10)	Some Anime Show 1-13 (English Dub) [720p]
+91	cb04b5356b	Anime - Title Episode/Episodio Absolute Episode Number	Series Title Kai Episodio 13 Audio Latino
+92	afc9e559fc	Anime - Title [Absolute Episode Number] from AniLibriaTV	Series_Title_2_[01]_[AniLibria_TV]_[WEBRip_1080p]
+93	826e417a98	Anime - Title Absolute Episode Number	Initial_Series_Title - 14 DVD - Central Anime
+94	7d1d4d42a8	Anime - Title {Absolute Episode Number}	Series Title (2010) {01} Episode Title (1).hdtv-720p
+95	be4f33d3d8	Extant, terrible multi-episode naming (extant.10708.hdtv-lol.mp4)	Series.10910.hdtv-lol.mp4
+96	04180cae16	Season only releases for poorly named anime	Anime, Title? | Japanse Anime, Title? [Season 1 + EXTRA] [BD 1080p x265 HEVC OPUS] [Dual-Audio]
+97	c0e3a40fa1	Episodes without a title, Single episode numbers (S1E1, 1x1)	1x1

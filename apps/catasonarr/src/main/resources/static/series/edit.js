@@ -3,8 +3,8 @@
 /**
  * Changes a series as Sonarr's Edit does (orch.md decision 152): its quality profile, whether new seasons are
  * monitored, its type and season folders. A new profile grades its files again (Wanted → Cutoff unmet); nothing is
- * searched for. The folder and tags are not changed here. The titles saved from an interactive search are listed, and
- * any can be forgotten (orch.md decision 181).
+ * searched for. Its file name formats open from here (orch.md decision 209). The folder and tags are not changed
+ * here. The titles saved from an interactive search are listed, and any can be forgotten (orch.md decision 181).
  *
  * @param {object} s the series
  */
@@ -74,6 +74,23 @@ async function editSeriesDialog(s) {
     );
   };
   drawTerms();
+  // Its file name formats, in their own window (orch.md decision 209)
+  const formatsSummary = el('span', { className: 'muted small', textContent: '…' });
+  const formatsRow = el('div', { className: 'name-format-row' }, [
+    button(
+      'File name formats…',
+      `How ${s.title}’s file names are read: its own formats, and the others it uses`,
+      () => seriesNameFormatsDialog(s), // over Edit…, which keeps what is not saved yet
+    ),
+    formatsSummary,
+  ]);
+  nameFormatsSummary(s)
+    .then((text) => {
+      formatsSummary.textContent = text;
+    })
+    .catch(() => {
+      formatsSummary.textContent = '';
+    });
   const save = async (e) => {
     const change = {
       seriesIds: [s.id],
@@ -120,6 +137,7 @@ async function editSeriesDialog(s) {
       ...formRow('Season folders', seasonFolder),
       ...formRow('Upgrade automatically', autoUpgrades),
       ...formRow('Search titles', terms),
+      ...formRow('File name formats', formatsRow),
     ]),
     el('p', {
       className: 'muted small',

@@ -3,6 +3,12 @@
 /** Changes waiting to be told in one notice; told every 2 s. */
 const pendingNotices = [];
 
+/**
+ * What the application's pages follow in every change, whatever page is shown, such as a badge in the menu (orch.md
+ * decision 208): each is called with the change.
+ */
+const liveWatchers = [];
+
 /** When the page is drawn again after a change: once the burst is over, at most every 2 s. */
 let redrawTimer = null;
 
@@ -167,6 +173,7 @@ function listen(wait = 1, missed = false) {
     if (['task', 'command'].includes(change.entity)) {
       tasksBadgeSoon(); // the badge of what runs (orch.md decision 153)
     }
+    liveWatchers.forEach((watch) => watch(change));
     if (onChange) {
       onChange(change);
     }

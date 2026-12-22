@@ -50,6 +50,9 @@ the same commit.
 | **Alertmanager** | Part of the monitoring on meloes: holds the alerts Prometheus' rules raise (`catacumbas69-alerts.yaml` and the chart's); Grafana shows them and Catapulsar's 🔔 counts those firing (decision 154). It sends no notification |
 | **dead letter** / **DLQ** | A message that kept failing on its own, moved after `dlq.max-deliveries` deliveries to `<topic>-<subscription>-DLQ` with the subscription `dlq`, where it waits for someone (decision 154, from orch.md decision 154) |
 | **kill overkill** | Decision 154: Catametricas (topic statistics, 2026-10-31) and Catavigia (alerts with history, 2026-11-07) removed, replaced by Pulsar's state now, Prometheus, Alertmanager and Grafana |
+| **file name format** | A way file and release names are written, that Catasonarr reads: Hugo's, written with tags, general or a series', tried first; then Sonarr's built-in ones (decision 209) |
+| **tag** (of a file name format) | A part of a file name format in braces that reads one thing: `{series}`, `{season}`, `{episode}`, `{absolute}` (the number in the whole series), `{date}`, `{title}`, `{any}`… (decision 209) |
+| **built-in format** | One of Sonarr's 98 expressions for names, in Sonarr's order, tried after Hugo's formats; shown with an example, and a series can turn each off (decision 209) |
 
 ## Rule prefixes (orch.md)
 

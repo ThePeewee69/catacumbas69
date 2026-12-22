@@ -292,7 +292,7 @@ function attentionAgain(mine, again) {
   }, 30000);
 }
 
-/** The number of downloads that need attention, beside Activity in the sidebar (orch.md decision 197). */
+/** The number of downloads that need attention or are stalled, beside Activity in the sidebar (decisions 197, 208). */
 async function refreshAttentionBadge() {
   const link = document.querySelector('.sidebar-nav a[data-page="activity"]');
   if (!link) {
@@ -309,7 +309,20 @@ async function refreshAttentionBadge() {
     badge = el('span', { className: 'nav-count' });
     link.append(badge);
   }
-  badge.textContent = String(counts.needsAttention);
-  badge.hidden = counts.needsAttention === 0;
-  badge.dataset.tip = `${counts.needsAttention} download(s) need attention: see Activity → Needs attention`;
+  // The stalled ones count too (orch.md decision 208)
+  const total = counts.needsAttention + counts.stalled;
+  badge.textContent = String(total);
+  badge.hidden = total === 0;
+  badge.dataset.tip =
+    `${total} download(s) need a look: ${counts.needsAttention} need attention, ${counts.stalled} stalled ` +
+    '(see Activity)';
+}
+
+/** When the badge of the downloads that need a look is read again: once a burst of changes is over. */
+let attentionBadgeTimer = null;
+
+/** Reads the badge again soon after a download changed (orch.md decision 208); a burst reads it once. */
+function attentionBadgeSoon() {
+  clearTimeout(attentionBadgeTimer);
+  attentionBadgeTimer = setTimeout(refreshAttentionBadge, 400);
 }

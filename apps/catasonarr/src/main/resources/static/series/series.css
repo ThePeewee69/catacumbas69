@@ -770,8 +770,31 @@ dialog.fix-match {
   border-left-color: var(--border-strong);
 }
 
+/* The window itself does not scroll: only the episodes do, and the files below, its buttons always in sight
+   (orch.md decision 210) */
+.browser.numbering-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+  overflow: hidden;
+}
+
+.numbering-preview {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.numbering-preview > p,
+.numbering-files,
+.numbering-dialog .toolbar {
+  flex: none;
+}
+
 .numbering-table {
-  max-height: 55vh;
+  flex: 1 1 auto;
+  min-height: 8rem;
   overflow: auto;
 }
 

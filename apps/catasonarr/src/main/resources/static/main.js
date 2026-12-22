@@ -85,3 +85,11 @@ setInterval(refreshTasksBadge, 30000);
 refreshAttentionBadge();
 
 setInterval(refreshAttentionBadge, 30000);
+
+// A download removed, failed, completed or imported changes it at once, from here, another browser or Catasonarr
+// (orch.md decision 208); the 30 s catch what tells no event, such as a torrent that stalls
+liveWatchers.push((change) => {
+  if (['queue', 'download'].includes(change.entity)) {
+    attentionBadgeSoon();
+  }
+});

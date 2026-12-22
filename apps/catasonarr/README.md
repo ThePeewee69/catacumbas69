@@ -176,6 +176,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v1/notices`, `PUT /api/v1/notices` | catarr's, for Settings → General → Notices and a notice's *Notify* switch (decision 198): the kinds of change seen and those not told (`<entity>.<action>@<user\|apiKey\|app>`); setting them is audited (`notices.changed`); Dex session only |
 | `GET /api/v1/imdb`, `POST /api/v1/imdb/check`, `PUT /api/v1/omdb`, `POST /api/v1/omdb/test` | catarr's, for Settings → General → IMDb (decision 200): where IMDb's files stand, check them now (on their own thread), OMDb's key (tested, then kept; never in an answer: `********`; audited `omdb.saved`) and today's requests; Dex session only |
 | `GET /api/v1/series/{id}/files/unrecognised`, `POST /api/v1/series/{id}/files/import`, `PUT /api/v1/series/{id}/files/ignored` | Catasonarr's own, Import files… (decision 206): the folder's files no episode has, each with a guess (`episodeIds`, `how`), and those ignored; import the chosen ones where they are (`{"files": [{"file", "episodeIds"}], "rename": true}`, 202, in the background); set the files ignored (audited) |
+| `GET/POST /api/v1/nameformats`, `PUT/DELETE /api/v1/nameformats/{id}`, `PUT /api/v1/nameformats/order`, `POST /api/v1/nameformats/test`, `GET/POST /api/v1/series/{id}/nameformats`, `PUT …/order`, `PUT …/choices`, `POST …/preview` | Catasonarr's own, file name formats (decision 209): the general ones with the tags and the built-in formats; add, change, delete, order (audited); test a name with a format or as Catasonarr reads it; a series' formats, the general and built-in ones it turns off, and a format's preview on its files no episode has |
 | `GET /api/v1/series/{id}/imdb/preview` | Catasonarr's own (decision 203): what numbering the series as IMDb would do (or back as TVmaze), changing nothing: each episode now and then, its file and whether its name fits, the folder's files that fit no episode and whether they would |
 | `GET /api/v1/series/{id}/imdb`, `PUT /api/v1/series/{id}/imdb/numbering` | Catasonarr's own (decision 200): a series' IMDb rating, the values and episodes that came from IMDb (with their ratings), the seasons IMDb numbers otherwise; numbering as IMDb or TVmaze (`{"numbering": "imdb"}`, audited `series.numberingChanged`, then refreshed) |
 | `POST /api/v1/plex/auth`, `GET /api/v1/plex/auth/{id}` | Catasonarr's own, for Settings → Plex's *Authenticate with Plex.tv* (decision 126): a PIN from plex.tv and its sign-in page, then whether the sign-in ended; through the Dex session only; the token is kept in MongoDB and never in an answer |
@@ -199,7 +200,8 @@ each episode is paired with IMDb's by its title, then its day, then by order in 
 (decision 205); IMDb adds the episodes past TVmaze's last (their TVmaze id is minus their IMDb number); a season where
 IMDb numbers a paired episode otherwise keeps TVmaze's and the series' page names it, with *Number as IMDb…* (per series, audited, then refreshed: the episodes in IMDb's order); *Compare
 numbering…* (decision 203) shows first, changing nothing, each episode now and as IMDb numbers it, its file and
-whether its name fits, and the folder's files that would fit. The refresh
+whether its name fits, and the folder's files that would fit; the window itself does not scroll, only its episodes
+and its files (decision 210). The refresh
 also reads the series IMDb's files changed and those with a season airing. The page shows IMDb's rating (series and
 episodes, linking to IMDb), marks each value that came from IMDb, and the Series list orders and filters by rating;
 Add series' search also finds, by IMDb's names, the series TVmaze's and TMDB's did not.
@@ -269,7 +271,8 @@ quality, languages and download client; the rules are asked with what was chosen
 
 **Activity** (decision 122; *Needs attention* and *Stalled*, decision 197: the downloads that are not fine, each with
 why and which files, and the stalled torrents with their files, seeds, peers, trackers and since when they are still,
-*Force resume* or *Replace…*; the number of those that need attention beside Activity): the queue (without the
+*Force resume* or *Replace…*; the number of those that need attention or are stalled beside Activity, read again
+at each change of a download, decision 208): the queue (without the
 downloads in Needs attention or Stalled, decision 201; Sonarr's API keeps them all; progress, state and why an
 import waits; remove, blocklist, grab a held-back release now; *Filter* keeps the items with every word written, in any column, until another page is opened,
 decision 186; the series' list next to it, a click on a series' name or *Only these series* (the series of the
@@ -359,6 +362,19 @@ has, each with its episode guessed (changeable), and imports the ticked ones whe
 (an extra, a trailer): a rescan leaves it and it counts in no check (`catasonarr_ignoredfiles`, backed up, audited
 `series.filesIgnored`).
 
+**File name formats** (decision 209): Hugo's own formats, written with tags, e.g.
+`{series} - {season}x{absolute} - {title}` for `Carnivale - 2x19 - Damascus.avi` (season 2, the 19th episode of the series: S02E07). The tags:
+`{series}`, `{year}`, `{season}`, `{episode}`, `{lastepisode}`, `{absolute}`, `{lastabsolute}`, `{date}` (or
+`{airyear}`, `{airmonth}`, `{airday}` in any order), `{title}`, `{quality}`, `{group}` and `{any}`; separators match
+one another, letters any case, the video extension is left out and anything may follow the last number. The general
+ones are in **Settings → Media → File name formats** (with the tags, a test of a name as Catasonarr reads it, and
+Sonarr's 98 built-in formats, each with what it is for and a name it reads); a series' own in its **Edit… → File name
+formats…**, which also turns off the general and built-in ones it should not use, and previews a format on its files
+no episode has. A name is read by the series' formats, then the general ones, then the built-in ones: the first that
+reads it decides. They read the files on disk, the downloads and the releases (a release only with `{series}`, and a
+series' format only for that series). Kept in `catasonarr_nameformats` and `catasonarr_seriesformats`, backed up,
+audited.
+
 **After a change, the files** (decision 177): a new series type, season folders on or off, or a Fix match asks whether
 to **move the files to their season folders** (names kept) and whether to **rename** them; each shows first what it
 would change, file by file. Every file keeps its **original name**: the name it had before it was first renamed (a
@@ -373,7 +389,8 @@ the folders*; decision 204), *Upgrades…*, *Monitoring…* and *Rename…*. Wan
 **Backups** (decision 171): **System → Backups** lists Catasonarr's own backups, in the NAS folder
 `/volume1/Backups/meloes/catasonarr` (mounted at `/backups`): its settings (quality definitions and profiles, custom
 formats, delay and release profiles, tags, root folders, remote path mappings, indexers, Jackett, download clients,
-Plex, the calendar's feed, the notices, OMDb's key, the series numbered as IMDb and the files ignored, naming and
+Plex, the calendar's feed, the notices, OMDb's key, the series numbered as IMDb, the files ignored and the file name
+formats, naming and
 every setting), its library (series, episodes, files) and its history
 (history, blocklist, torrents), with the ids' counters; one gzipped line of MongoDB's extended JSON per record. Made
 every day by the backup of meloes (decision 170, with the API key), with **Backup now**, and before every load; the
@@ -437,8 +454,8 @@ video, audio and subtitles ffprobe read, and its last 10 events in the history. 
 score and why it was rejected; any can be grabbed. **Settings** (decision 150) are in sections, each in sub-tabs
 that stay at the top with the section's buttons: General (Connections, API key, About, Root folders, Tags),
 Indexers (OK, Quarantine, Untested, Jackett, RSS and releases), Download clients (Clients, Finished and failed),
-Profiles (Release, Delay, Remote path mappings), Media management (Episode naming, Importing, Quality profiles,
-Custom formats, Qualities) and Plex. Each opens on the sub-tab last used in the browser (Indexers on OK). **Quality profiles**: add, edit, clone,
+Profiles (Release, Delay, Remote path mappings), Media management (Episode naming, Folders, File name formats,
+Importing, Quality profiles, Custom formats, Qualities) and Plex. Each opens on the sub-tab last used in the browser (Indexers on OK). **Quality profiles**: add, edit, clone,
 delete (not while a series uses one); the editor sets *Upgrades allowed* and *Upgrade until*, the qualities best
 first (tick, ▲▼, group with the one below, ungroup) and the custom formats' scores. The series' page shows its
 profile with its cutoff ("HD-1080p · until WEB 1080p"). **Custom formats** (decision 151): add, edit, clone,
@@ -568,8 +585,8 @@ what they call back: `route()`, `onApiWrite(path)`, `dateTime()` and `openRows()
 | `wanted/` | Missing and Cutoff unmet (`wanted.js`), Upgrading (`upgrading.js`) |
 | `activity/` | The queue, the history and the blocklist |
 | `search/` | Interactive search |
-| `settings/` | Each settings tab in its file (`folders.js`: Media management → Folders); `settings.js` has the tabs and what they share |
-| `system/` | System → Tasks, its dashboard, Backups and Health (`health.js`); the badge of what runs is catarr's |
+| `settings/` | Each settings tab in its file (`folders.js`: Media management → Folders; `nameformats.js`: File name formats, also a series' window); `settings.js` has the tabs and what they share |
+| `system/` | System → Tasks, its dashboard and Backups (the Library check, once Health, is in `series/check.js`); the badge of what runs is catarr's |
 
 The scripts are classic scripts, listed in `index.html` in order: each only declares (functions, constants, the
 state it keeps) and `main.js`, last, starts the page. A name is declared once across all of them, catarr's included;

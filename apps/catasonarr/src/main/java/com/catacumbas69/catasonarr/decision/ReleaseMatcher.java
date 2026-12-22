@@ -3,6 +3,7 @@ package com.catacumbas69.catasonarr.decision;
 import com.catacumbas69.catarr.model.ReleaseInfo;
 import com.catacumbas69.catarr.parser.LanguageParser;
 import com.catacumbas69.catarr.parser.QualityParser;
+import com.catacumbas69.catasonarr.formats.NameFormats;
 import com.catacumbas69.catasonarr.model.Episode;
 import com.catacumbas69.catasonarr.model.Series;
 import com.catacumbas69.catasonarr.parser.ParsedEpisodeInfo;
@@ -17,20 +18,46 @@ import org.springframework.stereotype.Service;
  * Matches a parsed release to a series and its episodes, translated from Sonarr's {@code ParsingService}
  * (GPL-3.0, orch.md decision 122). Without Sonarr's scene mappings (its own service): series by clean title,
  * TVmaze's alternate titles, title and year, then the ids the indexer gives; episodes by season and number, air date,
- * absolute number, or a special's title.
+ * absolute number, or a special's title. Names are read with the file name formats (orch.md decision 209): Hugo's
+ * first, then Sonarr's built-in ones.
  */
 @Service
 public class ReleaseMatcher {
 
     private final Library library;
+    private final NameFormats formats;
 
     /**
      * Creates the matcher.
      *
      * @param library the series and episodes
+     * @param formats the file name formats, which read the names
      */
-    public ReleaseMatcher(Library library) {
+    public ReleaseMatcher(Library library, NameFormats formats) {
         this.library = library;
+        this.formats = formats;
+    }
+
+    /**
+     * Reads a file's path for its series, with the file name formats (orch.md decision 209).
+     *
+     * @param path the file's path
+     * @param series the series
+     * @return what it says, or {@code null}
+     */
+    public ParsedEpisodeInfo parseFile(String path, Series series) {
+        return formats.parseFile(path, series);
+    }
+
+    /**
+     * Reads a release's or a download's title, with the file name formats (orch.md decision 209).
+     *
+     * @param title the title
+     * @param series its series when known, or {@code null}
+     * @return what it says, or {@code null}
+     */
+    public ParsedEpisodeInfo parseTitle(String title, Series series) {
+        return formats.parseRelease(title, series);
     }
 
     /**
@@ -49,7 +76,8 @@ public class ReleaseMatcher {
         if (series != null) {
             remote.series = series;
             remote.profile = library.profile(series);
-            if (!(parsed.isDaily() && "standard".equals(series.seriesType()))) {
+            // A date read by Hugo's format finds the episode in any series (orch.md decision 209)
+            if (!(parsed.isDaily() && "standard".equals(series.seriesType()) && parsed.nameFormat == null)) {
                 remote.episodes = episodes(parsed, series, criteria);
             }
         }
@@ -88,7 +116,7 @@ public class ReleaseMatcher {
      * @return what it says, or {@code null}
      */
     public ParsedEpisodeInfo parse(ReleaseInfo release, SearchCriteria criteria) {
-        ParsedEpisodeInfo parsed = Parser.parseTitle(release.title());
+        ParsedEpisodeInfo parsed = formats.parseRelease(release.title(), criteria == null ? null : criteria.series());
         if (parsed == null || parsed.isPossibleSpecialEpisode()) {
             ParsedEpisodeInfo special = special(parsed, release, criteria);
             if (special != null) {
