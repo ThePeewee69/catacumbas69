@@ -842,6 +842,8 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-22, what stays while a list scrolls** (decision 207): Interactive search keeps the indexers' line, the
+  filter and the headings at the top; Import files…, Compare numbering… and Import anyway keep their headings.
 - **2026-12-21, Import files…** (decision 206): a series' files not recognised, imported by hand with their episode
   where they are (renamed if ticked), or ignored as no episodes.
 - **2026-12-21, names Catasonarr did not read** (decision 205): `Season #1/Allo Allo - 101 - Title.avi` and titles in
@@ -3471,3 +3473,10 @@ Catasonarr (2026-11-21):
      own, to be confirmed: one episode a file chosen in the list (a guess of two, e.g. S01E01-E02, is kept as is);
      an episode that has a file says so in the list; Ignore and Not ignored apply at once and the window opens
      again.
+
+207. **What stays while a list scrolls.** Hugo: in Interactive search the filter should not scroll away with the
+     releases. With his answers: (a) **Interactive search** keeps at the top, while its releases scroll, **the
+     indexers' line** (*200 releases from 31 of 33 indexers…*, open or not), **the filter with Only approved** and
+     **the table's headings** (which sort), these under the other two; (b) **Import files…, Compare numbering… and
+     Import anyway** keep their headings at the top while their rows scroll. Decided on my own, to be confirmed: the
+     headings follow the height of what is above them (the indexers' line opened makes it taller).

@@ -579,7 +579,8 @@ async function releaseSearch(query, search, body, gone) {
     draw();
   });
   draw();
-  body.replaceChildren(
+  // Orch.md decision 207: the indexers' line, the filter and the headings stay at the top while the releases scroll
+  const head = el('div', { className: 'release-head' }, [
     answers,
     el('div', { className: 'release-filter' }, [
       filter,
@@ -593,6 +594,10 @@ async function releaseSearch(query, search, body, gone) {
       ),
       shown,
     ]),
+  ]);
+  new ResizeObserver(() => body.style.setProperty('--release-head', `${head.offsetHeight}px`)).observe(head);
+  body.replaceChildren(
+    head,
     el('table', { className: 'activity releases' }, [el('thead', {}, [el('tr', {}, headings)]), tbody]),
   );
 }

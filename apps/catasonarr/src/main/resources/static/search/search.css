@@ -32,14 +32,23 @@
   content: ' ▼';
 }
 
-/* The interactive search's headings stay at the top while its releases scroll (decision 134) */
+/* The indexers' line and the filter stay at the top while the releases scroll (decision 207) */
+.release-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-bottom: 0.2rem;
+  background: var(--panel);
+}
+
+/* The interactive search's headings stay at the top too, under them (decisions 134, 207) */
 table.activity.releases {
   overflow: visible;
 }
 
 table.activity.releases th {
   position: sticky;
-  top: 0;
+  top: var(--release-head, 0);
   z-index: 1;
   background: var(--panel);
   box-shadow: 0 1px 0 var(--border);

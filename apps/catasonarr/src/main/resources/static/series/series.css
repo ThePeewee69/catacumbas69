@@ -798,3 +798,16 @@ dialog.fix-match {
   overflow: auto;
   font-size: 12px;
 }
+
+/* Compare numbering…'s headings stay at the top while the episodes scroll (orch.md decision 207) */
+.numbering-table table.activity {
+  overflow: visible;
+}
+
+.numbering-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  box-shadow: 0 1px 0 var(--border);
+}
