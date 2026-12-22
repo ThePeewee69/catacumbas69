@@ -64,7 +64,7 @@ const MEDIA_SUBTABS = [
   [
     'names',
     'File name formats',
-    'How the names of files and releases are read: your formats, with tags, and Sonarr’s built-in ones (orch.md decision 209)',
+    'How the names of files and releases are read: your formats, with tags, and the built-in ones (orch.md decision 209)',
   ],
   ['importing', 'Importing', 'The recycle bin, extras, free space and empty folders'],
   [

@@ -368,7 +368,7 @@ has, each with its episode guessed (changeable), and imports the ticked ones whe
 `{airyear}`, `{airmonth}`, `{airday}` in any order), `{title}`, `{quality}`, `{group}` and `{any}`; separators match
 one another, letters any case, the video extension is left out and anything may follow the last number. The general
 ones are in **Settings → Media → File name formats** (with the tags, a test of a name as Catasonarr reads it, and
-Sonarr's 98 built-in formats, each with what it is for and a name it reads); a series' own in its **Edit… → File name
+the 98 built-in formats, taken from Sonarr's source, each with what it is for and a name it reads); a series' own in its **Edit… → File name
 formats…**, which also turns off the general and built-in ones it should not use, and previews a format on its files
 no episode has. A name is read by the series' formats, then the general ones, then the built-in ones: the first that
 reads it decides. They read the files on disk, the downloads and the releases (a release only with `{series}`, and a

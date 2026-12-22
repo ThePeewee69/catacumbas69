@@ -3528,6 +3528,8 @@ Catasonarr (2026-11-21):
      order is set with ↑ ↓; a format can be turned off and kept; Import files… says *one of your file name formats*
      when one guessed the episode; the built-in list is folded, with a filter; the formats' window opens over Edit…,
      which keeps what is not saved.
+     Then, by Hugo's choice, the pages say *Built-in formats*, not Sonarr's: Catasonarr runs them itself, and a small
+     note there says that they come from Sonarr's source.
 
 210. **Compare numbering… in one window.** Hugo: the window scrolled as a whole besides its episodes and files, which
      is awkward to use. Now the window itself never scrolls: the episodes take the room left and scroll inside it,

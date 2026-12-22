@@ -6,7 +6,7 @@
 const NAME_FORMAT_KINDS = {
   series: 'its series’ format',
   general: 'a general format',
-  builtIn: 'Sonarr’s built-in format',
+  builtIn: 'the built-in format',
 };
 
 /**
@@ -30,7 +30,7 @@ async function nameFormatsSettings(tabs, subTabs) {
         orderPath: '/api/v1/nameformats/order',
         onEdit: (f) => form.edit(f),
         onChanged: reload,
-        empty: 'No general format yet: Catasonarr reads names with Sonarr’s built-in formats.',
+        empty: 'No general format yet: Catasonarr reads names with its built-in formats.',
       }),
     );
   };
@@ -41,7 +41,7 @@ async function nameFormatsSettings(tabs, subTabs) {
       className: 'muted',
       textContent:
         'How Catasonarr reads the names of the files on disk, of those that come from the downloads, and of the releases. ' +
-        'A series’ own formats are tried first (its Edit… → File name formats…), then these, in this order, then Sonarr’s ' +
+        'A series’ own formats are tried first (its Edit… → File name formats…), then these, in this order, then the ' +
         'built-in ones: the first that reads a name decides. A release’s title is read only by a format with {series}.',
     }),
     list,
@@ -122,6 +122,9 @@ async function seriesNameFormatsDialog(s) {
             textContent: 'No general format (Settings → Media → File name formats).',
           }),
     );
+    // Drawn again after a choice, the list stays open and filtered as it was
+    const wasOpen = Boolean(builtIn.querySelector('details[open]'));
+    const words = builtIn.querySelector('details > input')?.value || '';
     builtIn.replaceChildren(
       builtInTable(mine.builtIn, (id, on) => {
         const off = offOf(mine.builtIn);
@@ -133,6 +136,10 @@ async function seriesNameFormatsDialog(s) {
         choose(off, offOf(mine.general));
       }),
     );
+    builtIn.querySelector('details').open = wasOpen;
+    const filter = builtIn.querySelector('details > input');
+    filter.value = words;
+    filter.dispatchEvent(new Event('input'));
   };
   const reload = async () => {
     try {
@@ -149,7 +156,7 @@ async function seriesNameFormatsDialog(s) {
       el('p', {
         className: 'muted small',
         textContent:
-          'Its own formats are tried first, then the general ones it uses, then Sonarr’s built-in ones it uses: the first ' +
+          'Its own formats are tried first, then the general ones it uses, then the built-in ones it uses: the first ' +
           'that reads a name decides. The next rescan reads its files again (or Refresh ▾ → Only rescan the folder).',
       }),
       el('h3', { textContent: 'Its own formats' }),
@@ -639,7 +646,12 @@ function builtInTable(formats, onToggle) {
   });
   return el('details', { className: 'name-format-builtin' }, [
     el('summary', {
-      textContent: `Sonarr’s built-in formats (${formats.length}${off ? `, ${off} not used by this series` : ''}), tried after yours`,
+      textContent: `Built-in formats (${formats.length}${off ? `, ${off} not used by this series` : ''}), tried after yours`,
+    }),
+    el('p', {
+      className: 'muted small',
+      textContent:
+        'They are Catasonarr’s own reading of names; the expressions and examples come from Sonarr’s source code.',
     }),
     filter,
     el('div', { className: 'name-format-builtin-table' }, [
@@ -647,7 +659,7 @@ function builtInTable(formats, onToggle) {
         el('thead', {}, [
           el('tr', {}, [
             el('th', { textContent: '#' }),
-            el('th', { textContent: 'What it is for (Sonarr’s words)' }),
+            el('th', { textContent: 'What it is for' }),
             el('th', { textContent: 'A name it reads' }),
             ...(onToggle ? [el('th', { textContent: 'Used' })] : []),
           ]),
