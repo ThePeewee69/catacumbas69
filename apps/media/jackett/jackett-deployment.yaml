@@ -36,7 +36,7 @@ spec:
       containers:
         - name: jackett
           #image: lscr.io/linuxserver/jackett:latest
-          image: lscr.io/linuxserver/jackett:0.25.267 # {"$imagepolicy": "flux-system:jackett"}
+          image: lscr.io/linuxserver/jackett:0.25.273 # {"$imagepolicy": "flux-system:jackett"}
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 9117
