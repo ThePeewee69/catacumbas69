@@ -115,7 +115,7 @@ versions, layer by layer: [`TECHNOLOGIES.md`](TECHNOLOGIES.md).
 | `SPRING_DATA_MONGODB_URI` | all | Secret `catacumbas69-apps-mongodb` (key `uri`): the operator's connection string of the user `catacumbas69-apps` (decision 84) | NodePort `32017` + `authSource=admin&directConnection=true` |
 | `SPRING_DATA_MONGODB_DATABASE` | all (in the cluster: the operator's URI names `admin`) | `catacumbas69` (ConfigMap) | *(not set: the URI names the database)* |
 | `CATAPONTE_URL` | Catapulsar (default of the editable URL), Cataudit and Catasonarr (audit bridge registration) | `http://cataponte.<ns>.svc.cluster.local:8082` | `http://localhost:8082` |
-| `CATAUDIT_URL` | Catapulsar (default of the editable URL of the audit view) | `http://cataudit:8084` | `http://localhost:8084` |
+| `CATAUDIT_URL` | Catapulsar (default of the editable URL of the audit view), Catasonarr (its whole history, decision 213) | `http://cataudit:8084` | `http://localhost:8084` |
 | `ALERTMANAGER_URL` | Catapulsar (default of the editable URL of the alerts badge, decision 154) | `http://prometheus-kube-prometheus-alertmanager.monitoring.svc:9093` | a port-forward to it |
 | `GRAFANA_URL` | Catapulsar (default of the editable URL the badge and the overviews open, decision 154) | `https://grafana.microshift.catacumbas69.com` | same |
 | `CATAPULSAR_REFRESH_INTERVAL_SECONDS` | Catapulsar | `10` | `10` |
@@ -842,6 +842,15 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-22, far pages as quick as the first** (decision 216): History → *Everything* reads each page from the last
+  change shown instead of passing over the ones before, and counts them all only with the first page; Cataudit's
+  search takes `olderThan`, `newerThan` and `count`, and has an index for an app's pages.
+- **2026-12-22, pages that do not shift** (decision 215): in History → *Everything*, the pages after the first stay as
+  of the moment the first was read; Refresh or the first page bring what happened since.
+- **2026-12-22, a Refresh in the History** (decision 214): both of its lists can be read again by hand.
+- **2026-12-22, everything that happened** (decision 213): Activity → History → *Everything* lists all that Catasonarr
+  did, from Cataudit, with filters, each change's details and what came with it; a notice's *See…* opens it on the
+  changes told, a series' *All changes* on that series. Cataudit's search takes kinds, text, a series and who.
 - **2026-12-22, a general format that would misread other series** (decision 212): one with `{season}` and
   `{absolute}` is warned about, and the form's example for a general format is now one by date.
 - **2026-12-22, a click closes a notice** (decision 211): the message at the bottom right goes away when clicked, also
@@ -3553,3 +3562,42 @@ Catasonarr (2026-11-21):
      form's example is now by date (`{series} - {date} - {title}`; a series' form keeps Carnivàle's), and a general
      format with `{season}` and `{absolute}` shows a warning, which sends to the series' Edit…. Decided on my own, to be
      confirmed: it warns while the format is written and beside it in the list while it is used, but does not refuse it.
+
+213. **Everything that happened.** Hugo asked where the notices ("18 changes: 17 episodefile added, 1 series rescanned")
+     can be looked up, and for a list with the whole history. With his answers: (a) it is **read from Cataudit**, which
+     already keeps every event for good: nothing is stored twice, and what happened before is there too; (b) it is
+     **inside Activity → History**, a choice between *Downloads and files* (Sonarr's, as before) and *Everything*; (c) it
+     can be **filtered** (kind, who, text, days), each change **opened** (before and after, a rescan's files not added
+     with why), and narrowed to **all that came with it** (its tracking id) or **one series**, also from the series' page
+     (*All changes*); (d) a notice's **See…** opens it on the changes that notice told, by their kinds and times.
+     Catasonarr asks for its own events only (`ChangesService` in catarr, `GET /api/v1/changes` and `/kinds`, Dex
+     session), and the page builds it in `activity/changes.js`; catarr's notices find the list through `APP.changes`.
+     Cataudit's search gets `kind`, `without`, `text`, `seriesId` and `who`, and `GET /api/v1/audit/kinds`: it is
+     deployed with, or before, Catasonarr. Decided on my own, to be confirmed: the scheduled tasks and the commands of
+     API keys are left out until asked for (*All, background runs too*), as Seerr's alone come every minute; newest
+     first, 50 a page, not sortable; the filters are in the address, so a reload or a copied link keeps them; See… opens
+     another tab when a dialog is open; when Cataudit does not answer the page says so (`424`, as a 5xx would say that
+     Catasonarr is down).
+
+214. **A Refresh in the History.** Hugo: the list of everything that happened should have a refresh button. It reads the
+     list again, with the same filters and page. Decided on my own, to be confirmed: *Downloads and files* has it too;
+     both lists still update by themselves on the first page.
+
+215. **Pages that do not shift.** The pages of everything that happened are counted from the newest change, so changes
+     made while Hugo went from one page to the next pushed the list down and showed some twice. He asked to avoid it:
+     the pages after the first stop just after the newest change the first one showed (`to` in the search, `until` in
+     the address, so a reload or a copied link keeps it). The first page is always the newest; *Refresh* on a later page
+     takes the newest change's instant again. Decided on my own, to be confirmed: the later pages say *as of* when; a
+     change that Cataudit stores late, with an earlier time, can still shift them.
+
+216. **Far pages as quick as the first.** Hugo asked for this list to be optimized and, of what was offered, chose the
+     paging and to count only with the first page; every detail still comes with the list, the kinds' filter and the
+     text search stay as they were (text always searches everything). Each page counted every change of Catasonarr
+     and then passed over the pages before (`skip`). Now *Next* asks what is older than the last change shown
+     (`olderThan=<time>_<id>`) and *Previous* what is newer than the first (`newerThan`), and the pages after the first
+     ask not to count (`count=false`, `total` `-1`), keeping the first's total. Cataudit gets the index `app_time_id`:
+     the order is by time and then id, and without the id in the index MongoDB sorted every change of the app for each
+     page, the first included. The place is in the address, so a reload counts once and shows the same page; a link
+     without it, and *Refresh* on a later page, still use `page`. Nor can a change stored late shift the pages any more
+     (what decision 215 left). Decided on my own, to be confirmed: the index, which is made when Cataudit starts; `page`
+     stays in Cataudit's API, as Catapulsar's audit uses it. Not measured with Hugo's data.

@@ -22,7 +22,7 @@ table.activity.import-anyway th {
   box-shadow: 0 1px 0 var(--border);
 }
 
-table.activity.sticky-head th {
+table.activity.sticky-head > thead th {
   position: sticky;
   top: calc(var(--topbar-height) + var(--activity-head-h, 0px));
   z-index: 4;
@@ -30,11 +30,11 @@ table.activity.sticky-head th {
   box-shadow: 0 1px 0 var(--border);
 }
 
-table.activity.sticky-head th:first-child {
+table.activity.sticky-head > thead th:first-child {
   border-top-left-radius: var(--radius);
 }
 
-table.activity.sticky-head th:last-child {
+table.activity.sticky-head > thead th:last-child {
   border-top-right-radius: var(--radius);
 }
 
@@ -261,4 +261,83 @@ dialog.import-anyway-dialog {
 
 .stalled-table .import-rejection {
   color: var(--warning);
+}
+
+/* History → Everything: each change's details under it, and what the list is narrowed to (orch.md decision 213) */
+.changes-toolbar select,
+.changes-toolbar input[type='date'] {
+  width: auto;
+}
+
+.changes-toolbar select {
+  max-width: 15rem;
+}
+
+.change-days {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.change-date {
+  white-space: nowrap;
+}
+
+.change-summary {
+  overflow-wrap: anywhere;
+}
+
+.change-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.change-marks:empty {
+  display: none;
+}
+
+.change-mark {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0.15rem 0.25rem 0.15rem 0.75rem;
+  font-size: 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+
+.change-mark button {
+  min-height: 0;
+  padding: 0.1rem 0.4rem;
+  background: none;
+  border: 0;
+}
+
+.change-details {
+  padding: 0.25rem 0 0.75rem 2.25rem;
+}
+
+.change-details h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 13px;
+}
+
+.change-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin: 0;
+}
+
+.change-values {
+  max-width: 100%;
+  font-size: 13px;
+}
+
+.change-values .change-cell {
+  padding: 0.2rem 1.25rem 0.2rem 0;
+  overflow-wrap: anywhere;
+  vertical-align: top;
 }

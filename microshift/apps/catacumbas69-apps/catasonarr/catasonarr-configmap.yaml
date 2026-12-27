@@ -11,5 +11,7 @@ data:
   LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
   # Where the audit-catasonarr bridge is registered (ADR 0009)
   CATAPONTE_URL: http://cataponte:8082
+  # Where Activity → History → Everything reads what Catasonarr did (orch.md decision 213)
+  CATAUDIT_URL: http://cataudit:8084
   # What GET /api/v3/system/status says to Sonarr's clients: the version of the Sonarr it replaces (decision 109)
   CATASONARR_SONARR_VERSION: "4.0.20.0"

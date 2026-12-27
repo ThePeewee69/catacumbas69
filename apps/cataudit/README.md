@@ -39,7 +39,7 @@ Catasonarr ─┘                       └─ audit-catasonarr ─┘        (S
   stored as lists of `{key, value}` pairs, because their keys contain dots (`source.topic`) and MongoDB map
   keys cannot (MONGO-7); the API returns them as maps. The CloudEvent's `trackingid` (the flow, orch.md EVT-9)
   is kept as `trackingId`. Events are kept **forever**. Indexes cover `time` and `app`, `subject`, `actor`,
-  `trackingId` and `entity+action`, each with `time`.
+  `trackingId` and `entity+action`, each with `time`, and `app`, `time` and `_id` for an app's pages (decision 216).
 - **Pulsar**: at start-up catacommons creates the namespace `catacumbas69/cataudit` and the topic `audit`, with
   the CloudEvent schema. Cataudit registers its own `audit-cataudit` bridge (`cataudit/events` → `cataudit/audit`)
   in Cataponte for its consumer events; they are published only when the consumer changes state, so there is no
@@ -51,12 +51,15 @@ Catasonarr ─┘                       └─ audit-catasonarr ─┘        (S
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/v1/audit?app=&entity=&action=&subject=&actor=&trackingId=&from=&to=&sort=time&direction=desc&page=0&size=50` | Search, newest first by default. `subject` matches a prefix, `trackingId` a flow exactly (decision 138), `from`/`to` are ISO-8601, `size` is capped at 500. `sort` = `time`, `app`, `event` (entity, then action), `subject`, `actor` or `trackingId`, `direction` = `asc` or `desc`; ties newest first. Returns `{items, page, size, total}`; each item has `trackingId` (or `null`) |
+| `GET` | `/api/v1/audit?…&kind=&without=&text=&seriesId=&who=` | More filters of the same search (orch.md decision 213), each narrowing it: `kind` (repeatable, any of them) and `without` (repeatable, none of them) are `<entity>[.<action>][@app\|@apiKey\|@user]`, e.g. `command.received@apiKey`; `text` is contained in the subject, a detail or a value set, in any case; `seriesId` is the media apps' series it is about; `who` is `app` (the app itself; give `app` too), `apiKey` or `user` |
+| `GET` | `/api/v1/audit?…&olderThan=&newerThan=&count=` | The page from a place instead of `page` (orch.md decision 216), newest first only: `olderThan=<time>_<id>` of the last entry shown is the next page, `newerThan` of the first the previous one; it costs the same however far, and new entries do not shift it. `count=false` does not count every entry: `total` is `-1` |
+| `GET` | `/api/v1/audit/kinds?app=` | The kinds of event in use, `<entity>.<action>`, of an app or of all |
 | `GET` | `/api/v1/audit/{id}` | One entry (`404` if unknown) |
 | `GET` | `/api/v1/audit/facets` | Apps, entities and actions in use |
 
 Errors are RFC 9457 Problem Details (`503` when MongoDB is down). Full contract:
 `http://localhost:8084/swagger-ui.html`. The browser reaches this API only through Catapulsar's
-`/api/v1/audit/**`.
+`/api/v1/audit/**` and, for Catasonarr's own events, Catasonarr's `/api/v1/changes` (orch.md decision 213).
 
 ## Run locally (IntelliJ on necromancer)
 

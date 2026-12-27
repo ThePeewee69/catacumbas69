@@ -24,7 +24,7 @@ Part A of decision 180: what in Catasonarr was not already about series.
 | `download`, `decision` | qBittorrent and Transmission, a profile's qualities in order, rejections, release profiles' terms |
 | `tasks` | `TaskTracker` (every background run), `ScheduledTasks` and its stats, `Jobs` (the app's list), Recyclarr's API |
 | `imdb` | IMDb as a second source (decision 200): `ImdbDatasets` (its daily files, downloaded when changed and read into MongoDB on a thread of their own; the titles an app wants in full come from its `ImdbWanted`), `OmdbService` (OMDb's key, a daily budget and every answer kept), `TsvReader`, `ImdbIds` |
-| `media`, `pages`, `controller` | ffprobe's reader, Plex sign-in; the pages' topic and bridge; the controllers of all of these, `/api/v1/notices`, `/api/v1/imdb` and `/api/v1/omdb` among them |
+| `media`, `pages`, `controller` | ffprobe's reader, Plex sign-in; the pages' topic and bridge; the controllers of all of these, `/api/v1/notices`, `/api/v1/changes` (the app's events, from Cataudit; decision 213), `/api/v1/imdb` and `/api/v1/omdb` among them |
 
 Part B is made common when Cataradarr starts, with both cases in view: the decision engine, downloads followed,
 the queue, history, blocklist, commands, backups, Sonarr's API mapping and Sonarr's own fields (`tvCategory`).
@@ -65,7 +65,8 @@ Plain HTML, CSS and JavaScript, as the apps' pages (decision 165). The files are
 - `core/`: state, calls (`api.js`), elements and dialogs (`dom.js`), the session, live updates, tooltips, the
   folder browser, sorted lists, and the base, layout, table, dialog and tooltip styles;
 - `core/live.js` tells the changes in a notice at the bottom right, except the kinds hidden; each notice has a *Notify*
-  switch, `toggleSwitch()` in `dom.js` (decisions 198, 201), and a click elsewhere on it closes it (decision 211); `splitButton()` there too, a button with its
+  switch, `toggleSwitch()` in `dom.js` (decisions 198, 201), and a click elsewhere on it closes it (decision 211);
+  with `APP.changes`, a *See…* too, to the app's list of changes on the ones told (decision 213); `splitButton()` there too, a button with its
   other choices behind ▾ (decision 204); `liveWatchers`: what an application follows in every change whatever page
   is shown, such as a badge (decision 208);
 - `system/badge.js`: the badge of what runs;

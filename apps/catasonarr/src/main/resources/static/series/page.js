@@ -121,6 +121,12 @@ async function detailPage(id) {
         button('Rename…', 'See what a rename would change (its name, folder and files) and choose what to rename', () =>
           renameDialog(s),
         ),
+        el('a', {
+          className: 'button-link',
+          href: changesHref({ seriesId: s.id }),
+          textContent: 'All changes',
+          tip: 'Everything that happened to this series, newest first (orch.md decision 213)',
+        }),
         button('Fix match…', 'This folder is another series’: choose which, from TVmaze (decision 176)', () =>
           fixMatchDialog(s),
         ),

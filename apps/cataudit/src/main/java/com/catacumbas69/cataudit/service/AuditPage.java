@@ -9,7 +9,10 @@ import java.util.List;
  * @param items the entries
  * @param page zero-based page
  * @param size entries per page
- * @param total entries matching the filters
+ * @param total entries matching the filters, {@link #NOT_COUNTED} when not asked for
  */
 public record AuditPage(List<AuditEvent> items, int page, int size, long total) {
+
+    /** The total of a page whose entries were not counted (orch.md decision 216). */
+    public static final long NOT_COUNTED = -1;
 }

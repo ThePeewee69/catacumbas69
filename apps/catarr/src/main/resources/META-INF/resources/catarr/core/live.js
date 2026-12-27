@@ -104,6 +104,30 @@ async function notifyNotices(kinds, notify) {
   }
 }
 
+/**
+ * A notice's See… (orch.md decision 213): the application's list of changes on the ones it tells, by their kinds and
+ * their times. APP.changes, given {kind, from, to}, says its address; without it there is no See….
+ *
+ * @param {Array<object>} changes the changes told
+ * @param {Array<string>} kinds their kinds, e.g. episodefile.added@app
+ * @returns {object|null} text, href and tip, or null when the application has no such list
+ */
+function seeLink(changes, kinds) {
+  const times = changes.map((c) => Date.parse(c.time)).filter(Number.isFinite);
+  if (!APP.changes || !times.length) {
+    return null;
+  }
+  return {
+    text: 'See…',
+    href: APP.changes({
+      kind: kinds,
+      from: new Date(Math.min(...times)).toISOString(),
+      to: new Date(Math.max(...times) + 1).toISOString(), // not included
+    }),
+    tip: 'See these changes, with all they say',
+  };
+}
+
 /** Tells the changes of the last 2 s in one notice: one by one when few, counted when many. */
 function tellChanges() {
   if (!pendingNotices.length) {
@@ -122,6 +146,7 @@ function tellChanges() {
   }
   const kinds = [...new Set(changes.map(noticeKind))];
   const again = {
+    link: seeLink(changes, kinds),
     label: 'Notify',
     on: true,
     tip: `Off: never tell ${kinds.map((k) => k.replace('@', ' by ')).join(', ')} again (Settings → General → Notices)`,

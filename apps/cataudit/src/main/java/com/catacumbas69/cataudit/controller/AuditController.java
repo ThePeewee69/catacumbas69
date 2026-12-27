@@ -4,12 +4,15 @@ import com.catacumbas69.cataudit.config.CatauditProperties;
 import com.catacumbas69.cataudit.dto.AuditEventResponse;
 import com.catacumbas69.cataudit.dto.AuditFacetsResponse;
 import com.catacumbas69.cataudit.dto.AuditPageResponse;
+import com.catacumbas69.cataudit.service.AuditCursor;
+import com.catacumbas69.cataudit.service.AuditMore;
 import com.catacumbas69.cataudit.service.AuditPage;
 import com.catacumbas69.cataudit.service.AuditQuery;
 import com.catacumbas69.cataudit.service.AuditStore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Instant;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -55,6 +58,16 @@ public class AuditController {
      * @param size entries per page; capped at the configured maximum
      * @param sort the column to sort by: time (default), app, event, subject, actor or trackingId
      * @param direction {@code asc} or {@code desc} (default)
+     * @param kind kinds of event wanted, any of them: {@code <entity>[.<action>][@app|@apiKey|@user]}, repeatable
+     *             (orch.md decision 213)
+     * @param without kinds of event left out, repeatable
+     * @param text what the subject, a detail or a value set contains, in any case
+     * @param seriesId the media apps' series it is about
+     * @param who who did it: {@code app} (the app itself; with {@code app}), {@code apiKey} or {@code user}
+     * @param olderThan a place, {@code <time>_<id>} of an entry: the page is what is older, instead of {@code page}
+     *                  (orch.md decision 216); newest first only
+     * @param newerThan the same, for what is newer: the page before
+     * @param count {@code false} not to count every entry that matches; {@code total} is then {@code -1}
      * @return the page
      */
     @Operation(summary = "Search the audit trail")
@@ -70,12 +83,38 @@ public class AuditController {
                                     @RequestParam(defaultValue = "0") int page,
                                     @RequestParam(required = false) Integer size,
                                     @RequestParam(required = false) String sort,
-                                    @RequestParam(defaultValue = "desc") String direction) {
+                                    @RequestParam(defaultValue = "desc") String direction,
+                                    @RequestParam(required = false) List<String> kind,
+                                    @RequestParam(required = false) List<String> without,
+                                    @RequestParam(required = false) String text,
+                                    @RequestParam(required = false) Integer seriesId,
+                                    @RequestParam(required = false) String who,
+                                    @RequestParam(required = false) String olderThan,
+                                    @RequestParam(required = false) String newerThan,
+                                    @RequestParam(defaultValue = "true") boolean count) {
         int pageSize = Math.min(Math.max(size == null ? limits.defaultPageSize() : size, 1), limits.maxPageSize());
         AuditPage result = store.find(new AuditQuery(app, entity, action, subject, actor, trackingId, from, to,
-                Math.max(page, 0), pageSize, sort, "asc".equalsIgnoreCase(direction)));
+                Math.max(page, 0), pageSize, sort, "asc".equalsIgnoreCase(direction),
+                new AuditMore(kind, without, text, seriesId, who),
+                cursor(olderThan, newerThan, sort, direction), count));
         return new AuditPageResponse(result.items().stream().map(AuditEventResponse::from).toList(), result.page(),
                 result.size(), result.total());
+    }
+
+    private static AuditCursor cursor(String olderThan, String newerThan, String sort, String direction) {
+        if (olderThan == null && newerThan == null) {
+            return null;
+        }
+        boolean newestFirst = (sort == null || "time".equals(sort)) && !"asc".equalsIgnoreCase(direction);
+        if (!newestFirst || (olderThan != null && newerThan != null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "olderThan or newerThan, one of them, with the newest first");
+        }
+        try {
+            return AuditCursor.parse(olderThan == null ? newerThan : olderThan, olderThan != null);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
     }
 
     /**
@@ -100,5 +139,17 @@ public class AuditController {
     @GetMapping("/facets")
     public AuditFacetsResponse facets() {
         return new AuditFacetsResponse(store.distinct("app"), store.distinct("entity"), store.distinct("action"));
+    }
+
+    /**
+     * Returns the kinds of event in use, for a filter list (orch.md decision 213).
+     *
+     * @param app the app whose kinds; every app's without it
+     * @return the kinds, {@code <entity>.<action>}, sorted
+     */
+    @Operation(summary = "Kinds of event in use, by app")
+    @GetMapping("/kinds")
+    public List<String> kinds(@RequestParam(required = false) String app) {
+        return store.kinds(app);
     }
 }

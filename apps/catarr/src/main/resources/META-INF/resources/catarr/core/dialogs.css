@@ -100,6 +100,12 @@
   align-items: center;
 }
 
+/* A notice's See… (orch.md decision 213) */
+.toast a {
+  margin-left: 0.75rem;
+  white-space: nowrap;
+}
+
 /* A notice's switch: Notify (orch.md decisions 198, 201) */
 .toast .switch {
   margin-left: 0.75rem;

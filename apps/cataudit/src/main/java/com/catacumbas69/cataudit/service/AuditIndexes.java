@@ -42,6 +42,9 @@ public class AuditIndexes {
             IndexOperations indexes = mongoTemplate.indexOps(AuditEvent.class);
             indexes.createIndex(new Index().on("time", Sort.Direction.DESC).named("time"));
             indexes.createIndex(byTime("app"));
+            // The pages' order whole, so an app's page reads only its own entries (orch.md decision 216)
+            indexes.createIndex(new Index().on("app", Sort.Direction.ASC).on("time", Sort.Direction.DESC)
+                    .on("_id", Sort.Direction.DESC).named("app_time_id"));
             indexes.createIndex(byTime("subject"));
             indexes.createIndex(byTime("actor"));
             indexes.createIndex(byTime("trackingId"));

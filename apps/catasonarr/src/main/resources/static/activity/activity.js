@@ -5,8 +5,9 @@
  * The activity: what is downloading, what happened, what is blocked.
  *
  * @param {string} tab queue, attention, stalled, history or blocklist
+ * @param {URLSearchParams} query the address' query: the whole history's filters (orch.md decision 213)
  */
-async function activityPage(tab) {
+async function activityPage(tab, query) {
   let counts = { needsAttention: 0, stalled: 0 };
   try {
     counts = await api('GET', '/api/v1/queue/attention');
@@ -28,12 +29,19 @@ async function activityPage(tab) {
         '#/activity/stalled',
         'Torrents that find no one to download from: their files, seeds, peers and trackers',
       ],
-      ['history', 'History', '#/activity/history', 'Grabs, imports, failures and deleted files'],
+      [
+        'history',
+        'History',
+        '#/activity/history',
+        'Grabs, imports, failures and deleted files; or everything Catasonarr did',
+      ],
       ['blocklist', 'Blocklist', '#/activity/blocklist', 'Releases that failed: never grabbed again'],
     ],
     tab,
   );
-  if (tab === 'history') {
+  if (tab === 'history' && query.get('show') === 'all') {
+    await changesView(tabs, query);
+  } else if (tab === 'history') {
     historyAll = null; // read again each time the page is opened
     await historyView(tabs);
   } else if (tab === 'blocklist') {

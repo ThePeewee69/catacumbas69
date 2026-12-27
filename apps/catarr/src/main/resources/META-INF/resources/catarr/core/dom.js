@@ -47,13 +47,17 @@ function progressBar(percent, text = '') {
  *
  * @param {string} text the message
  * @param {boolean} [error] whether it is an error
- * @param {{label: string, tip: string, on: boolean, onchange: Function}} [action] a switch beside the message
- *   (orch.md decisions 198, 201: a notice's Notify), given whether it is on when changed
+ * @param {{label: string, tip: string, on: boolean, onchange: Function, link: object}} [action] a switch beside the
+ *   message (orch.md decisions 198, 201: a notice's Notify), given whether it is on when changed; and, with link, a link
+ *   (decision 213: its See…)
  */
 function toast(text, error = false, action = null) {
   const box = document.getElementById('toast');
   box.replaceChildren(el('span', { textContent: text }));
   if (action) {
+    if (action.link) {
+      box.append(toastLink(action.link));
+    }
     box.append(toggleSwitch(action.label, action.on, action.tip, action.onchange));
   }
   box.classList.toggle('error', error);
@@ -72,8 +76,24 @@ function toast(text, error = false, action = null) {
 }
 
 /**
+ * A message's link; it closes the message, and opens in another tab when a dialog is open, whose work would be left
+ * behind (orch.md decision 213).
+ *
+ * @param {{text: string, href: string, tip: string}} link the link
+ * @returns {HTMLElement} the link
+ */
+function toastLink(link) {
+  const node = el('a', { href: link.href, textContent: link.text, tip: link.tip });
+  node.addEventListener('click', () => {
+    node.target = document.querySelector('dialog[open]') ? '_blank' : '';
+    document.getElementById('toast').hidePopover();
+  });
+  return node;
+}
+
+/**
  * A click on the message closes it, and reaches nothing under it (orch.md decision 211); a click on its Notify switch
- * only sets the switch, and text being selected in it, to be copied, keeps it. By place, not by target: under an open
+ * only sets the switch, one on its See… opens it (decision 213), and text being selected in it, to be copied, keeps it. By place, not by target: under an open
  * dialog the browser makes the message inert, and the click would go to what it covers.
  *
  * @param {MouseEvent} event a click anywhere on the page
@@ -92,13 +112,12 @@ function closeToastOnClick(event) {
   if (!selection.isCollapsed && box.contains(selection.anchorNode)) {
     return;
   }
-  const notify = box.querySelector('.switch');
-  const inert = !box.contains(event.target);
-  if (notify && on(notify)) {
-    if (inert) {
+  const control = [...box.querySelectorAll('.switch, a')].find(on);
+  if (control) {
+    if (!box.contains(event.target)) {
       event.preventDefault();
       event.stopPropagation();
-      notify.querySelector('input').click();
+      (control.querySelector('input') || control).click();
     }
     return;
   }

@@ -17,11 +17,14 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.apache.pulsar.client.admin.PulsarAdmin;
 import org.apache.pulsar.client.api.Message;
 import org.apache.pulsar.client.api.MessageId;
@@ -131,6 +134,37 @@ class AuditTrailIT {
                 event.subject());
         assertThat(page.total()).isEqualTo(1);
         assertThat(page.items()).extracting(AuditEventResponse::id).containsExactly(event.id());
+    }
+
+    @Test
+    void pagesFromAPlace_followOneAnother_bothWays_eachEntryOnce() throws Exception {
+        String subject = event("page").subject();
+        EventPublisher sameInstant = new EventPublisher("catapulsar", null,
+                Clock.fixed(Instant.parse("2026-12-22T22:36:10.123Z"), ZoneOffset.UTC));
+        for (int i = 0; i < 5; i++) {
+            producer.send(json((i < 3 ? sameInstant : EVENTS).publish("topic", "page" + i, subject,
+                    EventData.action("integration-test", Map.of()))));
+        }
+        await().atMost(WAIT).pollInterval(Duration.ofMillis(500)).until(() -> page(subject, "").total() == 5);
+
+        AuditPageResponse first = page(subject, "");
+        AuditPageResponse second = page(subject, "&count=false&olderThan=" + place(first, 1));
+        AuditPageResponse third = page(subject, "&count=false&olderThan=" + place(second, 1));
+
+        assertThat(second.total()).isEqualTo(-1);
+        assertThat(Stream.of(first, second, third).flatMap(p -> p.items().stream()).map(AuditEventResponse::action))
+                .hasSize(5).doesNotHaveDuplicates();
+        assertThat(page(subject, "&newerThan=" + place(third, 0)).items()).isEqualTo(second.items());
+        assertThat(page(subject, "&newerThan=" + place(second, 0)).items()).isEqualTo(first.items());
+    }
+
+    private AuditPageResponse page(String subject, String more) {
+        return http.getForObject("/api/v1/audit?size=2&subject={subject}" + more, AuditPageResponse.class, subject);
+    }
+
+    private static String place(AuditPageResponse page, int item) {
+        AuditEventResponse entry = page.items().get(item);
+        return entry.time() + "_" + entry.id();
     }
 
     @Test

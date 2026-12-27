@@ -173,6 +173,7 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /feed/v3/calendar/Catasonarr.ics?token=` | The calendar as an iCal feed (decision 130), from 7 days ago to 28 ahead; no login, its own token |
 | `GET /api/v1/calendar/feed`, `POST /api/v1/calendar/feed/renew` | Catasonarr's own, for the page's *iCal feed* (decision 130): the feed's address with its token, and a new token (the old address stops working); Dex session only |
 | `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127), and Grafana's address, for the error card (decision 129); not Sonarr's version |
+| `GET /api/v1/changes`, `GET /api/v1/changes/kinds` | catarr's, for Activity → History → *Everything* (decision 213): what Catasonarr did, from Cataudit, newest first (`kind`, `without`, `text`, `seriesId`, `who`, `trackingId`, `from`, `to`, `page` or a place, `olderThan`/`newerThan`, `size`, `count`; decision 216), and the kinds there are; `424` when Cataudit does not answer; Dex session only |
 | `GET /api/v1/notices`, `PUT /api/v1/notices` | catarr's, for Settings → General → Notices and a notice's *Notify* switch (decision 198): the kinds of change seen and those not told (`<entity>.<action>@<user\|apiKey\|app>`); setting them is audited (`notices.changed`); Dex session only |
 | `GET /api/v1/imdb`, `POST /api/v1/imdb/check`, `PUT /api/v1/omdb`, `POST /api/v1/omdb/test` | catarr's, for Settings → General → IMDb (decision 200): where IMDb's files stand, check them now (on their own thread), OMDb's key (tested, then kept; never in an answer: `********`; audited `omdb.saved`) and today's requests; Dex session only |
 | `GET /api/v1/series/{id}/files/unrecognised`, `POST /api/v1/series/{id}/files/import`, `PUT /api/v1/series/{id}/files/ignored` | Catasonarr's own, Import files… (decision 206): the folder's files no episode has, each with a guess (`episodeIds`, `how`), and those ignored; import the chosen ones where they are (`{"files": [{"file", "episodeIds"}], "rename": true}`, 202, in the background); set the files ignored (audited) |
@@ -231,9 +232,19 @@ the same 2 s together). Catasonarr's events reach the pages through the system b
 `catacumbas69/catasonarr/pages` (message TTL 1 h), the subscription `catasonarr-pages-<pod>-<suffix>` of each replica
 (non-durable since decision 158: it goes with its pod; in Catapulsar's Consumers panel, `pages`) and the WebSocket
 `/api/v1/updates`. Which changes are told is a choice (decision 198): **Settings → General → Notices** lists each
-kind of change seen by who made it (people, API keys, Catasonarr), and each notice has a *Notify* switch (off: not told again; decision 201); a click elsewhere on a notice closes it (decision 211); kept in
+kind of change seen by who made it (people, API keys, Catasonarr), and each notice has a *Notify* switch (off: not told again; decision 201); its *See…* opens the changes it tells
+(decision 213) and a click elsewhere on it closes it (decision 211); kept in
 MongoDB (`catasonarr_notices`), so for every browser. Until changed, the commands sent with an API key are not told
 (Seerr's *RefreshMonitoredDownloads*, every minute).
+
+**Everything that happened** (decision 213): **Activity → History** has a choice, *Downloads and files* (Sonarr's
+history) or ***Everything***: every change Catasonarr made or was asked for, newest first, read from Cataudit, which
+keeps them for good. It is filtered by kind, who made it, text and days; ▸ opens all a change says (before and after,
+a rescan's files not added with why), with links to all that came with it (the same tracking id), to only its series'
+changes and to the series. The scheduled tasks and the API keys' commands are left out until asked for. The filters are
+in the address; *Refresh* reads either list again (decision 214). The pages after the first stay as of the
+moment the first was read, so new changes do not shift them (decision 215); each is read from the last or first change shown, not by passing over
+the ones before, and the total is counted with the first only (decision 216). A notice's *See…* opens it on the changes told, and a series' page has *All changes*.
 
 **Tooltips** (decision 121): every button, button-like link, tick box and menu says what it does, half a second
 after the mouse rests on it or when the keyboard reaches it. A new control gets one with `tip` in `el()` (or
@@ -541,6 +552,7 @@ collections Catasonarr's, and `catarr.app-name=Catasonarr` is the name catarr sh
 | `SPRING_DATA_MONGODB_URI` | the ReplicaSet in the cluster | Secret `catacumbas69-apps-mongodb` (key `uri`) |
 | `PULSAR_SERVICE_URL`, `PULSAR_BROKER_URL`, `PULSAR_LISTENER_NAME` | the cluster's | As the other apps (§2.1) |
 | `CATAPONTE_URL` | `http://cataponte:8082` | Where the `audit-catasonarr` bridge is registered |
+| `CATAUDIT_URL` | `http://cataudit:8084` | Cataudit, which Activity → History → *Everything* reads (decision 213) |
 | `SPRING_PROFILES_ACTIVE` | *(not set: login on)* | `no-auth` turns both logins off (IntelliJ, tests) |
 
 ## Run locally
@@ -584,7 +596,7 @@ what they call back: `route()`, `onApiWrite(path)`, `dateTime()` and `openRows()
 | `add/`, `import/` | Add series, Import library |
 | `calendar/` | The calendar (`calendar.js`) and its month, week and agenda (`views.js`) |
 | `wanted/` | Missing and Cutoff unmet (`wanted.js`), Upgrading (`upgrading.js`) |
-| `activity/` | The queue, the history and the blocklist |
+| `activity/` | The queue, the history (`history.js`; everything Catasonarr did in `changes.js`) and the blocklist |
 | `search/` | Interactive search |
 | `settings/` | Each settings tab in its file (`folders.js`: Media management → Folders; `nameformats.js`: File name formats, also a series' window); `settings.js` has the tabs and what they share |
 | `system/` | System → Tasks, its dashboard and Backups (the Library check, once Health, is in `series/check.js`); the badge of what runs is catarr's |

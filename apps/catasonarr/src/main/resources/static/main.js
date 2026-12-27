@@ -10,7 +10,8 @@ async function route() {
   onChange = null;
   hideTip();
   closeDayCard();
-  const hash = window.location.hash || '#/';
+  // What follows ? is the page's own: the whole history's filters (orch.md decision 213)
+  const [hash, query] = (window.location.hash || '#/').split('?');
   const detail = hash.match(/^#\/series\/(\d+)$/);
   const sub = hash.match(/^#\/(activity|settings|wanted|system)(?:\/([a-z]+))?$/);
   const name = detail
@@ -37,7 +38,7 @@ async function route() {
     } else if (name === 'settings') {
       await settingsPage(sub[2] || 'general');
     } else if (name === 'activity') {
-      await activityPage(sub[2] || 'queue');
+      await activityPage(sub[2] || 'queue', new URLSearchParams(query));
     } else if (name === 'system') {
       await systemPage(sub[2] || 'now');
     } else if (name === 'wanted') {

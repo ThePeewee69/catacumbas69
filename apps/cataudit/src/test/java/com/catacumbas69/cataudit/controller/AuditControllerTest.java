@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.catacumbas69.cataudit.model.AuditEvent;
 import com.catacumbas69.cataudit.model.AuditValue;
+import com.catacumbas69.cataudit.service.AuditCursor;
+import com.catacumbas69.cataudit.service.AuditMore;
 import com.catacumbas69.cataudit.service.AuditPage;
 import com.catacumbas69.cataudit.service.AuditQuery;
 import com.catacumbas69.cataudit.service.AuditStore;
@@ -70,6 +72,47 @@ class AuditControllerTest {
         org.assertj.core.api.Assertions.assertThat(query.getValue().trackingId()).isEqualTo("flow-1");
         org.assertj.core.api.Assertions.assertThat(query.getValue().sort()).isEqualTo("subject");
         org.assertj.core.api.Assertions.assertThat(query.getValue().ascending()).isTrue();
+    }
+
+    @Test
+    void search_passesKinds_text_series_andWho() throws Exception {
+        when(store.find(any())).thenReturn(new AuditPage(List.of(), 0, 50, 0));
+
+        mvc.perform(get("/api/v1/audit").param("app", "catasonarr").param("kind", "episodefile.added@app", "series")
+                        .param("without", "task").param("text", "Damascus").param("seriesId", "12")
+                        .param("who", "user"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<AuditQuery> query = ArgumentCaptor.forClass(AuditQuery.class);
+        verify(store).find(query.capture());
+        org.assertj.core.api.Assertions.assertThat(query.getValue().more()).isEqualTo(new AuditMore(
+                List.of("episodefile.added@app", "series"), List.of("task"), "Damascus", 12, "user"));
+    }
+
+    @Test
+    void search_fromAPlace_passesIt_withoutCounting_andRefusesOneThatIsNot() throws Exception {
+        when(store.find(any())).thenReturn(new AuditPage(List.of(), 0, 50, AuditPage.NOT_COUNTED));
+
+        mvc.perform(get("/api/v1/audit").param("olderThan", "2026-12-22T22:36:10.123Z_e1").param("count", "false"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(-1));
+
+        ArgumentCaptor<AuditQuery> query = ArgumentCaptor.forClass(AuditQuery.class);
+        verify(store).find(query.capture());
+        org.assertj.core.api.Assertions.assertThat(query.getValue().cursor())
+                .isEqualTo(new AuditCursor(Instant.parse("2026-12-22T22:36:10.123Z"), "e1", true));
+        org.assertj.core.api.Assertions.assertThat(query.getValue().count()).isFalse();
+        mvc.perform(get("/api/v1/audit").param("olderThan", "nonsense")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/audit").param("olderThan", "2026-12-22T22:36:10.123Z_e1").param("sort", "subject"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void kinds_areTheApps() throws Exception {
+        when(store.kinds("catasonarr")).thenReturn(List.of("episodefile.added", "series.rescanned"));
+
+        mvc.perform(get("/api/v1/audit/kinds").param("app", "catasonarr"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[1]").value("series.rescanned"));
     }
 
     @Test

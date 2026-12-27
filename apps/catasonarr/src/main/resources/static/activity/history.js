@@ -16,6 +16,28 @@ const HISTORY_EVENTS = [
   ['5', 'File deleted'],
 ];
 
+/**
+ * Reads the list shown again, by hand (orch.md decision 214); it waits, faded, until the answer comes.
+ *
+ * @param {() => Promise<void>} read reads and draws it
+ * @returns {HTMLElement} the button
+ */
+function historyRefresh(read) {
+  const again = button('Refresh', 'Read the list again now', async () => {
+    again.disabled = true;
+    page.querySelector('table.activity tbody')?.classList.add('reordering');
+    try {
+      await read();
+    } catch (e) {
+      page.querySelector('table.activity tbody')?.classList.remove('reordering');
+      toast(e.message, true);
+    } finally {
+      again.disabled = false;
+    }
+  });
+  return again;
+}
+
 /** The history's columns: Sonarr's sort key, heading, highest first; sorted by Catasonarr over every page. */
 const HISTORY_COLUMNS = [
   ['date', 'Date', true],
@@ -182,10 +204,15 @@ async function historyView(tabs) {
   };
   thead.append(sortingHeadings(HISTORY_COLUMNS, order, 'history', sorted));
   const toolbar = el('div', { className: 'toolbar' }, [
+    historyKindSelect('files'),
     filter,
     button('‹ Previous', 'The previous page', () => go(historyPageNumber - 1)),
     el('span', { className: 'muted', textContent: `Page ${historyPageNumber} of ${pages} (${total})` }),
     button('Next ›', 'The next page', () => go(historyPageNumber + 1)),
+    historyRefresh(async () => {
+      historyAll = null;
+      await historyView(tabs);
+    }),
   ]);
   page.replaceChildren(
     activityHead(tabs, toolbar),

@@ -1,11 +1,13 @@
 package com.catacumbas69.cataudit.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.mongodb.core.query.Criteria;
 
 class AuditStoreTest {
 
@@ -47,6 +49,45 @@ class AuditStoreTest {
                 .isEqualTo("entity: DESC,action: DESC,time: DESC,_id: DESC");
         assertThat(AuditStore.order(query(null, false)).toString()).isEqualTo("time: DESC,_id: DESC");
         assertThat(AuditStore.order(query("nonsense", true)).toString()).isEqualTo("time: ASC,_id: ASC");
+    }
+
+    @Test
+    void filter_byKinds_text_series_andWho_combinesThem() {
+        String query = more(new AuditMore(List.of("episodefile.added@app", "series"), List.of("task", "command@apiKey"),
+                "Damascus (NE)", 12, "user"));
+
+        assertThat(query).contains("$or", "$nor", "episodefile", "added", "catasonarr", "task", "^api-key@")
+                .contains("\\QDamascus (NE)\\E", "details.value").contains("seriesId", "\\(12\\)$");
+    }
+
+    @Test
+    void filter_byBlankMore_addsNothing() {
+        assertThat(more(new AuditMore(List.of(" "), List.of(), " ", null, "")))
+                .isEqualTo(more(AuditMore.NONE)).doesNotContain("$or", "$nor");
+    }
+
+    @Test
+    void aPlace_isBoundByItsTime_andTellsTheSameTimeApartById() {
+        Instant time = Instant.parse("2026-12-22T22:36:10.123Z");
+
+        assertThat(place(AuditCursor.parse("2026-12-22T22:36:10.123Z_a_b", true))).containsExactly(
+                new Document("app", "catasonarr"), new Document("time", new Document("$lte", time)),
+                new Document("$or", List.of(new Document("time", new Document("$lt", time)),
+                        new Document("time", time).append("_id", new Document("$lt", "a_b")))));
+        assertThat(place(new AuditCursor(time, "a", false)).toString()).contains("$gte", "$gt").doesNotContain("$lt");
+        assertThatThrownBy(() -> AuditCursor.parse("yesterday_a", true)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> AuditCursor.parse("2026-12-22T22:36:10Z", true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static List<Document> place(AuditCursor cursor) {
+        return AuditStore.place(new AuditQuery("catasonarr", null, null, null, null, null, null, null, 0, 50, null,
+                false, AuditMore.NONE, cursor, false)).stream().map(Criteria::getCriteriaObject).toList();
+    }
+
+    private static String more(AuditMore more) {
+        return AuditStore.filter(new AuditQuery("catasonarr", null, null, null, null, null, null, null, 0, 50, null,
+                false, more, null, true)).getQueryObject().toString();
     }
 
     private static AuditQuery query(String sort, boolean ascending) {

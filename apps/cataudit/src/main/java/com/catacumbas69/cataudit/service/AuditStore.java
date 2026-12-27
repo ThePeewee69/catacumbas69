@@ -2,8 +2,10 @@ package com.catacumbas69.cataudit.service;
 
 import com.catacumbas69.cataudit.model.AuditEvent;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
@@ -18,6 +20,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class AuditStore {
+
+    private static final Pattern TYPE = Pattern.compile("^com\\.catacumbas69\\.[^.]+\\.([^.]+\\.[^.]+)\\.v\\d+$");
 
     private final MongoTemplate mongoTemplate;
 
@@ -57,19 +61,34 @@ public class AuditStore {
     }
 
     /**
-     * Searches, newest first.
+     * Searches, newest first. With a cursor the page starts from it, by the index of the times, instead of passing over
+     * the pages before (orch.md decision 216); the total is always of every page.
      *
      * @param query filters and page
      * @return the page
      */
     public AuditPage find(AuditQuery query) {
-        Query filter = filter(query);
-        long total = mongoTemplate.count(filter, AuditEvent.class);
+        long total = query.count() ? mongoTemplate.count(filter(query), AuditEvent.class) : AuditPage.NOT_COUNTED;
+        if (query.cursor() != null) {
+            return new AuditPage(from(query), query.page(), query.size(), total);
+        }
         Query page = filter(query)
                 .with(order(query))
                 .skip((long) query.page() * query.size())
                 .limit(query.size());
         return new AuditPage(mongoTemplate.find(page, AuditEvent.class), query.page(), query.size(), total);
+    }
+
+    /** What is newer than the cursor is read nearest first, then put newest first as every page. */
+    private List<AuditEvent> from(AuditQuery query) {
+        Sort.Direction direction = query.cursor().older() ? Sort.Direction.DESC : Sort.Direction.ASC;
+        Query page = new Query(new Criteria().andOperator(place(query)))
+                .with(Sort.by(direction, "time", "_id")).limit(query.size());
+        List<AuditEvent> items = new ArrayList<>(mongoTemplate.find(page, AuditEvent.class));
+        if (!query.cursor().older()) {
+            Collections.reverse(items);
+        }
+        return items;
     }
 
     /**
@@ -87,6 +106,18 @@ public class AuditStore {
     }
 
     /**
+     * Returns the kinds of event in use, {@code <entity>.<action>}, for a filter list (orch.md decision 213).
+     *
+     * @param app the app whose kinds, or {@code null} for every app
+     * @return the kinds, sorted
+     */
+    public List<String> kinds(String app) {
+        Query query = hasText(app) ? new Query(Criteria.where("app").is(app.strip())) : new Query();
+        return mongoTemplate.findDistinct(query, "type", AuditEvent.class, String.class).stream()
+                .map(TYPE::matcher).filter(Matcher::matches).map(m -> m.group(1)).distinct().sorted().toList();
+    }
+
+    /**
      * Builds the MongoDB filter of a search.
      *
      * @param query filters
@@ -94,6 +125,32 @@ public class AuditStore {
      */
     static Query filter(AuditQuery query) {
         Criteria criteria = new Criteria();
+        List<Criteria> parts = parts(query);
+        if (!parts.isEmpty()) {
+            criteria.andOperator(parts);
+        }
+        return new Query(criteria);
+    }
+
+    /**
+     * The filters of a search and the place its page starts from.
+     *
+     * @param query a search with a cursor
+     * @return the criteria, each of which must hold
+     */
+    static List<Criteria> place(AuditQuery query) {
+        AuditCursor cursor = query.cursor();
+        Criteria time = Criteria.where("time");
+        Criteria sameTime = Criteria.where("time").is(cursor.time());
+        List<Criteria> parts = parts(query);
+        parts.add(cursor.older() ? time.lte(cursor.time()) : time.gte(cursor.time()));
+        parts.add(new Criteria().orOperator(List.of(
+                cursor.older() ? Criteria.where("time").lt(cursor.time()) : Criteria.where("time").gt(cursor.time()),
+                cursor.older() ? sameTime.and("_id").lt(cursor.id()) : sameTime.and("_id").gt(cursor.id()))));
+        return parts;
+    }
+
+    private static List<Criteria> parts(AuditQuery query) {
         List<Criteria> parts = new ArrayList<>();
         equal(parts, "app", query.app());
         equal(parts, "entity", query.entity());
@@ -113,10 +170,8 @@ public class AuditStore {
             }
             parts.add(time);
         }
-        if (!parts.isEmpty()) {
-            criteria.andOperator(parts);
-        }
-        return new Query(criteria);
+        parts.addAll(AuditFilters.of(query.more(), query.app()));
+        return parts;
     }
 
     /**
