@@ -55,4 +55,16 @@ public class ChangesController {
     public ResponseEntity<byte[]> kinds() {
         return changes.kinds();
     }
+
+    /**
+     * Counts the application's changes by kind and by day (orch.md decision 218).
+     *
+     * @param filters the search's, and {@code tz}, whose days, e.g. {@code Europe/Lisbon}
+     * @return {@code total}, {@code kinds} (the most frequent first) and {@code days}
+     */
+    @Operation(summary = "Count everything the application did, by kind and by day")
+    @GetMapping("/summary")
+    public ResponseEntity<byte[]> summary(@RequestParam MultiValueMap<String, String> filters) {
+        return changes.summary(filters);
+    }
 }

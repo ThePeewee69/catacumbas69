@@ -174,6 +174,9 @@ What it answers, with Sonarr 4's fields (Swagger UI at `/swagger-ui.html`):
 | `GET /api/v1/calendar/feed`, `POST /api/v1/calendar/feed/renew` | Catasonarr's own, for the page's *iCal feed* (decision 130): the feed's address with its token, and a new token (the old address stops working); Dex session only |
 | `GET /api/v1/version` | Catasonarr's own version and build time, for the side bar (decision 127), and Grafana's address, for the error card (decision 129); not Sonarr's version |
 | `GET /api/v1/changes`, `GET /api/v1/changes/kinds` | catarr's, for Activity → History → *Everything* (decision 213): what Catasonarr did, from Cataudit, newest first (`kind`, `without`, `text`, `seriesId`, `who`, `trackingId`, `from`, `to`, `page` or a place, `olderThan`/`newerThan`, `size`, `count`; decision 216), and the kinds there are; `424` when Cataudit does not answer; Dex session only |
+| `GET /api/v1/changes/summary` | catarr's, for the history's *Summary* (decision 218): how many changes, by kind and by day, with the search's filters and `tz`, whose days; counted by Cataudit; Dex session only |
+| `GET/PUT/DELETE /api/v1/tautulli`, `POST /api/v1/tautulli/test` | catarr's, for Settings → Tautulli and the menu (decision 217): whether it is set and how its readings go; keep its address and key, once Tautulli accepts them (never in an answer: `********`); forget them; test them; each audited; Dex session only |
+| `GET /api/v1/statistics/space`, `/watched`, `/viewings`, `/viewings/count`, `/unwatched`, `/downloads` | Catasonarr's own, for Statistics (decision 217): `period` (`30d`, `12m`, `all`) or `from` and `to`, `tz`, `months`; they only read; Dex session only |
 | `GET /api/v1/notices`, `PUT /api/v1/notices` | catarr's, for Settings → General → Notices and a notice's *Notify* switch (decision 198): the kinds of change seen and those not told (`<entity>.<action>@<user\|apiKey\|app>`); setting them is audited (`notices.changed`); Dex session only |
 | `GET /api/v1/imdb`, `POST /api/v1/imdb/check`, `PUT /api/v1/omdb`, `POST /api/v1/omdb/test` | catarr's, for Settings → General → IMDb (decision 200): where IMDb's files stand, check them now (on their own thread), OMDb's key (tested, then kept; never in an answer: `********`; audited `omdb.saved`) and today's requests; Dex session only |
 | `GET /api/v1/series/{id}/files/unrecognised`, `POST /api/v1/series/{id}/files/import`, `PUT /api/v1/series/{id}/files/ignored` | Catasonarr's own, Import files… (decision 206): the folder's files no episode has, each with a guess (`episodeIds`, `how`), and those ignored; import the chosen ones where they are (`{"files": [{"file", "episodeIds"}], "rename": true}`, 202, in the background); set the files ignored (audited) |
@@ -245,6 +248,22 @@ changes and to the series. The scheduled tasks and the API keys' commands are le
 in the address; *Refresh* reads either list again (decision 214). The pages after the first stay as of the
 moment the first was read, so new changes do not shift them (decision 215); each is read from the last or first change shown, not by passing over
 the ones before, and the total is counted with the first only (decision 216). A notice's *See…* opens it on the changes told, and a series' page has *All changes*.
+
+***Summary***, beside its pages (decision 218), shows the same changes counted: the total, by day and by kind, the most
+frequent first, of the last 30 days unless days are chosen; a click on a kind opens the list on it. With Tautulli set, it
+also says how many episodes were watched in the same days, which opens Statistics → Watched.
+
+**Statistics** (decision 217), in the menu only once Tautulli accepted its key in **Settings → Tautulli**:
+
+- **Space**: the largest series, by quality, by video codec, and how the library grew (its size is kept once a day);
+- **Watched**: hours over the time, the most watched series (a click says who and when) and by person;
+- **Unwatched**: the series with files no one watched for 6, 12 or 24 months, and the space they take. It only shows;
+- **Downloads**: grabbed and failed, and the indexers that give and fail the most.
+
+Every hour (System → Tasks → *Read Tautulli*) the episodes watched to their end are read into `catasonarr_viewings`:
+person, episode, when and for how long, never the address nor the device. When Tautulli stops answering, the pages say
+how old the figures are. A series is found by its title in Plex, its title here or its other names; *Unwatched* lists the
+titles that match none.
 
 **Tooltips** (decision 121): every button, button-like link, tick box and menu says what it does, half a second
 after the mouse rests on it or when the keyboard reaches it. A new control gets one with `tip` in `el()` (or
@@ -401,13 +420,13 @@ the folders*; decision 204), *Upgrades…*, *Monitoring…* and *Rename…*. Wan
 **Backups** (decision 171): **System → Backups** lists Catasonarr's own backups, in the NAS folder
 `/volume1/Backups/meloes/catasonarr` (mounted at `/backups`): its settings (quality definitions and profiles, custom
 formats, delay and release profiles, tags, root folders, remote path mappings, indexers, Jackett, download clients,
-Plex, the calendar's feed, the notices, OMDb's key, the series numbered as IMDb, the files ignored and the file name
+Plex, the calendar's feed, the notices, OMDb's key, Tautulli's address and key, the library's size each day, the series numbered as IMDb, the files ignored and the file name
 formats, naming and
 every setting), its library (series, episodes, files) and its history
 (history, blocklist, torrents), with the ids' counters; one gzipped line of MongoDB's extended JSON per record. Made
 every day by the backup of meloes (decision 170, with the API key), with **Backup now**, and before every load; the
 newest 20 and the first of each of the last 6 months are kept. **Download** saves one on the computer: it holds every
-password, API key, OMDb's key and Plex's token as they are (Hugo's choice; it asks first, and it is audited). **Load…** (one of
+password, API key, OMDb's and Tautulli's keys and Plex's token as they are (Hugo's choice; it asks first, and it is audited). **Load…** (one of
 the folder) and **Load a file…** (one from the computer) **merge** by default: a record changed after the backup was
 made stays as it is, the others become the backup's, those only in the backup are created, nothing is deleted, and
 loading it again changes nothing more. When a record changed is `updatedAt`, which every write now sets (all at once,
@@ -596,7 +615,8 @@ what they call back: `route()`, `onApiWrite(path)`, `dateTime()` and `openRows()
 | `add/`, `import/` | Add series, Import library |
 | `calendar/` | The calendar (`calendar.js`) and its month, week and agenda (`views.js`) |
 | `wanted/` | Missing and Cutoff unmet (`wanted.js`), Upgrading (`upgrading.js`) |
-| `activity/` | The queue, the history (`history.js`; everything Catasonarr did in `changes.js`) and the blocklist |
+| `activity/` | The queue, the history (`history.js`; everything Catasonarr did in `changes.js`, its counts in `summary.js`) and the blocklist |
+| `statistics/` | Statistics (`statistics.js`) and its charts, plain HTML and SVG (`charts.js`), which the history's summary uses too |
 | `search/` | Interactive search |
 | `settings/` | Each settings tab in its file (`folders.js`: Media management → Folders; `nameformats.js`: File name formats, also a series' window); `settings.js` has the tabs and what they share |
 | `system/` | System → Tasks, its dashboard and Backups (the Library check, once Health, is in `series/check.js`); the badge of what runs is catarr's |
@@ -619,6 +639,6 @@ Prometheus watches its readiness: `CatacumbasServiceDown` (critical) fires when 
 `CatacumbasConsumerPaused` when its pages consumer is paused (orch.md decision 154).
 
 Its connections (orch.md decision 191) are checked when it starts, at every full hour and when Catapulsar asks: `mongodb`, `pulsar-broker`, `pulsar-admin`, and outside the platform each download client that is on
-(`download-client:<name>`), each indexer with RSS or a search on (`indexer:<name>`), `jackett` and `plex` when they are
+(`download-client:<name>`), each indexer with RSS or a search on (`indexer:<name>`), `jackett`, `plex` and `tautulli` when they are
 on, each tested as its Test button does without keeping the result; shown in Catapulsar → Consumers → Connections,
 alerted on after 15 min down (`CatacumbasConnectionDown`), pausing nothing.

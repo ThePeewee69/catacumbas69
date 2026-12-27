@@ -9,6 +9,7 @@ import com.catacumbas69.catarr.jackett.JackettService;
 import com.catacumbas69.catarr.model.DownloadClient;
 import com.catacumbas69.catarr.model.Indexer;
 import com.catacumbas69.catarr.model.JackettSettings;
+import com.catacumbas69.catarr.tautulli.TautulliService;
 import com.catacumbas69.catasonarr.media.PlexNotifier;
 import com.catacumbas69.catasonarr.model.Settings;
 import java.util.ArrayList;
@@ -19,7 +20,8 @@ import org.springframework.stereotype.Component;
  * The services outside the platform Catasonarr talks to, as connections for the Connections tab of Catapulsar
  * (orch.md decision 191), each tested as its Test button does, without keeping the result: every download client
  * that is on ({@code download-client:<name>}), every indexer with RSS or a search on ({@code indexer:<name>}),
- * Jackett when it is on, Plex when it is on and has an address. Read again at every check, so a client or an indexer
+ * Jackett when it is on, Plex when it is on and has an address, Tautulli when its key is set
+ * (decision 217). Read again at every check, so a client or an indexer
  * added or removed shows at the next one. Each down is shown, recorded and alerted on, and pauses nothing.
  */
 @Component
@@ -30,6 +32,7 @@ public class ExternalConnections implements ConnectionProbes {
     private final JackettService jackett;
     private final SettingsService settings;
     private final PlexNotifier plex;
+    private final TautulliService tautulli;
 
     /**
      * Creates the connections.
@@ -39,14 +42,16 @@ public class ExternalConnections implements ConnectionProbes {
      * @param jackett Jackett's settings and test
      * @param settings Catasonarr's settings, for Plex's address
      * @param plex Plex's test
+     * @param tautulli Tautulli's check
      */
     public ExternalConnections(DownloadClientService clients, IndexerService indexers, JackettService jackett,
-                               SettingsService settings, PlexNotifier plex) {
+                               SettingsService settings, PlexNotifier plex, TautulliService tautulli) {
         this.clients = clients;
         this.indexers = indexers;
         this.jackett = jackett;
         this.settings = settings;
         this.plex = plex;
+        this.tautulli = tautulli;
     }
 
     @Override
@@ -69,6 +74,9 @@ public class ExternalConnections implements ConnectionProbes {
         Settings s = settings.get();
         if (s.plexEnabled() && !s.plexUrl().isBlank()) {
             probes.add(timed("plex", () -> plex.test(s.plexUrl())));
+        }
+        if (tautulli.configured()) {
+            probes.add(timed("tautulli", tautulli::probe));
         }
         return probes;
     }

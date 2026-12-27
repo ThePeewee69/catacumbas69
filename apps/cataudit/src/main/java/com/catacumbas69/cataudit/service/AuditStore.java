@@ -1,15 +1,19 @@
 package com.catacumbas69.cataudit.service;
 
 import com.catacumbas69.cataudit.model.AuditEvent;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.bson.Document;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
+import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
@@ -118,18 +122,55 @@ public class AuditStore {
     }
 
     /**
+     * Counts what a search finds by kind and by day, in one reading (orch.md decision 218).
+     *
+     * @param query the filters; its page and order do not matter
+     * @param zone whose days
+     * @return the counts
+     */
+    public AuditSummary summary(AuditQuery query, ZoneId zone) {
+        AggregationOperation group = context -> group(zone);
+        return AuditSummary.of(mongoTemplate.aggregate(
+                Aggregation.newAggregation(Aggregation.match(criteria(query)), group), AuditEvent.class, Document.class)
+                .getMappedResults().stream().map(AuditStore::cell).toList());
+    }
+
+    /**
+     * The stage that counts each kind on each day.
+     *
+     * @param zone whose days
+     * @return the stage
+     */
+    static Document group(ZoneId zone) {
+        Document day = new Document("$dateToString", new Document("format", "%Y-%m-%d").append("date", "$time")
+                .append("timezone", zone.getId()));
+        return new Document("$group", new Document("_id", new Document("entity", "$entity")
+                .append("action", "$action").append("day", day)).append("count", new Document("$sum", 1)));
+    }
+
+    private static AuditSummary.Cell cell(Document counted) {
+        Document id = counted.get("_id", Document.class);
+        return new AuditSummary.Cell(id.getString("entity") + "." + id.getString("action"), id.getString("day"),
+                ((Number) counted.get("count")).longValue());
+    }
+
+    /**
      * Builds the MongoDB filter of a search.
      *
      * @param query filters
      * @return the query, without sort or page
      */
     static Query filter(AuditQuery query) {
+        return new Query(criteria(query));
+    }
+
+    private static Criteria criteria(AuditQuery query) {
         Criteria criteria = new Criteria();
         List<Criteria> parts = parts(query);
         if (!parts.isEmpty()) {
             criteria.andOperator(parts);
         }
-        return new Query(criteria);
+        return criteria;
     }
 
     /**

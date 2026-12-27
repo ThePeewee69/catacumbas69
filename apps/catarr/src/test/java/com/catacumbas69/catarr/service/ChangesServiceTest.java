@@ -58,6 +58,19 @@ class ChangesServiceTest {
     }
 
     @Test
+    void theSummary_takesTheSameFilters_andTheZone() {
+        LinkedMultiValueMap<String, String> filters = new LinkedMultiValueMap<>();
+        filters.add("without", "task");
+        filters.add("tz", "Europe/Lisbon");
+        filters.add("app", "catapulsar");
+
+        service().summary(filters);
+
+        assertThat(asked.get())
+                .isEqualTo("/api/v1/audit/summary?app=catasonarr&without=task&tz=Europe%2FLisbon");
+    }
+
+    @Test
     void theKinds_areThisApps() {
         service().kinds();
 

@@ -1,5 +1,5 @@
-# Recyclarr's API (orch.md decision 153), for Catasonarr only: the next sync shown in System → Tasks, and Run now
-# (POST /api/v1/sync/jobs). Inside the cluster, no Route.
+# Recyclarr's API (orch.md decision 153), for Catasonarr: the next sync shown in System → Tasks, and Run now
+# (POST /api/v1/sync/jobs); and its web UI, through the Route (recyclarr-route.yaml, decision 219).
 apiVersion: v1
 kind: Service
 metadata:

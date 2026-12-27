@@ -50,6 +50,11 @@ staticClients:
       - https://catasonarr.catacumbas69.com/login/oauth2/code/dex
     postLogoutRedirectURIs:
       - https://catasonarr.catacumbas69.com/
+  - id: recyclarr
+    name: Recyclarr
+    secret: "@RECYCLARR_SECRET@"
+    redirectURIs:
+      - https://recyclarr.catacumbas69.com/auth/oidc/callback
 
 # Local users only, no upstream identity provider. One user, the admin of every app (decision 98)
 enablePasswordDB: true

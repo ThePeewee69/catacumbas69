@@ -34,6 +34,7 @@ brackets is the one seen running on the date given.
 | Torznab | Newznab-style XML API | catarr's `TorznabClient` (decision 180) | Indexers (Prowlarr on K3s), searches and RSS (decision 122) |
 | qBittorrent Web API v2, Transmission RPC | the clients' own | catarr's `QBittorrentClient`, `TransmissionClient` (decision 180) | Download clients, in the category `catasonarr` (decision 122) |
 | Plex Media Server API | `/library/sections` (the token from signing in, in MongoDB) | Catasonarr's `PlexNotifier` | A series' folder scanned after each import (decision 122) |
+| Tautulli API v2 | `/api/v2` (`get_history`, `get_server_info`), by POST; its key in Settings → Tautulli (MongoDB `catasonarr_tautulli`) | catarr's `TautulliClient` | What is watched in Plex, read every hour for Statistics (decision 217) |
 | plex.tv PIN sign-in | `/api/v2/pins` (strong PIN), `app.plex.tv/auth` | `catarr.plex.tv-url`; catarr's `PlexAuthService` (decision 180) | *Authenticate with Plex.tv* in Settings → Plex, as Sonarr's (decision 126) |
 | Spring Boot structured logging | ECS | `LOGGING_STRUCTURED_FORMAT_CONSOLE` in each app's ConfigMap | JSON logs on stdout (OBS-3) |
 
@@ -84,7 +85,7 @@ brackets is the one seen running on the date given.
 | Technology | Version | Pinned in | Used for |
 |---|---|---|---|
 | Seerr | v3.5.2 | `microshift/apps/media/seerr/seerr-deployment.yaml` | Requests for series and films, with Plex accounts; sends series to Catasonarr (decision 116) |
-| Recyclarr | `9` = newest 9.x (9.0.0 on 2026-11-27) | `microshift/apps/media/recyclarr/recyclarr-deployment.yaml` | Syncs `recyclarr.yml` into Catasonarr every Sunday (decision 152); its API (`/api/v1/sync/schedule`, `/api/v1/sync/jobs`, port 7982) gives Catasonarr its next sync and Run now (decision 153) |
+| Recyclarr | `9.3.0` (2026-12-27), pinned | `microshift/apps/media/recyclarr/recyclarr-deployment.yaml` | Syncs `recyclarr.yml` into Catasonarr every Sunday (decision 152); its API (`/api/v1/sync/schedule`, `/api/v1/sync/jobs`, port 7982) gives Catasonarr its next sync and Run now (decision 153); its web UI through Dex (decision 219) |
 
 ## Build, tests and CI
 

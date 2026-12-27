@@ -1,0 +1,19 @@
+# Recyclarr's web UI (orch.md decision 219): HTTPS with the router's wildcard certificate (decision 97); http:// is
+# redirected. Recyclarr asks for the login through Dex itself; its API takes its key.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: recyclarr
+  labels:
+    app.kubernetes.io/name: recyclarr
+spec:
+  host: recyclarr.catacumbas69.com
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  to:
+    kind: Service
+    name: recyclarr
+    weight: 100
+  port:
+    targetPort: http

@@ -24,7 +24,8 @@ Part A of decision 180: what in Catasonarr was not already about series.
 | `download`, `decision` | qBittorrent and Transmission, a profile's qualities in order, rejections, release profiles' terms |
 | `tasks` | `TaskTracker` (every background run), `ScheduledTasks` and its stats, `Jobs` (the app's list), Recyclarr's API |
 | `imdb` | IMDb as a second source (decision 200): `ImdbDatasets` (its daily files, downloaded when changed and read into MongoDB on a thread of their own; the titles an app wants in full come from its `ImdbWanted`), `OmdbService` (OMDb's key, a daily budget and every answer kept), `TsvReader`, `ImdbIds` |
-| `media`, `pages`, `controller` | ffprobe's reader, Plex sign-in; the pages' topic and bridge; the controllers of all of these, `/api/v1/notices`, `/api/v1/changes` (the app's events, from Cataudit; decision 213), `/api/v1/imdb` and `/api/v1/omdb` among them |
+| `tautulli` | Tautulli (decision 217): `TautulliClient` (its API, the key never in an address), `TautulliService` (the key kept once accepted, the viewings read every hour into the app's `viewings`) |
+| `media`, `pages`, `controller` | ffprobe's reader, Plex sign-in; the pages' topic and bridge; the controllers of all of these, `/api/v1/notices`, `/api/v1/changes` (the app's events, from Cataudit; decision 213), `/api/v1/tautulli`, `/api/v1/imdb` and `/api/v1/omdb` among them |
 
 Part B is made common when Cataradarr starts, with both cases in view: the decision engine, downloads followed,
 the queue, history, blocklist, commands, backups, Sonarr's API mapping and Sonarr's own fields (`tvCategory`).
@@ -42,7 +43,7 @@ the queue, history, blocklist, commands, backups, Sonarr's API mapping and Sonar
   - `catarr.tasks.keep`: how long the background runs are kept.
   - The others: `auth`, `pulsar`, `mongo`, `outside`, `compat`, `trash`, `profiles`, `recyclarr`, `plex`,
     `grafana-url`, `indexers` and `imdb` (`dir`, `datasets-url`, `omdb-url`, `omdb-daily-budget`; defaults in
-    `ImdbProperties`).
+    `ImdbProperties`), and `tautulli.media-type` (`episode`, the default, or `movie`).
 - **Beans the app gives**:
   - a `ProfileRules`: whether a profile is in use, which custom format conditions it knows, and what to do when the
     grading changes (Catasonarr's `SonarrProfileRules`);
@@ -69,6 +70,7 @@ Plain HTML, CSS and JavaScript, as the apps' pages (decision 165). The files are
   with `APP.changes`, a *See…* too, to the app's list of changes on the ones told (decision 213); `splitButton()` there too, a button with its
   other choices behind ▾ (decision 204); `liveWatchers`: what an application follows in every change whatever page
   is shown, such as a badge (decision 208);
+- `system/tautulli.js`: Tautulli's address and key, for the app's Settings (decision 217);
 - `system/badge.js`: the badge of what runs;
 - `system/notices.js`: `noticesSection()`, the app's Settings → General → Notices;
 - `system/imdb.js`: `imdbSection()`, the app's Settings → General → IMDb (decision 200);

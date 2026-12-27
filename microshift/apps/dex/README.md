@@ -9,7 +9,7 @@ without use) signs in to all three: the first app asks for the password, the oth
 | `microshift/argocd/dex.yaml` | The Application: the `dex` chart (automated, newest version) and this folder |
 | `dex-route.yaml` | The Route `auth.catacumbas69.com` (HTTPS, orch.md decision 97) |
 | `config.yaml.tmpl` | Dex's configuration with `@…@` markers for what may not be in git: the user's email, the password hash, the client secrets, the session cookie key |
-| `dex-secret.sh` | Runs on the Mac: fills the template into the Secret `dex/dex-config`, writes the client secrets for the four clients, makes the password |
+| `dex-secret.sh` | Runs on the Mac: fills the template into the Secret `dex/dex-config`, writes the client secrets for the five clients, makes the password |
 
 | Client | Redirect URI | Its Secret (key) |
 |---|---|---|
@@ -17,6 +17,7 @@ without use) signs in to all three: the first app asks for the password, the oth
 | `grafana` | `https://grafana.microshift.catacumbas69.com/login/generic_oauth` | `monitoring/grafana-oidc` (`client-secret`) |
 | `argocd` | `https://argocd.catacumbas69.com/auth/callback` | `argocd/argocd-oidc` (`clientSecret`, label `app.kubernetes.io/part-of: argocd`) |
 | `catasonarr` | `https://catasonarr.catacumbas69.com/login/oauth2/code/dex` | `catacumbas69-apps/catasonarr-oidc` (`client-secret`) (orch.md decision 109) |
+| `recyclarr` | `https://recyclarr.catacumbas69.com/auth/oidc/callback` | `media/recyclarr-oidc` (`client-secret`) (orch.md decision 219) |
 
 ## The scripts run on the Mac, over ssh
 
@@ -60,6 +61,8 @@ The values the template needs are kept in the Secret `dex/dex-values` (the passw
   `https://grafana.microshift.catacumbas69.com/login?disableAutoLogin=true`.
 - **Catasonarr**: as Catapulsar for the page; its API v3 (`/api/v3`) takes Sonarr's API key instead (orch.md
   decision 109).
+- **Recyclarr**: its web UI goes straight to Dex; whoever Dex lets in can sync, so the day Dex has a second user, set
+  `RECYCLARR_AUTH_OIDC_ALLOWED_SUBJECT` in its Deployment (orch.md decision 219).
 - **ArgoCD**: **Log in via Dex**; you are `role:admin`. The local `admin` stays for emergencies, since Dex itself is
   deployed by ArgoCD. ArgoCD does not check Dex's certificate (orch.md decision 99).
 

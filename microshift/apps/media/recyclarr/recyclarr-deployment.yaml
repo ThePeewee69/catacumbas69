@@ -3,6 +3,7 @@
 # its namespace through /recyclarr, the one path where Catasonarr says it is Sonarr (Recyclarr refuses anything
 # else), with Catasonarr's API key (copied into media by recyclarr-secret.sh). It reads its files only when it
 # starts: a commit that changes them restarts it (the ConfigMaps' names carry a hash of their content).
+# Its web UI is at https://recyclarr.catacumbas69.com, only through Dex (orch.md decision 219).
 # A sync by hand: oc -n media exec deploy/recyclarr -- recyclarr sync
 apiVersion: apps/v1
 kind: Deployment
@@ -33,9 +34,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: recyclarr
-          # Tag 9: every 9.x (Recyclarr publishes no latest); a major release only by changing it here
-          image: ghcr.io/recyclarr/recyclarr:9
-          imagePullPolicy: Always
+          # One exact version (orch.md decision 219): it changes only here
+          image: ghcr.io/recyclarr/recyclarr:9.3.0
+          imagePullPolicy: IfNotPresent
           env:
             # The schedule's time zone
             - name: TZ
@@ -51,6 +52,22 @@ spec:
               value: /state
             - name: HOME
               value: /tmp
+            # The web UI's login (orch.md decision 219): Dex only, whose one user is peewee69. The client secret is
+            # written by microshift/apps/dex/dex-secret.sh
+            - name: RECYCLARR_AUTH_OIDC_ISSUER
+              value: https://auth.catacumbas69.com
+            - name: RECYCLARR_AUTH_OIDC_CLIENT_ID
+              value: recyclarr
+            - name: RECYCLARR_AUTH_OIDC_CLIENT_SECRET_FILE
+              value: /oidc/client-secret
+            - name: RECYCLARR_AUTH_OIDC_REDIRECT_URL
+              value: https://recyclarr.catacumbas69.com/auth/oidc/callback
+            # Straight to Dex, with no page to choose how to sign in
+            - name: RECYCLARR_AUTH_OIDC_AUTO_REDIRECT
+              value: "true"
+            # The public CAs and ours, which signs Dex's certificate (trust-manager, microshift/apps/tls)
+            - name: SSL_CERT_FILE
+              value: /ca/ca.crt
             # Read by recyclarr.yml (!env_var): Catasonarr's Recyclarr path, inside the cluster, and its API key
             # (the copy recyclarr-secret.sh keeps in media)
             - name: CATASONARR_URL
@@ -98,6 +115,12 @@ spec:
             - name: api-key
               mountPath: /secrets
               readOnly: true
+            - name: oidc
+              mountPath: /oidc
+              readOnly: true
+            - name: ca
+              mountPath: /ca
+              readOnly: true
             - name: data
               mountPath: /data
             - name: state
@@ -118,6 +141,16 @@ spec:
             items:
               - key: api-key
                 path: api-key
+        # Dex's client secret (dex-secret.sh clients)
+        - name: oidc
+          secret:
+            secretName: recyclarr-oidc
+        - name: ca
+          configMap:
+            name: catacumbas69-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
         # The TRaSH Guides' clones: fetched again when the pod starts
         - name: data
           emptyDir:

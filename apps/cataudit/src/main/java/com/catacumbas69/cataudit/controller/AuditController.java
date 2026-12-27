@@ -9,9 +9,12 @@ import com.catacumbas69.cataudit.service.AuditMore;
 import com.catacumbas69.cataudit.service.AuditPage;
 import com.catacumbas69.cataudit.service.AuditQuery;
 import com.catacumbas69.cataudit.service.AuditStore;
+import com.catacumbas69.cataudit.service.AuditSummary;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -151,5 +154,43 @@ public class AuditController {
     @GetMapping("/kinds")
     public List<String> kinds(@RequestParam(required = false) String app) {
         return store.kinds(app);
+    }
+
+    /**
+     * Counts the entries by kind and by day (orch.md decision 218), with the search's filters.
+     *
+     * @param app app name, exact
+     * @param trackingId the flow, exact
+     * @param from first instant, included
+     * @param to end of the range, excluded
+     * @param kind kinds of event wanted, as in the search
+     * @param without kinds of event left out
+     * @param text what the subject, a detail or a value set contains
+     * @param seriesId the media apps' series it is about
+     * @param who {@code app}, {@code apiKey} or {@code user}
+     * @param tz whose days, e.g. {@code Europe/Lisbon}
+     * @return the counts
+     */
+    @Operation(summary = "Count the entries by kind and by day")
+    @GetMapping("/summary")
+    @SuppressWarnings("checkstyle:parameternumber")
+    public AuditSummary summary(@RequestParam(required = false) String app,
+                                @RequestParam(required = false) String trackingId,
+                                @RequestParam(required = false) Instant from,
+                                @RequestParam(required = false) Instant to,
+                                @RequestParam(required = false) List<String> kind,
+                                @RequestParam(required = false) List<String> without,
+                                @RequestParam(required = false) String text,
+                                @RequestParam(required = false) Integer seriesId,
+                                @RequestParam(required = false) String who,
+                                @RequestParam(defaultValue = "UTC") String tz) {
+        ZoneId zone;
+        try {
+            zone = ZoneId.of(tz);
+        } catch (DateTimeException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such time zone: " + tz, e);
+        }
+        return store.summary(new AuditQuery(app, null, null, null, null, trackingId, from, to, 0, 1, null, false,
+                new AuditMore(kind, without, text, seriesId, who), null, false), zone);
     }
 }

@@ -138,7 +138,8 @@ function tellChanges() {
     // The background runs have their badge: no notice for each (orch.md decision 153); a change of the notices'
     // rules is told by the button that made it
     .filter((c) => !['task', 'notices'].includes(c.entity))
-    .filter((c) => !(c.actor === APP.id && ['rss', 'recyclebin', 'command'].includes(c.entity)))
+    .filter((c) => !(c.actor === APP.id && ['rss', 'recyclebin', 'command', 'statistics'].includes(c.entity)))
+    .filter((c) => !(c.entity === 'tautulli' && c.action === 'synced'))
     // Nor the kinds chosen not to be told (orch.md decision 198)
     .filter((c) => !hiddenNotices.has(noticeKind(c)));
   if (!changes.length) {

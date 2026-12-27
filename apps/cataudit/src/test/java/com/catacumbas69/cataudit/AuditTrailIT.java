@@ -156,6 +156,11 @@ class AuditTrailIT {
                 .hasSize(5).doesNotHaveDuplicates();
         assertThat(page(subject, "&newerThan=" + place(third, 0)).items()).isEqualTo(second.items());
         assertThat(page(subject, "&newerThan=" + place(second, 0)).items()).isEqualTo(first.items());
+
+        String day = http.getForObject("/api/v1/audit/summary?app=catapulsar&kind=topic.page0&kind=topic.page1"
+                + "&from=2026-12-22T22:36:10Z&to=2026-12-22T22:36:11Z&tz=Asia/Tokyo", String.class);
+        assertThat(day).as("by the days of the zone").contains("\"name\":\"2026-12-23\"")
+                .contains("topic.page0", "topic.page1");
     }
 
     private AuditPageResponse page(String subject, String more) {

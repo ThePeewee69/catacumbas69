@@ -1,0 +1,318 @@
+/* Statistics, and the history's Summary (orch.md decisions 217 and 218): figures, panels and charts. The colours were
+   checked on the panels for people who do not tell colours apart. */
+
+.content {
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-height: 220px;
+}
+
+.sidebar-nav a[hidden] {
+  display: none;
+}
+
+.statistics-toolbar select {
+  width: auto;
+}
+
+.statistics-warning {
+  padding: 0.6rem 0.9rem;
+  background: var(--panel);
+  border-left: 4px solid var(--warning-solid);
+  border-radius: var(--radius);
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.stat {
+  display: grid;
+  flex: 1 1 9rem;
+  gap: 0.15rem;
+  padding: 0.8rem 1.1rem;
+  background: var(--panel);
+  border-radius: var(--radius);
+}
+
+.stat-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.stat-value {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.chart-panel {
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  background: var(--panel);
+  border-radius: var(--radius);
+}
+
+.chart-panel h2 {
+  font-size: 16px;
+}
+
+.chart-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 0 1rem;
+  align-items: start;
+}
+
+.chart {
+  margin: 0.75rem 0 0;
+}
+
+.chart-colour-1 {
+  background: var(--chart-1);
+}
+
+.chart-colour-2 {
+  background: var(--chart-2);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin-bottom: 0.75rem;
+  font-size: 13px;
+}
+
+.chart-legend > span {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.chart-key {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.chart-frame {
+  display: grid;
+  grid-template-rows: var(--chart-height) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.35rem 0.6rem;
+  padding-top: 0.5rem;
+}
+
+/* Its width is the longest value's: they are placed one over the other, each at its height */
+.chart-axis {
+  display: grid;
+  height: 100%;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.chart-axis > span {
+  position: relative;
+  grid-area: 1 / 1;
+  align-self: end;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateY(50%);
+}
+
+.chart-area {
+  position: relative;
+  min-width: 0;
+}
+
+.chart-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--border);
+}
+
+.chart-line.base {
+  background: var(--border-strong);
+}
+
+.chart-columns,
+.chart-labels {
+  display: flex;
+}
+
+.chart-columns,
+.chart-over {
+  position: absolute;
+  inset: 0;
+}
+
+.chart-slot {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  gap: min(2px, 5%);
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.chart-slot:hover {
+  background: rgb(255 255 255 / 5%);
+}
+
+.chart-column {
+  flex: 0 1 min(24px, calc(70% / var(--columns, 1)));
+  min-width: 1px;
+  border-radius: 4px 4px 0 0;
+}
+
+.chart-labels {
+  grid-column: 2;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chart-labels > span {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* The last one ends where the chart does */
+.chart-labels > span:last-child {
+  justify-content: flex-end;
+}
+
+.chart-over svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chart-stroke {
+  fill: none;
+  stroke: var(--chart-1);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-wash {
+  fill: var(--chart-1);
+  opacity: 0.1;
+}
+
+.chart-dot {
+  position: absolute;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  background: var(--chart-1);
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  opacity: 0;
+  transform: translate(-50%, 50%);
+}
+
+.chart-dot.last,
+.chart-slot:hover .chart-dot {
+  opacity: 1;
+}
+
+.chart-table {
+  margin-top: 0.75rem;
+  font-size: 13px;
+}
+
+.chart-table > summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.bars {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 0.5rem;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 38%) 1fr max-content;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.2rem 0.3rem;
+  border-radius: 6px;
+}
+
+.bar-row:hover {
+  background: rgb(255 255 255 / 5%);
+}
+
+.bar-name {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-track {
+  display: block;
+  height: 12px;
+}
+
+.bar {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+
+.bar-value {
+  min-width: 4.5rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bars-more {
+  justify-self: start;
+  margin-top: 0.4rem;
+}
+
+.viewings {
+  max-height: 60vh;
+  margin-bottom: 1rem;
+  overflow-y: auto;
+}
+
+.viewings table {
+  width: 100%;
+}
+
+.summary-total {
+  margin: 0 0 1rem;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+@media (width <= 768px) {
+  .content {
+    --chart-height: 170px;
+  }
+
+  .chart-panel {
+    padding: 0.9rem;
+  }
+}

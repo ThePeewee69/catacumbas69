@@ -45,8 +45,11 @@
     <script src="activity/queue.js" defer></script>
     <script src="activity/history.js" defer></script>
     <script src="activity/changes.js" defer></script>
+    <script src="activity/summary.js" defer></script>
     <script src="activity/blocklist.js" defer></script>
     <script src="activity/attention.js" defer></script>
+    <script src="statistics/charts.js" defer></script>
+    <script src="statistics/statistics.js" defer></script>
     <script src="search/interactive.js" defer></script>
     <script src="settings/settings.js" defer></script>
     <script src="settings/connections.js" defer></script>
@@ -67,6 +70,7 @@
     <script src="catarr/system/badge.js" defer></script>
     <script src="catarr/system/notices.js" defer></script>
     <script src="catarr/system/imdb.js" defer></script>
+    <script src="catarr/system/tautulli.js" defer></script>
     <script src="system/backups.js" defer></script>
     <script src="main.js" defer></script>
   </head>
@@ -126,6 +130,18 @@
             <path d="M12 7v5l3.5 2" />
           </svg>
           <span>Activity</span>
+        </a>
+        <!-- ══ Shown once Tautulli's key is set and accepted (orch.md decision 217) ══ -->
+        <a
+          href="#/statistics"
+          data-page="statistics"
+          data-tip="The space the series take, what is watched and what is not, the downloads"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />
+          </svg>
+          <span>Statistics</span>
         </a>
         <a
           href="#/system"

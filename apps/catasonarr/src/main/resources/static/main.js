@@ -13,7 +13,7 @@ async function route() {
   // What follows ? is the page's own: the whole history's filters (orch.md decision 213)
   const [hash, query] = (window.location.hash || '#/').split('?');
   const detail = hash.match(/^#\/series\/(\d+)$/);
-  const sub = hash.match(/^#\/(activity|settings|wanted|system)(?:\/([a-z]+))?$/);
+  const sub = hash.match(/^#\/(activity|settings|wanted|system|statistics)(?:\/([a-z]+))?$/);
   const name = detail
     ? 'series'
     : sub
@@ -39,6 +39,9 @@ async function route() {
       await settingsPage(sub[2] || 'general');
     } else if (name === 'activity') {
       await activityPage(sub[2] || 'queue', new URLSearchParams(query));
+    } else if (name === 'statistics') {
+      const tab = ['watched', 'unwatched', 'downloads'].includes(sub[2]) ? sub[2] : 'space';
+      await statisticsPage(tab, new URLSearchParams(query));
     } else if (name === 'system') {
       await systemPage(sub[2] || 'now');
     } else if (name === 'wanted') {
@@ -87,10 +90,16 @@ refreshAttentionBadge();
 
 setInterval(refreshAttentionBadge, 30000);
 
+statisticsMenu();
+
 // A download removed, failed, completed or imported changes it at once, from here, another browser or Catasonarr
 // (orch.md decision 208); the 30 s catch what tells no event, such as a torrent that stalls
 liveWatchers.push((change) => {
   if (['queue', 'download'].includes(change.entity)) {
     attentionBadgeSoon();
+  }
+  // Tautulli's key kept or removed, here or in another browser: Statistics comes or goes (orch.md decision 217)
+  if (change.entity === 'tautulli') {
+    statisticsMenu();
   }
 });

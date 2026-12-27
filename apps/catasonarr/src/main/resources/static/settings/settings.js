@@ -2,10 +2,11 @@
 // providers and their dialogs.
 
 /**
- * The settings: General, Indexers, Download clients, Profiles, Media management and Plex. Each but Plex has sub-tabs,
+ * The settings: General, Indexers, Download clients, Profiles, Media management, Plex and Tautulli. Each but the last two has
+ * sub-tabs,
  * which stay under the top bar with the section's buttons while the page scrolls (orch.md decision 150).
  *
- * @param {string} [section] which one: general, indexers, clients, profiles, media or plex
+ * @param {string} [section] which one: general, indexers, clients, profiles, media, plex or tautulli
  */
 async function settingsPage(section = 'general') {
   const tabs = tabBar(SETTINGS_TABS, section);
@@ -19,9 +20,36 @@ async function settingsPage(section = 'general') {
     await mediaSettings(tabs, lastSubTab('media', MEDIA_SUBTABS));
   } else if (section === 'plex') {
     await plexSettings(tabs);
+  } else if (section === 'tautulli') {
+    await tautulliSettings(tabs);
   } else {
     await generalSettings(tabs, lastSubTab('general', GENERAL_SUBTABS));
   }
+}
+
+/**
+ * Tautulli's address and key (orch.md decision 217), catarr's section.
+ *
+ * @param {HTMLElement} tabs the settings' tabs
+ */
+async function tautulliSettings(tabs) {
+  const again = () => {
+    statisticsMenu();
+    tautulliSettings(tabs);
+  };
+  let body;
+  try {
+    body = await tautulliSection(again);
+  } catch (e) {
+    body = el('p', { className: 'empty', textContent: `Not loaded: ${e.message}` });
+  }
+  page.replaceChildren(tabs, body);
+  onChange = (change) => {
+    const typing = page.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+    if (change.entity === 'tautulli' && change.action !== 'tested' && !typing) {
+      redraw(() => tautulliSettings(tabs));
+    }
+  };
 }
 
 /** The settings' sections. */
@@ -42,6 +70,12 @@ const SETTINGS_TABS = [
     'Episode file names, importing (the recycle bin, extras) and the quality profiles',
   ],
   ['plex', 'Plex', '#/settings/plex', 'Tell Plex to scan a series after each import'],
+  [
+    'tautulli',
+    'Tautulli',
+    '#/settings/tautulli',
+    'What is watched in Plex, for Statistics: Tautulli’s address and key',
+  ],
 ];
 
 /** Download clients' sub-tabs (orch.md decision 150): key, label and what it holds. */

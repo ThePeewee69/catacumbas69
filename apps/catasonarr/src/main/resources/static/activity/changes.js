@@ -6,7 +6,15 @@
 const CHANGES_PAGE = 50;
 
 /** The background runs and the commands no one asked for by hand: left out until asked for. */
-const CHANGES_BACKGROUND = ['task', 'rss', 'recyclebin', 'command@app', 'command@apiKey'];
+const CHANGES_BACKGROUND = [
+  'task',
+  'rss',
+  'recyclebin',
+  'statistics',
+  'tautulli.synced',
+  'command@app',
+  'command@apiKey',
+];
 
 /** What changes are about, where the event's own word says less than it should. */
 const CHANGE_ENTITIES = {
@@ -37,7 +45,7 @@ let changesTimer = null;
 /**
  * The address of the whole history on some changes.
  *
- * @param {object} filters kind (a list), text, who, seriesId, trackingId, from, to, background, page (from 0); and
+ * @param {object} filters kind (a list), text, who, seriesId, trackingId, from, to, background, summary, page (from 0); and
  *   for the pages after the first, until, the instant they stop at (orch.md decision 215), and olderThan or newerThan,
  *   the place they start from (decision 216)
  * @returns {string} e.g. #/activity/history?show=all&seriesId=12
@@ -62,11 +70,21 @@ function changesHref(filters = {}) {
  */
 function changesFilters(query) {
   const filters = { kind: query.getAll('kind'), page: Number(query.get('page')) || 0 };
-  ['text', 'who', 'seriesId', 'trackingId', 'from', 'to', 'background', 'until', 'olderThan', 'newerThan'].forEach(
-    (key) => {
-      filters[key] = query.get(key) || '';
-    },
-  );
+  [
+    'text',
+    'who',
+    'seriesId',
+    'trackingId',
+    'from',
+    'to',
+    'background',
+    'summary',
+    'until',
+    'olderThan',
+    'newerThan',
+  ].forEach((key) => {
+    filters[key] = query.get(key) || '';
+  });
   return filters;
 }
 
@@ -420,7 +438,34 @@ async function changesView(tabs, query) {
   let total = -1; // of every page, until counted
   let shown = []; // the changes of the page shown
   let newest = ''; // just after the newest change of the first page shown
+  const drawSummary = async () => {
+    asked += 1;
+    const mine = asked;
+    let parts;
+    try {
+      parts = await changesSummary(f, (k) => {
+        kind.value = k;
+        changed({ kind: [k], summary: '' });
+      });
+    } catch (e) {
+      parts = [el('p', { className: 'error', textContent: e.message })];
+    }
+    if (mine === asked) {
+      list.replaceChildren(...parts);
+    }
+  };
   const draw = async () => {
+    [previous, paging, next].forEach((node) => {
+      node.hidden = Boolean(f.summary);
+    });
+    summary.textContent = f.summary ? 'List' : 'Summary';
+    summary.dataset.tip = f.summary
+      ? 'Back to the changes, one by one'
+      : 'How many of each, and on which days, with these filters';
+    if (f.summary) {
+      await drawSummary();
+      return;
+    }
     asked += 1;
     const mine = asked;
     let found;
@@ -493,6 +538,15 @@ async function changesView(tabs, query) {
   };
   const previous = button('‹ Previous', 'The previous page', () => go(f.page - 1));
   const next = button('Next ›', 'The next page', () => go(f.page + 1));
+  // Without days chosen, the summary is of the last 30 (orch.md decision 218)
+  const summary = button('Summary', '', () => {
+    if (!f.summary && !f.from && !f.to) {
+      from.value = summaryStart();
+      changed({ summary: '1', from: from.value });
+    } else {
+      changed({ summary: f.summary ? '' : '1' });
+    }
+  });
   const single = f.kind.length === 1 && changeKinds.includes(f.kind[0]) ? f.kind[0] : '';
   const kind = select(
     [
@@ -542,6 +596,7 @@ async function changesView(tabs, query) {
         previous,
         paging,
         next,
+        summary,
         historyRefresh(() => {
           // The later pages start again from the newest change, and everything is counted again
           Object.assign(f, { until: '', olderThan: '', newerThan: '' });
@@ -555,8 +610,13 @@ async function changesView(tabs, query) {
   );
   await draw();
   onChange = (change) => {
-    // The background runs would read it again all the time; later pages and closed ranges stay as they are
-    if (f.page > 0 || f.to || (!f.background && ['task', 'rss', 'recyclebin'].includes(change.entity))) {
+    // The background runs would read it again all the time; later pages, closed ranges and the summary stay as they are
+    if (
+      f.summary ||
+      f.page > 0 ||
+      f.to ||
+      (!f.background && ['task', 'rss', 'recyclebin', 'statistics'].includes(change.entity))
+    ) {
       return;
     }
     clearTimeout(changesTimer);

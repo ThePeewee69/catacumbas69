@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
@@ -78,6 +79,22 @@ class AuditStoreTest {
         assertThatThrownBy(() -> AuditCursor.parse("yesterday_a", true)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> AuditCursor.parse("2026-12-22T22:36:10Z", true))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void theSummary_countsEachKindOnEachDay_ofTheZone() {
+        assertThat(AuditStore.group(ZoneId.of("Europe/Lisbon")).toJson()).contains("$dateToString",
+                "\"timezone\": \"Europe/Lisbon\"", "\"entity\": \"$entity\"", "\"$sum\": 1");
+
+        AuditSummary summary = AuditSummary.of(List.of(new AuditSummary.Cell("series.added", "2026-12-02", 2),
+                new AuditSummary.Cell("episodefile.added", "2026-12-01", 5),
+                new AuditSummary.Cell("episodefile.added", "2026-12-02", 1)));
+
+        assertThat(summary.total()).isEqualTo(8);
+        assertThat(summary.kinds()).containsExactly(new AuditSummary.Count("episodefile.added", 6),
+                new AuditSummary.Count("series.added", 2));
+        assertThat(summary.days()).containsExactly(new AuditSummary.Count("2026-12-01", 5),
+                new AuditSummary.Count("2026-12-02", 3));
     }
 
     private static List<Document> place(AuditCursor cursor) {

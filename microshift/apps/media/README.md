@@ -6,7 +6,7 @@ others still run in K3s (`apps/media/`) and come here when they leave it.
 | App | Port | Route | Login |
 |---|---|---|---|
 | Seerr | 5055 | `https://seerr.catacumbas69.com` | Seerr's own, with Plex accounts |
-| Recyclarr | 7982 (API, Service `recyclarr`), 7983 (health, metrics) | none | its API key: its own CLI and Catasonarr |
+| Recyclarr | 7982 (web UI and API, Service `recyclarr`), 7983 (health, metrics) | `https://recyclarr.catacumbas69.com` | Dex for the web UI; its API key for its own CLI and Catasonarr |
 
 ## Seerr
 
@@ -44,7 +44,8 @@ commit, push and Sync. Read the release notes first: Seerr's own database is mig
 
 [Recyclarr](https://recyclarr.dev) 9 (orch.md decision 152) syncs Catasonarr's series profile, `recyclarr/recyclarr.yml`
 (qualities, sizes, the TRaSH Guides' custom formats), into Catasonarr every **Sunday at 04:17** (Lisbon;
-`recyclarr/settings.yml`). Official image `ghcr.io/recyclarr/recyclarr:9` (every 9.x); ArgoCD Application `recyclarr`
+`recyclarr/settings.yml`). Official image `ghcr.io/recyclarr/recyclarr`, one exact
+version pinned in `recyclarr/recyclarr-deployment.yaml` (orch.md decision 219); ArgoCD Application `recyclarr`
 (manual Sync). Since 9.0 it is a server: it clones the TRaSH Guides from GitHub when it starts (an emptyDir) and keeps
 its sync state on a 1 Gi volume (`recyclarr-state`; lost, it finds the custom formats again by name). It reaches
 Catasonarr inside the cluster, `http://catasonarr.catacumbas69-apps.svc.cluster.local:8086/recyclarr`: under
@@ -55,8 +56,18 @@ Catasonarr's **System → Tasks** (orch.md decision 153) shows Recyclarr's next 
 Service `recyclarr` (`http://recyclarr.media.svc.cluster.local:7982`, inside the cluster only), its syncs as they
 reach `/recyclarr`, and *Run now*, which asks Recyclarr for a sync (`POST /api/v1/sync/jobs`).
 
+**Its web UI** (orch.md decision 219), `https://recyclarr.catacumbas69.com`, signs in through Dex: what needs
+attention, each past sync and what it changed or could not change, and a sync now. Use it to look and to sync only:
+`recyclarr.yml` comes from this repository and is mounted read-only, so the profiles are changed here (*Every change*,
+below).
+
 ### First time
 
+0. **The web UI's login**: `recyclarr.catacumbas69.com` pointing at meloes in the DNS, like the other Routes, and
+   Dex's client (on the Mac; nothing to type), before the Sync, since the pod waits for its Secret:
+   ```
+   bash microshift/apps/dex/dex-secret.sh clients
+   ```
 1. **Secrets** (on the Mac; nothing to type; after `catasonarr-secret.sh api-key`):
    ```
    bash microshift/apps/media/recyclarr/recyclarr-secret.sh
@@ -77,4 +88,10 @@ A change in Catasonarr's settings that recyclarr.yml holds (the profile, the siz
 Catasonarr → Quality profiles → **Export YAML**: its recyclarr.yml holds only the profiles and custom formats marked
 **Recyclarr** (what Recyclarr synced, or an import of recyclarr.yml brought), so it replaces `recyclarr/recyclarr.yml`
 whole. Commit, push and Sync; the new ConfigMap restarts Recyclarr. Without it, Sunday's sync undoes the change.
+
+### Every update
+
+Change the tag in `recyclarr/recyclarr-deployment.yaml` to the new release
+(<https://github.com/recyclarr/recyclarr/releases>), commit, push and Sync. Never to an older one: its state may have
+been migrated.
 

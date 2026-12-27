@@ -842,6 +842,12 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-27, Recyclarr's web UI** (decision 219): `https://recyclarr.catacumbas69.com`, only through Dex; Recyclarr
+  pinned at 9.3.0.
+- **2026-12-27, a summary of the history** (decision 218): History → *Everything* → *Summary* counts the changes by kind
+  and by day, with the list's filters, and says how many episodes were watched in the same days.
+- **2026-12-27, Statistics** (decision 217): a menu with the space the series take, what is watched and what is not,
+  from Tautulli, and the downloads; there only once Tautulli accepted its key (Settings → Tautulli).
 - **2026-12-22, far pages as quick as the first** (decision 216): History → *Everything* reads each page from the last
   change shown instead of passing over the ones before, and counts them all only with the first page; Cataudit's
   search takes `olderThan`, `newerThan` and `count`, and has an index for an app's pages.
@@ -3601,3 +3607,43 @@ Catasonarr (2026-11-21):
      without it, and *Refresh* on a later page, still use `page`. Nor can a change stored late shift the pages any more
      (what decision 215 left). Decided on my own, to be confirmed: the index, which is made when Cataudit starts; `page`
      stays in Cataudit's API, as Catapulsar's audit uses it. Not measured with Hugo's data.
+217. **Statistics, with Tautulli.** Hugo asked for a zone of statistics, with charts; Tracearr was set aside, since
+     Tautulli already runs. He chose the four pages, the data per person, and that the menu only shows with Tautulli's
+     key set and validated, always with audit events. (a) **Tautulli** (catarr's `tautulli`): the address and the key
+     are kept only once Tautulli accepts them (Settings → Tautulli) and shown as `********`; the menu comes at once,
+     in every browser, and goes when the key is removed. If Tautulli stops answering or refuses the key later, the menu
+     stays and the pages say so and how old the figures are. The key goes in the body and a header of a POST, never in
+     the address: the traces in Tempo keep addresses. The key kept is not sent to another address; redirects are not
+     followed. (b) **Read every hour** (System → Tasks → *Read Tautulli*): everything the first time, then the last 7
+     days again, since an episode left halfway may have been finished; each viewing has Tautulli's id (`reference_id`),
+     so reading twice keeps it once. Only what Tautulli marks watched to its end counts, for the hours too. Kept in
+     `catasonarr_viewings`: the person's name, the episode, when and for how long; never the address nor the device.
+     Not backed up (Tautulli has it); the address and the key are. (c) **Space**: the largest series, by quality, by
+     codec, and how the library grew. Its size is kept once a day from now on (`catasonarr_space`, backed up); before
+     that, the growth is of the files still here, by when they arrived. (d) **Watched**: hours over the time, the most
+     watched series, by person; a click on a series says who and when. (e) **Unwatched**: the series with files no one
+     watched for 6, 12 or 24 months, counted from the last viewing or, when there is none, from the last file; it only
+     shows, nothing is deleted. A series is found by the title Plex gives it, the library's title or its other names;
+     titles that match none are listed, and one that can be two series counts as watched for both. (f) **Downloads**:
+     grabbed and failed, by week, and the indexers that give and fail the most, from the history; a season pack is one
+     download. (g) **Events**: `tautulli.updated`, `.removed`, `.tested`, `.lost`, `.restored`, `.synced` (each hour,
+     with how many), `statistics.recorded` (each day); names and titles are in none. `.synced` and `statistics` are
+     background: left out of *Everything* until asked for, and never told in a notice. Decided on my own, to be
+     confirmed: Settings → Tautulli as a tab of its own; the viewings read stay when the key is removed; Tautulli among
+     Catapulsar's connections, with their alert; the size's day is UTC; on a phone the menu's icons slide, since they no
+     longer fit. Not measured with Hugo's data.
+218. **A summary of what happened.** Hugo asked for a summary of the events by kind, and how many viewings in all, in the
+     history. *Summary*, in History → *Everything*, keeps the list's filters and shows the total, the events by day and
+     how many of each kind, the most frequent first; a click on one opens the list on it. Cataudit counts them, in one
+     reading, only when it is opened (`GET /api/v1/audit/summary`), with the days of the browser's time zone. Without
+     days chosen it is of the last 30. The viewings are counted from those kept, by the day they were watched, not from
+     the hourly events; they follow only the days and the series, which the page says when there are other filters, and
+     are not there without Tautulli's key. A click on them opens Statistics → Watched on the same days. Decided on my
+     own, to be confirmed: past 92 days the chart is by month; the summary does not change by itself while it is open.
+219. **Recyclarr's web UI.** Hugo wanted Recyclarr's own page, which it has since 9.1. Route
+     `recyclarr.catacumbas69.com`, login only through Dex (its fifth client, secret `media/recyclarr-oidc`, by
+     `dex-secret.sh clients`), straight there with no page in between. Recyclarr lets in whoever Dex does, and Dex has
+     one user; with a second one, `RECYCLARR_AUTH_OIDC_ALLOWED_SUBJECT` is needed. It trusts our CA through
+     `SSL_CERT_FILE`. The image is pinned, 9.3.0 (it was `:9`): Hugo is to choose when each app is updated, with
+     Renovate, next. 9.3.0 brings the login's new callback, `/auth/oidc/callback`, and a security fix. The profiles are
+     still changed in the repository: `recyclarr.yml` is mounted read-only.

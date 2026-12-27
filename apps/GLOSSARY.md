@@ -38,6 +38,7 @@ the same commit.
 | **default profile** (★) | The quality profile new series get when none is chosen, also through the API (decision 151) |
 | **sub-tab** | A section inside a settings page (e.g. Media management → Quality profiles), kept at the top with its buttons; each page opens on the last one used in the browser (decision 150) |
 | **Recyclarr** | The tool that syncs quality profiles, sizes and the TRaSH Guides' custom formats from a YAML file into Sonarr; on meloes it syncs `recyclarr.yml` into Catasonarr every Sunday through `/recyclarr` (decision 152) |
+| **viewing** | An episode someone watched to its end in Plex, as Tautulli marks it; stopped and gone on with, it is still one (decision 217) |
 | **TRaSH Guides** | The community's guides for Sonarr and Radarr: custom formats (each with a `trash_id`), sizes and profiles, which Recyclarr applies (decision 152) |
 | **trash_id** | A custom format's id in the TRaSH Guides; recyclarr.yml names formats by it, and Catasonarr keeps it on each format it matched (decision 152) |
 | **recyclarr.yml** / **catasonarr.yml** | The repository's profile files (`microshift/apps/media/recyclarr/` and `microshift/apps/catacumbas69-apps/catasonarr/profiles/`): Recyclarr's (profiles, sizes, the guides' custom formats) and Catasonarr's own (the cap on each episode, the default profile, delay profiles, other sizes, own custom formats) (decision 152) |
@@ -148,6 +149,7 @@ there is a written reason, **MAY** is optional.
 | **TLS** | Transport Layer Security | Ended at the router with the wildcard certificate (`termination: edge`) |
 | **IMDb** | Internet Movie Database | Catasonarr's second source (decision 200): its daily files give ratings, years, genres and episodes; IMDb wins where it says something, the numbering stays TVmaze's |
 | **OMDb** | Open Movie Database | A service over IMDb's data with a free key: the day each episode aired (decision 200) |
+| **Tautulli** | The monitor of Plex: who watched what, and when | Statistics in Catasonarr reads it every hour (decision 217) |
 | **TMDB** | The Movie Database | Catasonarr's pictures and pt-PT summaries, when its token is set (decision 112) |
 | **TVDB** | TheTVDB | The series ids Sonarr's clients send; Catasonarr finds the series by them in TVmaze (decision 112) |
 | **Torznab** | Torrent indexer API in the Newznab style | How Prowlarr's indexers answer Catasonarr's searches and RSS (decision 122) |

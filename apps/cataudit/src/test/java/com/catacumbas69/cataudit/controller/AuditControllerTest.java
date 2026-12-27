@@ -14,6 +14,7 @@ import com.catacumbas69.cataudit.service.AuditMore;
 import com.catacumbas69.cataudit.service.AuditPage;
 import com.catacumbas69.cataudit.service.AuditQuery;
 import com.catacumbas69.cataudit.service.AuditStore;
+import com.catacumbas69.cataudit.service.AuditSummary;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -113,6 +114,24 @@ class AuditControllerTest {
         mvc.perform(get("/api/v1/audit/kinds").param("app", "catasonarr"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[1]").value("series.rescanned"));
+    }
+
+    @Test
+    void summary_passesTheFilters_andTheZone_andRefusesOneThatIsNot() throws Exception {
+        when(store.summary(any(), any())).thenReturn(new AuditSummary(3,
+                List.of(new AuditSummary.Count("series.added", 3)), List.of(new AuditSummary.Count("2026-12-01", 3))));
+
+        mvc.perform(get("/api/v1/audit/summary").param("app", "catasonarr").param("without", "task")
+                        .param("tz", "Europe/Lisbon"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.kinds[0].name").value("series.added"))
+                .andExpect(jsonPath("$.days[0].count").value(3));
+
+        ArgumentCaptor<AuditQuery> query = ArgumentCaptor.forClass(AuditQuery.class);
+        verify(store).summary(query.capture(), org.mockito.ArgumentMatchers.eq(java.time.ZoneId.of("Europe/Lisbon")));
+        org.assertj.core.api.Assertions.assertThat(query.getValue().more().without()).containsExactly("task");
+        mvc.perform(get("/api/v1/audit/summary").param("tz", "Nowhere/City")).andExpect(status().isBadRequest());
     }
 
     @Test

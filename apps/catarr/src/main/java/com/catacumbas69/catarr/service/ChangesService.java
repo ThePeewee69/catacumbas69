@@ -29,7 +29,7 @@ public class ChangesService {
 
     /** The filters passed on; {@code app} is always this one. */
     static final Set<String> FILTERS = Set.of("kind", "without", "text", "seriesId", "who", "trackingId", "from", "to",
-            "page", "size", "olderThan", "newerThan", "count");
+            "page", "size", "olderThan", "newerThan", "count", "tz");
 
     private static final Logger LOG = LoggerFactory.getLogger(ChangesService.class);
     private static final String AUDIT = "/api/v1/audit";
@@ -63,13 +63,28 @@ public class ChangesService {
      * @throws ResponseStatusException {@code 424} when Cataudit does not answer or refuses
      */
     public ResponseEntity<byte[]> search(MultiValueMap<String, String> filters) {
-        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(url).path(AUDIT).queryParam("app", app);
+        return get(uri(AUDIT, filters));
+    }
+
+    /**
+     * Counts the application's changes by kind and by day (orch.md decision 218).
+     *
+     * @param filters the page's filters, and {@code tz}, whose days
+     * @return Cataudit's counts: {@code total}, {@code kinds} and {@code days}, as JSON
+     * @throws ResponseStatusException {@code 424} when Cataudit does not answer or refuses
+     */
+    public ResponseEntity<byte[]> summary(MultiValueMap<String, String> filters) {
+        return get(uri(AUDIT + "/summary", filters));
+    }
+
+    private URI uri(String path, MultiValueMap<String, String> filters) {
+        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(url).path(path).queryParam("app", app);
         filters.forEach((name, values) -> {
             if (FILTERS.contains(name)) {
                 values.forEach(value -> uri.queryParam(name, UriUtils.encode(value, StandardCharsets.UTF_8)));
             }
         });
-        return get(uri.build(true).toUri());
+        return uri.build(true).toUri();
     }
 
     /**
