@@ -256,7 +256,8 @@ also says how many episodes were watched in the same days, which opens Statistic
 **Statistics** (decision 217), in the menu only once Tautulli accepted its key in **Settings → Tautulli**:
 
 - **Space**: the largest series, by quality, by video codec, and how the library grew (its size is kept once a day);
-- **Watched**: hours over the time, the most watched series (a click says who and when) and by person;
+- **Watched**: hours over the time (a click on a column lists under it the episodes watched then, when and by whom,
+  decision 221), the most watched series (a click says who and when) and by person;
 - **Unwatched**: the series with files no one watched for 6, 12 or 24 months, and the space they take. It only shows;
 - **Downloads**: grabbed and failed, and the indexers that give and fail the most.
 
@@ -264,6 +265,9 @@ Every hour (System → Tasks → *Read Tautulli*) the episodes watched to their 
 person, episode, when and for how long, never the address nor the device. When Tautulli stops answering, the pages say
 how old the figures are. A series is found by its title in Plex, its title here or its other names; *Unwatched* lists the
 titles that match none.
+
+A file found on the disk counts from the date it has there, one imported from a download from the day it was imported
+(decision 220).
 
 **Tooltips** (decision 121): every button, button-like link, tick box and menu says what it does, half a second
 after the mouse rests on it or when the keyboard reaches it. A new control gets one with `tip` in `el()` (or

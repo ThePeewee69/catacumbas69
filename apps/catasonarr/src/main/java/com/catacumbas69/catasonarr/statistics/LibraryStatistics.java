@@ -41,7 +41,7 @@ public class LibraryStatistics {
     private static final String HISTORY = "catasonarr_history";
     private static final String STARTED = "startedAt";
     private static final String TITLE = "title";
-    /** How many series, of those that take the most, and viewings of one series, are told. */
+    /** How many series, of those that take the most, and viewings in one list, are told. */
     private static final int MOST = 25;
     private static final int VIEWINGS = 500;
 
@@ -121,15 +121,16 @@ public class LibraryStatistics {
     }
 
     /**
-     * Who watched a series and when, newest first.
+     * Who watched what and when, newest first.
      *
-     * @param title a title it has in Plex
+     * @param title a title the series has in Plex, or {@code null} for every series
      * @param from the first instant, or {@code null}
      * @param to the end, not included, or {@code null}
      * @return the viewings, {@value #VIEWINGS} at most
      */
     public List<Viewing> viewingsOf(String title, Instant from, Instant to) {
-        return mongo.find(Query.query(within(from, to).and(TITLE).in(sameSeries(title)))
+        Criteria asked = within(from, to);
+        return mongo.find(Query.query(title == null ? asked : asked.and(TITLE).in(sameSeries(title)))
                 .with(Sort.by(Sort.Direction.DESC, STARTED)).limit(VIEWINGS), Viewing.class);
     }
 

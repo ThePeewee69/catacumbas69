@@ -78,16 +78,17 @@ public class StatisticsController {
     }
 
     /**
-     * Who watched a series and when.
+     * Who watched what and when.
      *
-     * @param title a title it has in Plex
+     * @param title a title the series has in Plex; every series without it
      * @param from the first instant
      * @param to the end, not included
      * @return the viewings, newest first
      */
-    @Operation(summary = "Who watched a series and when")
+    @Operation(summary = "Who watched what and when")
     @GetMapping("/viewings")
-    public List<Viewing> viewings(@RequestParam String title, @RequestParam(required = false) Instant from,
+    public List<Viewing> viewings(@RequestParam(required = false) String title,
+                                  @RequestParam(required = false) Instant from,
                                   @RequestParam(required = false) Instant to) {
         return statistics.viewingsOf(title, from, to);
     }

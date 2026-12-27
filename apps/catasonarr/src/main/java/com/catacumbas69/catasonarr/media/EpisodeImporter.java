@@ -842,8 +842,9 @@ public class EpisodeImporter {
         Path root = Path.of(series.path());
         // Its name as found is kept for good (decision 177): the release's name of a file found is not known
         EpisodeFile file = new EpisodeFile(files.nextId(), series.id(), l.episodes.get(0).seasonNumber(),
-                l.episodeIds(), root.relativize(l.path).toString().replace('\\', '/'), l.size, clock.instant(),
-                l.sceneName, l.releaseGroup, l.quality, l.languages, l.mediaInfo, l.path.toString(), 0,
+                l.episodeIds(), root.relativize(l.path).toString().replace('\\', '/'), l.size,
+                FileDates.arrived(l.path, clock.instant()), l.sceneName, l.releaseGroup, l.quality, l.languages,
+                l.mediaInfo, l.path.toString(), 0,
                 l.info.releaseType().value(), false, 0);
         files.save(file);
         if (mode == Mode.FIX_MATCH) {

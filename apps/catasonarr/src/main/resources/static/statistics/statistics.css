@@ -164,7 +164,20 @@
   height: 100%;
 }
 
-.chart-slot:hover {
+button.chart-slot {
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+button.chart-slot[aria-expanded='true'] {
+  background: rgb(255 255 255 / 10%);
+}
+
+.chart-slot:hover,
+button.chart-slot:hover {
   background: rgb(255 255 255 / 5%);
 }
 
@@ -188,8 +201,8 @@
   white-space: nowrap;
 }
 
-/* The last one ends where the chart does */
-.chart-labels > span:last-child {
+/* With many, the last one ends where the chart does */
+.chart-labels.dense > span:last-child {
   justify-content: flex-end;
 }
 
@@ -314,5 +327,10 @@
 
   .chart-panel {
     padding: 0.9rem;
+  }
+
+  .viewings table :is(th, td) {
+    padding-inline: 0.35rem;
+    white-space: normal;
   }
 }

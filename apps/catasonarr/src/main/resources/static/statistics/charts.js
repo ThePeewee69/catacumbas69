@@ -179,7 +179,7 @@ function chartFrame(ticks, say, labels, plot) {
     ]),
     el(
       'div',
-      { className: 'chart-labels', 'aria-hidden': 'true' },
+      { className: labels.length > 12 ? 'chart-labels dense' : 'chart-labels', 'aria-hidden': 'true' },
       labels.map((l, i) => el('span', { textContent: (labels.length - 1 - i) % every ? '' : l })),
     ),
   ]);
@@ -198,30 +198,36 @@ function chartFrame(ticks, say, labels, plot) {
  * @param {number} [chart.unit] what the axis counts in
  * @param {boolean} [chart.whole] whether the values are whole numbers
  * @param {(part: object) => string} [chart.more] more to say of a part, on the pointer
+ * @param {(part: object) => void} [chart.open] what a click on a part with something in it does
  * @returns {HTMLElement} the chart
  */
-function columnChart({ title, bucket, parts, names, say, sayTick = say, unit = 1, whole = false, more = null }) {
+function columnChart(chart) {
+  const { title, bucket, parts, names, say, sayTick = say, unit = 1, whole = false, more = null, open = null } = chart;
   const ticks = axisTicks(Math.max(0, ...parts.flatMap((p) => p.values)), unit, whole);
   const top = ticks.at(-1);
   const plot = el(
     'div',
     { className: 'chart-columns' },
-    parts.map((p) =>
-      el(
-        'div',
+    parts.map((p) => {
+      const opens = open && p.values.some(Boolean);
+      const name = chartLabel(p.start, bucket, true);
+      return el(
+        opens ? 'button' : 'div',
         {
+          ...(opens ? { type: 'button', 'aria-label': name, 'aria-expanded': 'false', onclick: () => open(p) } : {}),
           className: 'chart-slot',
-          tip: `${chartLabel(p.start, bucket, true)}: ${p.values
+          'data-start': p.start,
+          tip: `${name}: ${p.values
             .map((v, i) => (names.length > 1 ? `${say(v)} ${names[i].toLowerCase()}` : say(v)))
-            .join(', ')}${more ? `, ${more(p)}` : ''}`,
+            .join(', ')}${more ? `, ${more(p)}` : ''}${opens ? '. Click for what was watched' : ''}`,
         },
         p.values.map((v, i) => {
           const column = el('i', { className: `chart-column chart-colour-${i + 1}` });
           column.style.height = `${(v / top) * 100}%`;
           return column;
         }),
-      ),
-    ),
+      );
+    }),
   );
   plot.style.setProperty('--columns', names.length);
   return el('figure', { className: 'chart', 'aria-label': title }, [

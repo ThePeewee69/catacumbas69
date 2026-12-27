@@ -4,11 +4,15 @@ import com.catacumbas69.catarr.model.Viewing;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -133,11 +137,29 @@ public class TautulliClient {
             Thread.currentThread().interrupt();
             throw new TautulliException("Tautulli: interrupted", false);
         } catch (IOException e) {
-            throw new TautulliException("Tautulli did not answer (" + e.getClass().getSimpleName() + ")", false);
+            throw new TautulliException(why(URI.create(url), e), false);
         } catch (IllegalArgumentException e) {
             throw new TautulliException("Not an address or a key Tautulli can have", false);
         }
         return data(answer);
+    }
+
+    /** Why it did not answer, as whoever typed the address can act on it. */
+    private static String why(URI address, IOException e) {
+        String host = address.getHost();
+        try {
+            InetAddress.getByName(host);
+        } catch (UnknownHostException unknown) {
+            return "No machine named " + host + " is known here" + (host.endsWith(".local")
+                    ? ": .local names only work between the computers of the house. Use its IP or a name in the DNS"
+                    : ": check the name, or use its IP");
+        }
+        if (e instanceof HttpTimeoutException) {
+            return "Tautulli did not answer in time at " + address.getAuthority() + ": a firewall, or another address?";
+        }
+        return e instanceof ConnectException ? "Nothing answers at " + address.getAuthority()
+                + ": is Tautulli running, and is the port right?"
+                : "Tautulli did not answer (" + e.getClass().getSimpleName() + ")";
     }
 
     private JsonNode data(HttpResponse<String> answer) {

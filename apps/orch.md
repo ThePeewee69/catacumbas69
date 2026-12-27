@@ -842,6 +842,10 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-27, what was watched in a month** (decision 221): in Statistics → Watched, a click on a column lists the
+  episodes watched then.
+- **2026-12-27, when a file arrived** (decision 220): a file found on the disk has the date it has there, not the day a
+  rescan found it; those already in the library are corrected once.
 - **2026-12-27, Recyclarr's web UI** (decision 219): `https://recyclarr.catacumbas69.com`, only through Dex; Recyclarr
   pinned at 9.3.0.
 - **2026-12-27, a summary of the history** (decision 218): History → *Everything* → *Summary* counts the changes by kind
@@ -3647,3 +3651,18 @@ Catasonarr (2026-11-21):
      `SSL_CERT_FILE`. The image is pinned, 9.3.0 (it was `:9`): Hugo is to choose when each app is updated, with
      Renovate, next. 9.3.0 brings the login's new callback, `/auth/oidc/callback`, and a security fix. The profiles are
      still changed in the repository: `recyclarr.yml` is mounted read-only.
+220. **When a file arrived.** In the first chart with Hugo's data the library grew from nothing to 12.6 TB in November,
+     when Catasonarr read it: a file found on the disk was given the day it was found. The growth before that was false
+     and, worse, a series no one ever watched would not have been *Unwatched* until a year after. Of the file's date,
+     the old Sonarr's database, or both, Hugo chose the file's date on the NAS. A file found by a rescan or matched
+     again has it from now on; one imported from a download keeps the day it was imported. Those already there are
+     corrected once, at the first start that reads the NAS (System → Tasks → *Correct the files' dates*; event
+     `episodefile.datesCorrected`, with how many). A date before 2000, or later than when the file was found, is not
+     believed. The *Added* of an episode and the Series page's order by the newest episode follow. A file copied without
+     its date still has the day of the copy. Also: Tautulli's test says when the name is not known, and that a `.local`
+     one does not work from meloes.
+221. **What was watched in a month.** Hugo asked to click a column of Statistics → *Watched* and see what it holds. Under
+     the chart comes one plain list, the newest first: the series and episode, when, and who; the newest 500 of a longer
+     one. The same column again, or *Close*, closes it; the tables of series and people under it keep the whole period.
+     `GET /api/v1/statistics/viewings` takes no `title` for every series. Films stay out of Catasonarr: Cataradarr will
+     show them the same way.

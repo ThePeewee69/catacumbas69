@@ -85,10 +85,13 @@ async function statisticsPage(tab, query) {
   );
   const views = { space: spaceView, watched: watchedView, unwatched: unwatchedView, downloads: downloadsView };
   const { controls, content } = await views[tab](query, tautulli);
+  const opened = document.querySelector('.chart-slot[aria-expanded="true"]')?.dataset.start;
   page.replaceChildren(
     activityHead(tabs, el('div', { className: 'toolbar statistics-toolbar' }, controls)),
     ...content,
   );
+  // Drawn again, what was open stays open
+  document.querySelector(`.chart-slot[aria-expanded][data-start="${opened}"]`)?.click();
   onChange = (change) => {
     if (['tautulli', 'statistics'].includes(change.entity) && !document.querySelector('dialog[open]')) {
       redraw(() => statisticsPage(tab, query));
@@ -187,7 +190,7 @@ async function spaceView(query) {
           }),
         ],
         estimated
-          ? `${s.recordedSince ? `Kept every day since ${chartDay(s.recordedSince).toLocaleDateString()}. Before that` : 'Until it has been kept for a day'}, it counts the files still here by when they arrived: those deleted since are not in it.`
+          ? `${s.recordedSince ? `Kept every day since ${chartDay(s.recordedSince).toLocaleDateString()}. Before that` : 'Until it has been kept for a day'}, it counts the files still here by the date they have on the disk: those deleted since are not in it.`
           : '',
       ),
       el('div', { className: 'chart-pair' }, [
@@ -233,6 +236,8 @@ async function watchedView(query, tautulli) {
   const day = (v) => (v ? new Date(changesInstant(v, 0)).toLocaleDateString() : '…');
   const options = from || to ? [['', `${day(from)} – ${day(to)}`], ...STAT_PERIODS] : STAT_PERIODS;
   const episodes = (n) => `${n.toLocaleString()} episode${n === 1 ? '' : 's'}`;
+  const list = el('div', { 'aria-live': 'polite' });
+  const show = (part) => partViewings(list, part, s);
   return {
     controls: [statisticsChoice('watched', 'period', options, from || to ? '' : period, 'Which viewings')],
     content: [
@@ -245,18 +250,24 @@ async function watchedView(query, tautulli) {
       ]),
       ...(w.viewings
         ? [
-            chartPanel(`Hours watched by ${s.bucket}`, [
-              columnChart({
-                title: `Hours watched by ${s.bucket}`,
-                bucket: s.bucket,
-                parts: w.parts.map((p) => ({ start: p.start, values: [p.seconds], viewings: p.viewings })),
-                names: ['Watched'],
-                say: hours,
-                sayTick: (v) => `${Number((v / HOUR).toFixed(1)).toLocaleString()} h`,
-                unit: HOUR,
-                more: (p) => episodes(p.viewings),
-              }),
-            ]),
+            chartPanel(
+              `Hours watched by ${s.bucket}`,
+              [
+                columnChart({
+                  title: `Hours watched by ${s.bucket}`,
+                  bucket: s.bucket,
+                  parts: w.parts.map((p) => ({ start: p.start, values: [p.seconds], viewings: p.viewings })),
+                  names: ['Watched'],
+                  say: hours,
+                  sayTick: (v) => `${Number((v / HOUR).toFixed(1)).toLocaleString()} h`,
+                  unit: HOUR,
+                  more: (p) => episodes(p.viewings),
+                  open: show,
+                }),
+              ],
+              `A click on a ${s.bucket} lists what was watched in it.`,
+            ),
+            list,
             el('div', { className: 'chart-pair' }, [
               chartPanel(
                 'Most watched series',
@@ -292,6 +303,84 @@ async function watchedView(query, tautulli) {
       }),
     ].filter(Boolean),
   };
+}
+
+/**
+ * What was watched in a day, a week or a month of the chart, under it: each episode, when and by whom, newest first.
+ * A second click on the same part closes it.
+ *
+ * @param {HTMLElement} list where it goes
+ * @param {{start: string, viewings: number}} part the part of the chart
+ * @param {object} shown what the page shows: bucket, from, to and watched
+ */
+async function partViewings(list, part, shown) {
+  const slots = [...document.querySelectorAll('.chart-slot[aria-expanded]')];
+  const slot = slots.find((s) => s.dataset.start === part.start);
+  const closes = !slot || slot.getAttribute('aria-expanded') === 'true';
+  slots.forEach((s) => s.setAttribute('aria-expanded', String(s === slot && !closes)));
+  if (closes) {
+    list.replaceChildren();
+    return;
+  }
+  const end = chartDay(part.start);
+  if (shown.bucket === 'month') {
+    end.setMonth(end.getMonth() + 1);
+  } else {
+    end.setDate(end.getDate() + (shown.bucket === 'week' ? 7 : 1));
+  }
+  // The first part and the last can be cut by the period
+  const from = new Date(Math.max(chartDay(part.start), new Date(shown.from))).toISOString();
+  const to = new Date(Math.min(end, new Date(shown.to))).toISOString();
+  let viewings;
+  try {
+    viewings = await api('GET', `/api/v1/statistics/viewings?${new URLSearchParams({ from, to })}`);
+  } catch (e) {
+    slot.setAttribute('aria-expanded', 'false');
+    list.replaceChildren();
+    toast(e.message, true);
+    return;
+  }
+  if (slot.getAttribute('aria-expanded') !== 'true') {
+    return; // Another part was clicked meanwhile
+  }
+  const ids = new Map(shown.watched.series.map((t) => [t.name, t.seriesId]));
+  const more = part.viewings > viewings.length ? `The newest ${viewings.length} of ${part.viewings}.` : '';
+  list.replaceChildren(
+    chartPanel(
+      `Watched: ${chartLabel(part.start, shown.bucket, true)}`,
+      [
+        el('div', { className: 'viewings' }, [
+          el('table', { className: 'activity' }, [
+            el('thead', {}, [
+              el(
+                'tr',
+                {},
+                ['Episode', 'When', 'Who'].map((h) => el('th', { scope: 'col', textContent: h })),
+              ),
+            ]),
+            el(
+              'tbody',
+              {},
+              viewings.map((v) =>
+                el('tr', {}, [
+                  el('td', {}, [
+                    ids.get(v.title)
+                      ? el('a', { href: `#/series/${ids.get(v.title)}`, textContent: v.title, tip: 'Open the series' })
+                      : v.title,
+                    ` ${episodeCode({ seasonNumber: v.season, episodeNumber: v.episode })} ${v.episodeTitle || ''}`,
+                  ]),
+                  el('td', { className: 'change-date', textContent: dateTime(v.startedAt) }),
+                  el('td', { textContent: v.person }),
+                ]),
+              ),
+            ),
+          ]),
+        ]),
+        button('Close', 'Close this list', () => slot.click()),
+      ],
+      more,
+    ),
+  );
 }
 
 /**

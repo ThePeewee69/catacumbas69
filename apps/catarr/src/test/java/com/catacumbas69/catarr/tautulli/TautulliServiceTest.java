@@ -108,6 +108,17 @@ class TautulliServiceTest {
     }
 
     @Test
+    void whenNothingAnswers_itSaysWhatToDo() {
+        TautulliService service = service();
+        String nowhere = url;
+        tautulli.stop(0);
+
+        assertThatThrownBy(() -> service.save(nowhere, KEY, "hugo")).hasMessageStartingWith("Nothing answers at 127");
+        assertThatThrownBy(() -> service.save("http://no-such-machine.local:8181", KEY, "hugo"))
+                .hasMessageContaining(".local names only work between the computers of the house");
+    }
+
+    @Test
     void theKeyKept_isNotSentToAnotherAddress() {
         kept();
         TautulliService service = service();
