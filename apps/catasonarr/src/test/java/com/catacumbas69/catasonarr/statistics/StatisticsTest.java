@@ -1,16 +1,21 @@
 package com.catacumbas69.catasonarr.statistics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.catacumbas69.catarr.model.Viewing;
+import com.catacumbas69.catarr.service.BadRequestException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.mongodb.core.query.Criteria;
 
 class StatisticsTest {
 
@@ -85,13 +90,26 @@ class StatisticsTest {
         assertThat(watched.series()).containsExactly(new WatchedUse.Tally(1, "Andor", 4800, 2, 2),
                 new WatchedUse.Tally(null, "Not here", 1000, 1, 1));
         assertThat(watched.people()).containsExactly(
-                new WatchedUse.Person("Ana", 3400, 2, 2, List.of(
+                new WatchedUse.Person("id:3", "Ana", 3400, 2, 2, List.of(
                         new WatchedUse.Show(1, "Andor", 2400, 1, Instant.parse("2026-12-01T20:00:00Z")),
                         new WatchedUse.Show(null, "Not here", 1000, 1, Instant.parse("2026-12-02T20:00:00Z")))),
-                new WatchedUse.Person("Rui", 2400, 1, 1, List.of(
+                new WatchedUse.Person("id:4", "Rui", 2400, 1, 1, List.of(
                         new WatchedUse.Show(1, "Andor", 2400, 1, Instant.parse("2026-11-01T20:00:00Z")))));
         assertThat(watched.parts()).hasSize(12)
                 .endsWith(new WatchedUse.Part(LocalDate.of(2026, 12, 1), 3400, 2));
+    }
+
+    @Test
+    void aPersonsViewings_areFoundByTautullisId_orByTheNameWhenThereIsNone() {
+        assertThat(WatchedUse.person(viewing(1, 3, "Ana", "Andor", "2026-12-01T20:00:00Z", 1))).isEqualTo("id:3");
+        assertThat(WatchedUse.person(viewing(1, 0, "Ana", "Andor", "2026-12-01T20:00:00Z", 1))).isEqualTo("name:Ana");
+        assertThat(LibraryStatistics.by(new Criteria(), "id:3").getCriteriaObject())
+                .isEqualTo(new Document("userId", 3L));
+        assertThat(LibraryStatistics.by(new Criteria(), "name:Ana").getCriteriaObject())
+                .isEqualTo(new Document("person", "Ana").append("userId",
+                        new Document("$in", Arrays.asList(null, 0L))));
+        assertThatThrownBy(() -> LibraryStatistics.by(new Criteria(), "id:Ana"))
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test

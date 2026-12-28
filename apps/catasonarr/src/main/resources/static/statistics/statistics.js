@@ -294,7 +294,7 @@ async function watchedView(query, tautulli) {
                       value: t.seconds,
                       text: hours(t.seconds),
                       tip: `${t.name}: ${hours(t.seconds)}, ${episodes(t.viewings)}, ${t.others} series. Click for which`,
-                      open: () => personDialog(t),
+                      open: () => personDialog(t, s.from, s.to),
                     })),
                   ),
                 ],
@@ -450,51 +450,109 @@ async function viewingsDialog(series, from, to) {
 }
 
 /**
- * The series a person watched in the page's time, the most watched first (orch.md decision 231).
+ * The series a person watched in the page's time, the most watched first (orch.md decision 231). A click on one lists
+ * under it the episodes that person watched (decision 232); a second one closes them.
  *
- * @param {{name: string, seconds: number, viewings: number, series: Array<object>}} person who, and each series
+ * @param {{key: string, name: string, seconds: number, viewings: number, series: Array<object>}} person who, and each
+ *   series
+ * @param {string} from the first instant
+ * @param {string} to the end
  */
-function personDialog(person) {
+function personDialog(person, from, to) {
   const cells = (tag, values) => values.map((v, i) => el(tag, { className: i ? 'change-date' : '' }, [v]));
+  const row = (s) => {
+    const name = el('button', {
+      type: 'button',
+      className: 'text-link',
+      'aria-expanded': 'false',
+      textContent: `▸ ${s.name}`,
+    });
+    const inside = el('td', { colSpan: 4 });
+    const under = el('tr', { className: 'person-episodes', hidden: true }, [inside]);
+    // The name's click, and Enter on it, come up to the row
+    const line = el(
+      'tr',
+      {
+        className: 'opens',
+        tip: `The episodes ${person.name} watched`,
+        onclick: async () => {
+          under.hidden = !under.hidden;
+          name.setAttribute('aria-expanded', String(!under.hidden));
+          name.textContent = `${under.hidden ? '▸' : '▾'} ${s.name}`;
+          if (under.hidden || inside.hasChildNodes()) {
+            return;
+          }
+          inside.replaceChildren(el('span', { className: 'muted', textContent: 'Reading…' }));
+          try {
+            inside.replaceChildren(...(await personEpisodes(person, s, from, to, () => dialog.close())));
+          } catch (e) {
+            inside.replaceChildren();
+            line.click();
+            toast(e.message, true);
+          }
+        },
+      },
+      cells('td', [name, hours(s.seconds), s.viewings.toLocaleString(), dateTime(s.last)]),
+    );
+    return [line, under];
+  };
   const dialog = modal(
     person.name,
     [
       el('p', {
         className: 'muted small',
-        textContent: `${hours(person.seconds)}, ${person.viewings.toLocaleString()} episode${person.viewings === 1 ? '' : 's'}, ${person.series.length} series.`,
+        textContent: `${hours(person.seconds)}, ${person.viewings.toLocaleString()} episode${person.viewings === 1 ? '' : 's'}, ${person.series.length} series. A click on a series lists the episodes.`,
       }),
       el('div', { className: 'viewings' }, [
         el('table', { className: 'activity' }, [
           el('thead', {}, [el('tr', {}, cells('th', ['Series', 'Watched', 'Episodes', 'Last']))]),
-          el(
-            'tbody',
-            {},
-            person.series.map((s) =>
-              el(
-                'tr',
-                {},
-                cells('td', [
-                  s.seriesId
-                    ? el('a', {
-                        href: `#/series/${s.seriesId}`,
-                        textContent: s.name,
-                        tip: 'Open the series',
-                        onclick: () => dialog.close(),
-                      })
-                    : s.name,
-                  hours(s.seconds),
-                  s.viewings.toLocaleString(),
-                  dateTime(s.last),
-                ]),
-              ),
-            ),
-          ),
+          el('tbody', {}, person.series.flatMap(row)),
         ]),
       ]),
       el('div', { className: 'toolbar' }, [button('Close', 'Close this window', () => dialog.close())]),
     ],
     'wide',
   );
+}
+
+/**
+ * The episodes of a series that a person watched, newest first.
+ *
+ * @param {{key: string}} person who
+ * @param {{name: string, seriesId: number|null}} series which
+ * @param {string} from the first instant
+ * @param {string} to the end
+ * @param {() => void} close closes the window, when the series' page is opened
+ * @returns {Promise<Array<Node>>} the list and what follows it
+ */
+async function personEpisodes(person, series, from, to, close) {
+  const asked = new URLSearchParams({ title: series.name, person: person.key, from, to });
+  const viewings = await api('GET', `/api/v1/statistics/viewings?${asked}`);
+  return [
+    el(
+      'ul',
+      {},
+      viewings.map((v) =>
+        el('li', {}, [
+          el('span', {
+            textContent: `${episodeCode({ seasonNumber: v.season, episodeNumber: v.episode })} ${v.episodeTitle || ''}`,
+          }),
+          el('span', { className: 'muted', textContent: `${dateTime(v.startedAt)} · ${hours(v.seconds)}` }),
+        ]),
+      ),
+    ),
+    viewings.length < series.viewings
+      ? el('p', { className: 'muted small', textContent: `The newest ${viewings.length} of ${series.viewings}.` })
+      : null,
+    series.seriesId
+      ? el('a', {
+          href: `#/series/${series.seriesId}`,
+          textContent: 'Open the series',
+          tip: 'Its page',
+          onclick: close,
+        })
+      : null,
+  ].filter(Boolean);
 }
 
 /**

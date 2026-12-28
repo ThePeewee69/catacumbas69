@@ -19,6 +19,10 @@ import java.util.function.Function;
  */
 public final class WatchedUse {
 
+    /** What a person's key starts with: Tautulli's id, or only a name. */
+    static final String ID = "id:";
+    static final String NAME = "name:";
+
     private WatchedUse() {
     }
 
@@ -47,13 +51,14 @@ public final class WatchedUse {
     /**
      * How much a person watched, and of what.
      *
+     * @param key who it is, e.g. {@code id:3}
      * @param name the person's name
      * @param seconds how long
      * @param viewings how many episodes
      * @param others how many series
      * @param series each of them, the most watched first (orch.md decision 231)
      */
-    public record Person(String name, long seconds, int viewings, int others, List<Show> series) {
+    public record Person(String key, String name, long seconds, int viewings, int others, List<Show> series) {
     }
 
     /**
@@ -138,7 +143,7 @@ public final class WatchedUse {
         }
         return new Watched(seconds, count, parts.entrySet().stream()
                 .map(e -> new Part(e.getKey(), e.getValue()[0], (int) e.getValue()[1])).toList(), sorted(series),
-                people.entrySet().stream().map(e -> e.getValue().person(shows.get(e.getKey()).values()))
+                people.entrySet().stream().map(e -> e.getValue().person(e.getKey(), shows.get(e.getKey()).values()))
                         .sorted(Comparator.comparingLong(Person::seconds).reversed().thenComparing(Person::name))
                         .toList());
     }
@@ -200,9 +205,14 @@ public final class WatchedUse {
         return a.at().isAfter(b.at()) ? a : b;
     }
 
-    /** Two people can have the same name; one can change theirs. */
-    private static String person(Viewing v) {
-        return v.userId() == null || v.userId() == 0 ? v.person() : String.valueOf(v.userId());
+    /**
+     * Who watched something. Two people can have the same name; one can change theirs.
+     *
+     * @param v the viewing
+     * @return Tautulli's id of the person, or the name when it has none, e.g. {@code id:3}, {@code name:Ana}
+     */
+    static String person(Viewing v) {
+        return v.userId() == null || v.userId() == 0 ? NAME + v.person() : ID + v.userId();
     }
 
     private static List<Tally> sorted(Map<String, Sum> sums) {
@@ -232,8 +242,8 @@ public final class WatchedUse {
             last = v.startedAt().isAfter(last) ? v.startedAt() : last;
         }
 
-        Person person(Collection<Sum> shows) {
-            return new Person(name, seconds, viewings, others.size(), shows.stream()
+        Person person(String key, Collection<Sum> shows) {
+            return new Person(key, name, seconds, viewings, others.size(), shows.stream()
                     .map(s -> new Show(s.seriesId, s.name, s.seconds, s.viewings, s.last))
                     .sorted(Comparator.comparingLong(Show::seconds).reversed().thenComparing(Show::name)).toList());
         }

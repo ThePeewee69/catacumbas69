@@ -299,6 +299,7 @@ button.chart-slot:hover {
   background: rgb(255 255 255 / 5%);
 }
 
+.viewings tr.opens,
 .bar-row.opens {
   cursor: pointer;
 }
@@ -341,6 +342,30 @@ button.chart-slot:hover {
 
 .viewings table {
   width: 100%;
+}
+
+/* What a person watched of a series, under it */
+.viewings .text-link {
+  text-align: left;
+}
+
+.person-episodes > td {
+  padding-left: 2rem;
+  background: rgb(0 0 0 / 15%);
+}
+
+.person-episodes ul {
+  padding: 0;
+  margin: 0 0 0.5rem;
+  list-style: none;
+}
+
+.person-episodes li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  justify-content: space-between;
+  padding: 0.2rem 0;
 }
 
 .summary-total {

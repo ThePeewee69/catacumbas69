@@ -842,6 +842,7 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-28, and a click on one of them, its episodes** (decision 232).
 - **2026-12-28, a click on a person lists the series they watched** (decision 231).
 - **2026-12-28, the last point of a line says its value** (decision 230).
 - **2026-12-28, the year under the charts** (decision 229).
@@ -3749,3 +3750,7 @@ Catasonarr (2026-11-21):
      the page's time, the most watched first: hours, episodes, when the last one was started, and a link to those in the
      library. They come with `GET /api/v1/statistics/watched` (`people[].series`), counted over every viewing, not
      cut at 500 as `/viewings` is. In the lists of bars, a click anywhere on the row opens it, not only on the name.
+232. **The episodes a person watched of a series**, asked for by Hugo: in the window of decision 231, a click on a series
+     lists under it the episodes that person watched, newest first, with when and for how long, and the link to the
+     series' page, which the name was before. `GET /api/v1/statistics/viewings` takes `person`, a `key` of `people` in
+     `/watched`: `id:` and Tautulli's id, or `name:` and the name when it has none, as two people can have the same name.

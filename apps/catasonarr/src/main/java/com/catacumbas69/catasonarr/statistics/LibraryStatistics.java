@@ -1,6 +1,7 @@
 package com.catacumbas69.catasonarr.statistics;
 
 import com.catacumbas69.catarr.model.Viewing;
+import com.catacumbas69.catarr.service.BadRequestException;
 import com.catacumbas69.catarr.service.CatarrEvents;
 import com.catacumbas69.catasonarr.decision.Library;
 import com.catacumbas69.catasonarr.model.Series;
@@ -124,12 +125,16 @@ public class LibraryStatistics {
      * Who watched what and when, newest first.
      *
      * @param title a title the series has in Plex, or {@code null} for every series
+     * @param person only this person's, as {@link WatchedUse.Person#key()}, or {@code null} for everyone's
      * @param from the first instant, or {@code null}
      * @param to the end, not included, or {@code null}
      * @return the viewings, {@value #VIEWINGS} at most
      */
-    public List<Viewing> viewingsOf(String title, Instant from, Instant to) {
+    public List<Viewing> viewingsOf(String title, String person, Instant from, Instant to) {
         Criteria asked = within(from, to);
+        if (person != null) {
+            asked = by(asked, person);
+        }
         return mongo.find(Query.query(title == null ? asked : asked.and(TITLE).in(sameSeries(title)))
                 .with(Sort.by(Sort.Direction.DESC, STARTED)).limit(VIEWINGS), Viewing.class);
     }
@@ -254,6 +259,23 @@ public class LibraryStatistics {
         Integer id = WatchedUse.only(finder.find(title));
         return id == null ? List.of(title)
                 : titlesWatched().stream().filter(t -> Objects.equals(id, WatchedUse.only(finder.find(t)))).toList();
+    }
+
+    /**
+     * Only a person's viewings.
+     *
+     * @param c the viewings so far
+     * @param person who, as {@link WatchedUse#person} says
+     * @return with the person's name, or Tautulli's id
+     */
+    static Criteria by(Criteria c, String person) {
+        if (person.startsWith(WatchedUse.NAME)) {
+            return c.and("person").is(person.substring(WatchedUse.NAME.length())).and("userId").in(null, 0L);
+        }
+        if (!person.matches(WatchedUse.ID + "\\d{1,18}")) {
+            throw new BadRequestException("person", "Not a person's key: id:3 or name:Ana");
+        }
+        return c.and("userId").is(Long.valueOf(person.substring(WatchedUse.ID.length())));
     }
 
     private static Criteria within(Instant from, Instant to) {
