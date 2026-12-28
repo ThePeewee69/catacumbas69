@@ -6,7 +6,7 @@ metadata:
 spec:
   members: 3
   type: ReplicaSet
-  version: "7.0.0"
+  version: "7.0.50"
   security:
     authentication:
       modes: ["SCRAM"]
