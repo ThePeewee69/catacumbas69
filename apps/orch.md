@@ -842,6 +842,7 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-28, Pulsar's volume was full** (decision 225): from 10 to 50 GB, and two alerts that would have told.
 - **2026-12-27, System → History has *Refresh*** (decision 224).
 - **2026-12-27, what Recyclarr changed** (decision 223): its changes are told as Recyclarr's, with a choice of their own
   in Activity → History → Everything.
@@ -3696,3 +3697,12 @@ Catasonarr (2026-11-21):
      that changed nothing says *Nothing changed*, as a sync that finds everything as in `recyclarr.yml` only reads.
 224. **A Refresh in System → History**, asked for by Hugo, as the one in Activity → History (decision 214): the runs read
      again with the same filters and page. The first page still updates by itself when a run ends.
+225. **Pulsar's volume was full.** On 2026-12-28 the apps could not send: *Not enough non-faulty bookies available*. The
+     10 GB volume was full, so the bookie had stopped writing, by its files since 24 December, 10:45. The topics held
+     1.8 GB; 6.2 GB were BookKeeper's **journals**, which keep 5 old files of up to 2 GB each. (a) The volume is
+     **50 GB** (Hugo; 148 GB were free on meloes), enlarged while running, and Pulsar wrote again without a restart.
+     (b) The journals stay as they are (Hugo): at most about 12 GB. (c) `catasonarr/pages`, the biggest topic, keeps
+     its 7 days (Hugo). (d) **No alert had come**: `PulsarStorageFailing` counts failed writes, and there were none, as
+     no ledger could be opened. New: `CatacumbasMessagesNotSent` (critical: an app gave messages up) and
+     `VolumeNearlyFull` (warning: any volume on meloes' disk over 80 % for 15 minutes). (e) What the apps gave up is
+     not in the audit, only in their logs.

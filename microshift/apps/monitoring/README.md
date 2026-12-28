@@ -37,7 +37,8 @@ manager, the scheduler, etcd and kube-proxy (disabled in the values, with their 
 
 Prometheus evaluates the chart's rules and ours, `catacumbas69-alerts.yaml` (Catavigia's checks before it was
 removed): `PulsarDeadLetters`, `PulsarBacklog` (above 10 000), `CataponteBridgeFailed`, `CatacumbasConsumerPaused`, `CatacumbasConnectionDown` (a connection of an app down for 15 min, orch.md decision 191)
-(warning) and `CatacumbasServiceDown`, `PulsarBrokerDown`, `PulsarStorageFailing`, `MongoDBNoMajority` (critical;
+(warning) and `CatacumbasServiceDown`, `PulsarBrokerDown`, `PulsarStorageFailing`, `CatacumbasMessagesNotSent` (an app gave up
+sending events, decision 225), `MongoDBNoMajority` (critical;
 only StatefulSets with members, as the operator's `catacumbas69-arb` has 0 when there are no arbiters, decision 159),
 each after 2 minutes in a row; and Catasonarr's (orch.md decision 157), from its own metrics:
 `CatasonarrDownloadClientDown` (critical, 10 min), `CatasonarrIndexersFailing` (no indexer usable, 30 min),
@@ -46,7 +47,8 @@ an unknown series; decision 197), `CatasonarrTaskFailing` (3 failed runs in a ro
 (12 h in Activity → *Stalled*, which tells why and offers *Force resume* or *Replace…*, decision 197) and `CatasonarrFilesFoundOnDisk` (files a
 rescan found that Catasonarr did not import; at once, for an hour, decision 160), warnings; and the backup's (decision
 169): `BackupFailed` (the newest backup of meloes failed or never ended, from Catapulsar, 5 min) and `BackupTooOld`
-(no scheduled backup completed in 26 h, from kube-state-metrics, so it fires with Catapulsar down), warnings. **Alertmanager** (`prometheus-kube-prometheus-alertmanager:9093`, inside the
+(no scheduled backup completed in 26 h, from kube-state-metrics, so it fires with Catapulsar down), warnings; and `VolumeNearlyFull` (a
+volume on meloes' disk over 80 % for 15 min, decision 225), a warning. **Alertmanager** (`prometheus-kube-prometheus-alertmanager:9093`, inside the
 cluster only, 1 Gi for its silences) holds those firing and sends them nowhere (the chart's receiver `null`).
 They are seen in **Grafana → Alerting → Alert rules** (the Prometheus datasource) and **Alert groups** (the
 Alertmanager datasource the chart adds), and counted by Catapulsar's 🔔, which opens Grafana's list. A rule is

@@ -109,6 +109,38 @@ spec:
           annotations:
             summary: "Pulsar cannot write in {{ $labels.namespace }}"
             description: "Writes to the storage (BookKeeper) fail: messages are not being stored."
+        # What PulsarStorageFailing does not see (orch.md decision 225): a broker that answers but refuses the topics,
+        # as with its volume full, has no failed write to count. The apps do: they gave these messages up
+        - alert: CatacumbasMessagesNotSent
+          expr: sum by (topic) (increase(catacommons_messages_total{outcome="failed"}[15m])) > 0
+          for: 2m
+          labels:
+            severity: critical
+            source: catacumbas69
+          annotations:
+            summary: "Messages not sent to {{ $labels.topic }}"
+            description: >-
+              An app gave up sending {{ $value | printf "%.0f" }} message(s) in 15 minutes, after its retries: they are
+              not in the audit, only in the app's log ("Message NOT sent"). Look at Pulsar and at its volume first.
+        # Only the volumes on meloes' own disk (TopoLVM): one of the NAS would tell the whole NAS's space
+        - alert: VolumeNearlyFull
+          expr: |
+            max by (namespace, persistentvolumeclaim) (
+              kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes
+            )
+              * on (namespace, persistentvolumeclaim) group_left()
+            max by (namespace, persistentvolumeclaim) (
+              kube_persistentvolumeclaim_info{storageclass="topolvm-provisioner"}
+            ) > 0.8
+          for: 15m
+          labels:
+            severity: warning
+            source: catacumbas69
+          annotations:
+            summary: "Volume {{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full"
+            description: >-
+              In the namespace {{ $labels.namespace }}. Full, its app stops writing. Make it bigger in its manifest (it
+              can only grow; `sudo vgs` on meloes tells what is free) or free some space.
         # Only StatefulSets with members (orch.md decision 159): the operator always makes catacumbas69-arb for the
         # arbiters, with 0 replicas when there are none, and 0 ready of 0 wanted is not a lost majority
         - alert: MongoDBNoMajority
