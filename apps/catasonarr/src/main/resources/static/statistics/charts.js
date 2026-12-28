@@ -80,17 +80,37 @@ function chartDay(day) {
 function chartLabel(day, bucket, whole = false) {
   const date = chartDay(day);
   if (bucket === 'month') {
-    const january = date.getMonth() === 0;
-    return whole
-      ? date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
-      : january
-        ? String(date.getFullYear())
-        : date.toLocaleDateString(undefined, { month: 'short' });
+    return date.toLocaleDateString(undefined, whole ? { month: 'long', year: 'numeric' } : { month: 'short' });
   }
   if (whole) {
     return `${bucket === 'week' ? 'Week of ' : ''}${date.toLocaleDateString()}`;
   }
   return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/**
+ * What is written under a chart's parts: only as many as fit, counted from the last, and the year under the first of each
+ * year (orch.md decision 229). Months go in steps that fall on the same ones every year.
+ *
+ * @param {Array<string>} starts the day each part starts on, oldest first
+ * @param {string} bucket day, week or month
+ * @returns {Array<{text: string, year: string}>} for each part; empty where nothing is written
+ */
+function chartLabels(starts, bucket) {
+  const fit = Math.ceil(starts.length / (window.innerWidth <= 768 ? 5 : 12));
+  const every = bucket === 'month' ? [1, 2, 3, 6].find((n) => n >= fit) || Math.ceil(fit / 12) * 12 : fit;
+  const thisYear = String(new Date().getFullYear());
+  const years = starts.some((s) => s.slice(0, 4) !== thisYear);
+  let told = '';
+  return starts.map((start, i) => {
+    if ((starts.length - 1 - i) % every) {
+      return { text: '', year: '' };
+    }
+    const year = start.slice(0, 4);
+    const tell = years && year !== told;
+    told = year;
+    return { text: chartLabel(start, bucket), year: tell ? year : '' };
+  });
 }
 
 /**
@@ -152,13 +172,12 @@ function chartTable(headings, rows) {
  *
  * @param {Array<number>} ticks the axis' values
  * @param {(value: number) => string} say a value in words
- * @param {Array<string>} labels under each part
+ * @param {Array<{text: string, year: string}>} labels under each part
  * @param {HTMLElement} plot what is drawn, over the lines
  * @returns {HTMLElement} the frame
  */
 function chartFrame(ticks, say, labels, plot) {
   const top = ticks.at(-1);
-  const every = Math.ceil(labels.length / (window.innerWidth <= 768 ? 5 : 12));
   return el('div', { className: 'chart-frame' }, [
     el(
       'div',
@@ -180,7 +199,12 @@ function chartFrame(ticks, say, labels, plot) {
     el(
       'div',
       { className: labels.length > 12 ? 'chart-labels dense' : 'chart-labels', 'aria-hidden': 'true' },
-      labels.map((l, i) => el('span', { textContent: (labels.length - 1 - i) % every ? '' : l })),
+      labels.map((l) =>
+        el('span', {}, [
+          el('span', { textContent: l.text }),
+          l.year ? el('span', { className: 'chart-year', textContent: l.year }) : null,
+        ]),
+      ),
     ),
   ]);
 }
@@ -235,7 +259,10 @@ function columnChart(chart) {
     chartFrame(
       ticks,
       sayTick,
-      parts.map((p) => chartLabel(p.start, bucket)),
+      chartLabels(
+        parts.map((p) => p.start),
+        bucket,
+      ),
       plot,
     ),
     chartTable(
@@ -292,7 +319,10 @@ function lineChart({ title, name, bucket, points, say, sayTick, unit }) {
     chartFrame(
       ticks,
       sayTick,
-      points.map((p) => chartLabel(p.start, bucket)),
+      chartLabels(
+        points.map((p) => p.start),
+        bucket,
+      ),
       el('div', { className: 'chart-over' }, [svg, slots]),
     ),
     chartTable(

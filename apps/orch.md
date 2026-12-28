@@ -842,6 +842,7 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-28, the year under the charts** (decision 229).
 - **2026-12-28, the histories' filters in one button, on one row** (decision 228).
 - **2026-12-28, one connection check an hour, not hundreds** (decision 227): 415,000 of the 468,000 events lost while
   Pulsar was stopped were these.
@@ -3734,3 +3735,8 @@ Catasonarr (2026-11-21):
      pages are frozen is in its tip. (c) The row never wraps on a computer: the search narrows first, then the chips are cut
      short, and the count stays on the button. On a phone the chips have a line of their own.
      `core/filters.js` holds the panel, for any list to use.
+229. **The year under the charts**, asked for by Hugo: *How it grew* over many years said Sep, Jun, Mar, Dec and no year,
+     which was only told in January, and January was seldom among the months written. The year is now on a second line
+     under the first label of each year, when the chart is not all in this year, in every chart (Statistics and the
+     history's Summary). Months are written in steps of 1, 2, 3, 6 or whole years, so over many years it is the same
+     month each time, that of the last point.

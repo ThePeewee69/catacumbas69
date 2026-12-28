@@ -196,14 +196,19 @@ button.chart-slot:hover {
 .chart-labels > span {
   display: flex;
   flex: 1 1 0;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
   min-width: 0;
   white-space: nowrap;
 }
 
+.chart-year {
+  font-weight: 600;
+}
+
 /* With many, the last one ends where the chart does */
 .chart-labels.dense > span:last-child {
-  justify-content: flex-end;
+  align-items: flex-end;
 }
 
 .chart-over svg {

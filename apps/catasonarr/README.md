@@ -621,7 +621,7 @@ what they call back: `route()`, `onApiWrite(path)`, `dateTime()` and `openRows()
 | `calendar/` | The calendar (`calendar.js`) and its month, week and agenda (`views.js`) |
 | `wanted/` | Missing and Cutoff unmet (`wanted.js`), Upgrading (`upgrading.js`) |
 | `activity/` | The queue, the history (`history.js`; everything Catasonarr did in `changes.js`, its counts in `summary.js`) and the blocklist |
-| `statistics/` | Statistics (`statistics.js`) and its charts, plain HTML and SVG (`charts.js`), which the history's summary uses too |
+| `statistics/` | Statistics (`statistics.js`) and its charts, plain HTML and SVG (`charts.js`; the year under the first label of each, decision 229), which the history's summary uses too |
 | `search/` | Interactive search |
 | `settings/` | Each settings tab in its file (`folders.js`: Media management → Folders; `nameformats.js`: File name formats, also a series' window); `settings.js` has the tabs and what they share |
 | `system/` | System → Tasks, its dashboard and Backups (the Library check, once Health, is in `series/check.js`); the badge of what runs is catarr's |
