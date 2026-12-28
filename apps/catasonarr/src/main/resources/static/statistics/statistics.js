@@ -184,7 +184,8 @@ async function spaceView(query) {
             name: 'Space used',
             bucket: s.bucket,
             points: growth,
-            say: bytes,
+            say: (v) =>
+              `${(v / unit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unitName}`,
             sayTick: (v) => `${Number((v / unit).toFixed(1)).toLocaleString()} ${unitName}`,
             unit,
           }),

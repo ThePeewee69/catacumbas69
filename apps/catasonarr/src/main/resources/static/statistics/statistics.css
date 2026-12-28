@@ -250,6 +250,26 @@ button.chart-slot:hover {
   opacity: 1;
 }
 
+/* The last point's value, over it, ending where the chart does */
+.chart-last {
+  position: absolute;
+  right: 0;
+  z-index: 1;
+  padding: 0 0.3rem;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--panel);
+  border-radius: 4px;
+  transform: translateY(-0.7rem);
+}
+
+.chart-last.under {
+  transform: translateY(calc(100% + 0.7rem));
+}
+
 .chart-table {
   margin-top: 0.75rem;
   font-size: 13px;

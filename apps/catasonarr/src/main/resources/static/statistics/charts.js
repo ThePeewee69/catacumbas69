@@ -273,7 +273,7 @@ function columnChart(chart) {
 }
 
 /**
- * A line over the time, with a light fill under it.
+ * A line over the time, with a light fill under it. The last point says its value (orch.md decision 230).
  *
  * @param {object} chart
  * @param {string} chart.title what it is, for a screen reader
@@ -304,6 +304,15 @@ function lineChart({ title, name, bucket, points, say, sayTick, unit }) {
     path.setAttribute('d', d);
     svg.append(path);
   });
+  const last = points.at(-1);
+  // Under the point when the line comes from above it, so that the value is not over the line
+  const under = points.length > 1 && points.at(-2).value > last?.value && last.value > top / 5;
+  const value = last
+    ? el('span', { className: under ? 'chart-last under' : 'chart-last', textContent: say(last.value) })
+    : null;
+  if (value) {
+    value.style.bottom = `${(last.value / top) * 100}%`;
+  }
   const slots = el(
     'div',
     { className: 'chart-columns' },
@@ -323,7 +332,7 @@ function lineChart({ title, name, bucket, points, say, sayTick, unit }) {
         points.map((p) => p.start),
         bucket,
       ),
-      el('div', { className: 'chart-over' }, [svg, slots]),
+      el('div', { className: 'chart-over' }, [svg, value, slots]),
     ),
     chartTable(
       ['', name],

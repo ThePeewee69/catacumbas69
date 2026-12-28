@@ -842,6 +842,7 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-28, the last point of a line says its value** (decision 230).
 - **2026-12-28, the year under the charts** (decision 229).
 - **2026-12-28, the histories' filters in one button, on one row** (decision 228).
 - **2026-12-28, one connection check an hour, not hundreds** (decision 227): 415,000 of the 468,000 events lost while
@@ -3740,3 +3741,6 @@ Catasonarr (2026-11-21):
      under the first label of each year, when the chart is not all in this year, in every chart (Statistics and the
      history's Summary). Months are written in steps of 1, 2, 3, 6 or whole years, so over many years it is the same
      month each time, that of the last point.
+230. **The last point says its value**, asked for by Hugo: *How it grew* has the space used now written at its dot, above
+     it, or under it when the line comes down to it. The chart's values, there, on the pointer and in its table, have
+     two decimals; the axis and the figures at the top stay as they were.
