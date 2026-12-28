@@ -21,7 +21,7 @@ spec:
         fsGroup: 1000150000
       initContainers:
         - name: conf-init
-          image: docker.io/apachepulsar/pulsar:4.2.6
+          image: docker.io/apachepulsar/pulsar:5.0.2
           command: ["/bin/sh", "/scripts/init.sh"]
           env:
             # true apaga /pulsar/data no próximo arranque (só se o bookie não arrancar); voltar a false a seguir
@@ -40,7 +40,7 @@ spec:
               mountPath: /scripts
       containers:
         - name: pulsar
-          image: docker.io/apachepulsar/pulsar:4.2.6
+          image: docker.io/apachepulsar/pulsar:5.0.2
           command: ["bin/pulsar"]
           args:
             - standalone
