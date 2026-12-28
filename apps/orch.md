@@ -3761,7 +3761,8 @@ Catasonarr (2026-11-21):
      clients, and a change reached Cataudit. It stays: 4.2 has no support since September 2026, 5.0 is long-term, and
      the settings Pulsar asks for to be able to go back were not made before its first start. The integration tests run
      against 5.0.2 too (decision 91). (b) The **registry** goes to 3.1.5 (decision 82): it has no configuration file of
-     ours, only `REGISTRY_STORAGE_DELETE_ENABLED` and its volume. (c) Limits in `renovate.json5` (Hugo): MongoDB one major
-     version at a time (`maxMajorIncrement`), and the backup's `alpine/k8s` between 1.34 and 1.36, a minor version from
+     ours, only `REGISTRY_STORAGE_DELETE_ENABLED` and its volume, where every image still was; and
+     `REGISTRY_LOG_LEVEL=info`, as the image comes set to debug, which now writes several long lines for every request,
+     the health checks' too. (c) Limits in `renovate.json5` (Hugo): MongoDB one major version at a time (`maxMajorIncrement`), and the backup's `alpine/k8s` between 1.34 and 1.36, a minor version from
      MicroShift 4.22's Kubernetes. The box that opens all of them cannot be taken out: the issue now begins by saying
      not to tick it.

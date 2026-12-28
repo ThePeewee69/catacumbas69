@@ -29,6 +29,9 @@ spec:
           env:
             - name: REGISTRY_STORAGE_DELETE_ENABLED
               value: "true"
+            # The image's own configuration says debug: since 3.x that writes every request's trace too
+            - name: REGISTRY_LOG_LEVEL
+              value: info
           volumeMounts:
             - name: data
               mountPath: /var/lib/registry
