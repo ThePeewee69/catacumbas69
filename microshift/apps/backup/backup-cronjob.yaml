@@ -36,7 +36,7 @@ spec:
             runAsUser: 0          # the files on the NAS, and the host's /etc
           initContainers:
             - name: start
-              image: docker.io/alpine/k8s:1.34.4
+              image: docker.io/alpine/k8s:1.36.8
               command: ["/bin/bash", "/steps/start.sh"]
               env:
                 - name: NAMESPACE
@@ -85,7 +85,7 @@ spec:
                 - name: backups
                   mountPath: /backups
             - name: cluster
-              image: docker.io/alpine/k8s:1.34.4
+              image: docker.io/alpine/k8s:1.36.8
               command: ["/bin/bash", "/steps/cluster.sh"]
               env:
                 - name: NAMESPACE
@@ -111,7 +111,7 @@ spec:
                 - name: backups
                   mountPath: /backups
             - name: host
-              image: docker.io/alpine/k8s:1.34.4
+              image: docker.io/alpine/k8s:1.36.8
               command: ["/bin/bash", "/steps/host.sh"]
               env:
                 - name: NAMESPACE
@@ -143,7 +143,7 @@ spec:
                   readOnly: true
           containers:
             - name: finish
-              image: docker.io/alpine/k8s:1.34.4
+              image: docker.io/alpine/k8s:1.36.8
               command: ["/bin/bash", "/steps/finish.sh"]
               env:
                 - name: NAMESPACE
