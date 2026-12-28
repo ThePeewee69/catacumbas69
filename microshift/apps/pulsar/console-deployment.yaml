@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: pulsar-admin-console
-          image: docker.io/datastax/pulsar-admin-console:2.2.0
+          image: docker.io/datastax/pulsar-admin-console:2.2.6
           imagePullPolicy: IfNotPresent
           ports:
             - name: web
