@@ -421,6 +421,25 @@ function changesMarks(f, off) {
 }
 
 /**
+ * The days chosen, for their chip.
+ *
+ * @param {string} from the first day, e.g. 2026-12-22, or empty
+ * @param {string} to the last, or empty
+ * @returns {string} e.g. 22/12 – 28/12, with the year when it is not this one; empty without either
+ */
+function changesDays(from, to) {
+  const day = (value) => {
+    const date = new Date(`${value}T00:00:00`);
+    const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+    return date.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year });
+  };
+  if (from && to) {
+    return from === to ? day(from) : `${day(from)} – ${day(to)}`;
+  }
+  return from ? `From ${day(from)}` : to ? `Up to ${day(to)}` : '';
+}
+
+/**
  * Everything Catasonarr did, newest first, a page at a time.
  *
  * @param {HTMLElement} tabs the activity's tabs
@@ -498,8 +517,8 @@ async function changesView(tabs, query) {
     if (f.page === 0) {
       newest = changesUntil(found.items);
     }
-    const asOf = f.page > 0 && f.until ? `, as of ${dateTime(f.until)}` : '';
-    paging.textContent = `Page ${f.page + 1} of ${last + 1} (${total}${asOf})`;
+    paging.textContent = `${f.page + 1} of ${last + 1} (${total.toLocaleString()})`;
+    paging.dataset.tip = f.page > 0 && f.until ? `Page and changes, as of ${dateTime(f.until)}` : 'Page and changes';
     previous.disabled = f.page <= 0;
     next.disabled = f.page >= last;
     list.replaceChildren(
@@ -521,6 +540,7 @@ async function changesView(tabs, query) {
     Object.assign(f, { page: 0, until: '', olderThan: '', newerThan: '' }, values);
     window.history.replaceState(null, '', changesHref(f));
     marks.replaceChildren(changesMarks(f, cleared));
+    filters.show();
     await draw();
   };
   const cleared = (values) => {
@@ -537,8 +557,8 @@ async function changesView(tabs, query) {
     await changed(n > 0 ? { page: n, until: f.until || newest, ...place } : {});
     window.scrollTo(0, 0);
   };
-  const previous = button('‹ Previous', 'The previous page', () => go(f.page - 1));
-  const next = button('Next ›', 'The next page', () => go(f.page + 1));
+  const previous = signButton('‹', 'The previous page', () => go(f.page - 1));
+  const next = signButton('›', 'The next page', () => go(f.page + 1));
   // Without days chosen, the summary is of the last 30 (orch.md decision 218)
   const summary = button('Summary', '', () => {
     if (!f.summary && !f.from && !f.to) {
@@ -585,18 +605,44 @@ async function changesView(tabs, query) {
   from.addEventListener('change', () => changed({ from: from.value }));
   to.addEventListener('change', () => changed({ to: to.value }));
   marks.append(changesMarks(f, cleared));
+  const picked = (field) => (field.value ? field.selectedOptions[0].textContent : '');
+  const filters = filterPanel('changes', 'Filter by what was changed, by whom and when', [
+    {
+      name: 'What',
+      control: kind,
+      shown: () => picked(kind),
+      clear: () => {
+        kind.value = '';
+        changed({ kind: [], background: '' });
+      },
+    },
+    {
+      name: 'Who',
+      control: who,
+      shown: () => picked(who),
+      clear: () => {
+        who.value = '';
+        changed({ who: '' });
+      },
+    },
+    {
+      name: 'Days',
+      control: el('span', { className: 'change-days' }, [from, '–', to]),
+      shown: () => changesDays(from.value, to.value),
+      clear: () => {
+        from.value = '';
+        to.value = '';
+        changed({ from: '', to: '' });
+      },
+    },
+  ]);
   page.replaceChildren(
     activityHead(
       tabs,
-      el('div', { className: 'toolbar changes-toolbar' }, [
+      el('div', { className: 'toolbar history-toolbar' }, [
         historyKindSelect('all'),
-        kind,
-        who,
         text,
-        el('span', { className: 'change-days' }, [from, '–', to]),
-        previous,
-        paging,
-        next,
+        ...filters.nodes,
         summary,
         historyRefresh(() => {
           // The later pages start again from the newest change, and everything is counted again
@@ -604,6 +650,9 @@ async function changesView(tabs, query) {
           total = -1;
           return draw();
         }),
+        previous,
+        paging,
+        next,
       ]),
     ),
     marks,

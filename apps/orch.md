@@ -842,6 +842,7 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-28, the histories' filters in one button, on one row** (decision 228).
 - **2026-12-28, one connection check an hour, not hundreds** (decision 227): 415,000 of the 468,000 events lost while
   Pulsar was stopped were these.
 - **2026-12-28, the events back in the audit, and the alerts by email** (decision 226).
@@ -3725,3 +3726,11 @@ Catasonarr (2026-11-21):
      to Pulsar's journals (decision 225). `ConnectionMonitor.untilNextHour` now takes the hour after in the last minute
      of an hour. It is in catacommons, so every app is rebuilt. Of the lost events only those that tell something are
      put back: not the checks, nor the runs of tasks, nor the import tries of a blocked download.
+228. **The histories' filters in one button**, asked for by Hugo: Activity → History wrapped to a second line. (a) What,
+     Who and Days are in a **Filters ▾** panel with how many are on, as on the Series page (decision 178), and each one on
+     is a chip whose × takes it off; the two date fields stay (Hugo). System → History has the same (Hugo): Kind, Outcome
+     and Task. The panel stays open while its choices redraw the list. (b) *Refresh*, *Previous* and *Next* are signs,
+     ⟳ ‹ ›, with their name in the tip and for screen readers, and the page is told as `2 of 3 (119)`; since when the
+     pages are frozen is in its tip. (c) The row never wraps on a computer: the search narrows first, then the chips are cut
+     short, and the count stays on the button. On a phone the chips have a line of their own.
+     `core/filters.js` holds the panel, for any list to use.

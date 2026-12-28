@@ -330,26 +330,48 @@ async function tasksHistoryView(tabs) {
     return node;
   };
   const pages = Math.max(1, Math.ceil(data.totalRecords / data.pageSize));
-  const toolbar = el('div', { className: 'toolbar' }, [
-    filter('kind', [['', 'Every kind'], ...TASK_KINDS.map(([k, n]) => [k, n])], 'Only this kind'),
-    filter('status', [['', 'Every status'], ...TASK_ENDED], 'Only this outcome'),
-    filter(
+  const row = (name, key, options, tip) => {
+    const control = filter(key, options, tip);
+    return {
+      name,
+      control,
+      shown: () => (control.value ? control.selectedOptions[0].textContent : ''),
+      clear: () => {
+        f[key] = '';
+        f.page = 1;
+        again();
+      },
+    };
+  };
+  const filters = filterPanel('runs', 'Filter by kind, outcome and task', [
+    row('Kind', 'kind', [['', 'Every kind'], ...TASK_KINDS.map(([k, n]) => [k, n])], 'Only this kind'),
+    row('Outcome', 'status', [['', 'Every status'], ...TASK_ENDED], 'Only this outcome'),
+    row(
+      'Task',
       'task',
       [['', 'Every task'], ...Object.entries(names).sort((a, b) => a[1].localeCompare(b[1]))],
       'Only this task',
     ),
-    el('span', { className: 'muted', textContent: `${data.totalRecords} runs · page ${data.page} of ${pages}` }),
-    button('Newer', 'The page before', () => {
-      f.page -= 1;
-      again();
-    }),
-    button('Older', 'The next page', () => {
-      f.page += 1;
-      again();
-    }),
-    historyRefresh(again),
   ]);
-  const [newer, older] = toolbar.querySelectorAll('button');
+  const newer = signButton('‹', 'The page before: newer runs', () => {
+    f.page -= 1;
+    again();
+  });
+  const older = signButton('›', 'The next page: older runs', () => {
+    f.page += 1;
+    again();
+  });
+  const toolbar = el('div', { className: 'toolbar history-toolbar' }, [
+    ...filters.nodes,
+    historyRefresh(again),
+    newer,
+    el('span', {
+      className: 'muted',
+      tip: 'Page and runs',
+      textContent: `${data.page} of ${pages} (${data.totalRecords.toLocaleString()})`,
+    }),
+    older,
+  ]);
   newer.disabled = f.page <= 1;
   older.disabled = f.page >= pages;
   page.replaceChildren(

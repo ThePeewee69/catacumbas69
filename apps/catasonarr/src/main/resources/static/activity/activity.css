@@ -263,14 +263,81 @@ dialog.import-anyway-dialog {
   color: var(--warning);
 }
 
-/* History → Everything: each change's details under it, and what the list is narrowed to (orch.md decision 213) */
-.changes-toolbar select,
-.changes-toolbar input[type='date'] {
+/* One row (orch.md decision 228): the filters in their panel, the chips cut short before anything wraps */
+.history-toolbar > * {
+  flex: none;
+}
+
+.history-toolbar > select {
   width: auto;
 }
 
-.changes-toolbar select {
-  max-width: 15rem;
+.history-toolbar > input.queue-text-filter {
+  flex: 1 1 8rem;
+  width: 8rem;
+  min-width: 8rem;
+  max-width: 16rem;
+}
+
+/* What follows goes to the right */
+.history-toolbar > .filter-chips {
+  flex: 0 1 auto;
+  margin-right: auto;
+}
+
+.history-toolbar > .toolbar-space {
+  flex: 1 1 0;
+}
+
+.sign-button {
+  min-width: 2.4rem;
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+
+@media (width > 768px) {
+  .history-toolbar {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (width <= 768px) {
+  .history-toolbar > .toolbar-space {
+    display: none;
+  }
+
+  .history-toolbar > .filter-chips:not(:empty) {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    order: 1;
+    mask-image: none;
+  }
+
+  .history-toolbar > .filter-chips:empty {
+    display: none;
+  }
+
+  .history-toolbar > input.queue-text-filter {
+    max-width: none;
+  }
+
+  .filters-panel[data-list] {
+    width: calc(100vw - 2rem);
+    min-width: 0;
+  }
+
+  .filters-panel[data-list] .form {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .filters-panel .change-days {
+    flex-wrap: wrap;
+  }
+}
+
+.filters-panel .change-days input {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .change-days {

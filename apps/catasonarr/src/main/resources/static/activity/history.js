@@ -23,7 +23,7 @@ const HISTORY_EVENTS = [
  * @returns {HTMLElement} the button
  */
 function historyRefresh(read) {
-  const again = button('Refresh', 'Read the list again now', async () => {
+  const again = signButton('⟳', 'Refresh: read the list again now', async () => {
     again.disabled = true;
     page.querySelector('table.activity tbody')?.classList.add('reordering');
     try {
@@ -203,16 +203,25 @@ async function historyView(tabs) {
     window.scrollTo(0, y);
   };
   thead.append(sortingHeadings(HISTORY_COLUMNS, order, 'history', sorted));
-  const toolbar = el('div', { className: 'toolbar' }, [
+  const previous = signButton('‹', 'The previous page', () => go(historyPageNumber - 1));
+  const next = signButton('›', 'The next page', () => go(historyPageNumber + 1));
+  previous.disabled = historyPageNumber <= 1;
+  next.disabled = historyPageNumber >= pages;
+  const toolbar = el('div', { className: 'toolbar history-toolbar' }, [
     historyKindSelect('files'),
     filter,
-    button('‹ Previous', 'The previous page', () => go(historyPageNumber - 1)),
-    el('span', { className: 'muted', textContent: `Page ${historyPageNumber} of ${pages} (${total})` }),
-    button('Next ›', 'The next page', () => go(historyPageNumber + 1)),
+    el('span', { className: 'toolbar-space' }),
     historyRefresh(async () => {
       historyAll = null;
       await historyView(tabs);
     }),
+    previous,
+    el('span', {
+      className: 'muted',
+      tip: 'Page and records',
+      textContent: `${historyPageNumber} of ${pages} (${total.toLocaleString()})`,
+    }),
+    next,
   ]);
   page.replaceChildren(
     activityHead(tabs, toolbar),
@@ -220,8 +229,6 @@ async function historyView(tabs) {
       ? el('table', { className: 'activity sticky-head' }, [thead, tbody])
       : el('p', { className: 'empty', textContent: 'No history yet.' }),
   );
-  page.querySelectorAll('.toolbar button')[0].disabled = historyPageNumber <= 1;
-  page.querySelectorAll('.toolbar button')[1].disabled = historyPageNumber >= pages;
   onChange = (change) => {
     if (['download', 'release', 'episodefile', 'blocklist'].includes(change.entity)) {
       historyAll = null; // read again, with what changed
