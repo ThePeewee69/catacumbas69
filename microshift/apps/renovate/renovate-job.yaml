@@ -12,7 +12,7 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   schedule: CRON_TZ=Europe/Lisbon 23 6 * * *
-  image: docker.io/renovate/renovate:45.56.2
+  image: docker.io/renovate/renovate:45.57.0
   provider:
     name: github
   secretRef: renovate-github   # RENOVATE_TOKEN (renovate-secret.sh)
