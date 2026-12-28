@@ -3,7 +3,7 @@
 # to Dex over HTTPS (the Bundle is in microshift/apps/tls).
 # Same namespace as cert-manager, which it needs: its webhook certificate is issued by cert-manager, so the first
 # syncs fail until cert-manager is up; the retry takes care of it.
-# AUTOMATED sync with prune and selfHeal, and targetRevision "*", like cert-manager.
+# AUTOMATED sync with prune and selfHeal; the chart's version is exact, and Renovate offers the new ones (decision 222).
 # Applied by the root Application microshift (microshift/bootstrap/microshift.yaml): commit and push.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -15,7 +15,7 @@ spec:
   source:
     repoURL: https://charts.jetstack.io
     chart: trust-manager
-    targetRevision: "*"
+    targetRevision: v0.26.0
     helm:
       values: |
         app:

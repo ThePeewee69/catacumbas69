@@ -55,6 +55,11 @@ staticClients:
     secret: "@RECYCLARR_SECRET@"
     redirectURIs:
       - https://recyclarr.catacumbas69.com/auth/oidc/callback
+  - id: renovate
+    name: Renovate
+    secret: "@RENOVATE_SECRET@"
+    redirectURIs:
+      - https://renovate.catacumbas69.com/auth/callback
 
 # Local users only, no upstream identity provider. One user, the admin of every app (decision 98)
 enablePasswordDB: true

@@ -1,0 +1,68 @@
+// What Renovate looks for in this repository, and what it may do (orch.md decision 222). It runs on meloes
+// (microshift/apps/renovate), once a day, and only looks at microshift/: K3s has Flux, the GitHub Actions have
+// Dependabot, and the apps' own images and Java dependencies are left out.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended'],
+  timezone: 'Europe/Lisbon',
+  includePaths: ['microshift/**'],
+  enabledManagers: ['argocd', 'kubernetes', 'custom.regex'],
+
+  // Nothing is opened on its own: each update waits in the issue Dependency Dashboard for its box to be ticked, and
+  // no pull request is ever merged by Renovate
+  dependencyDashboardApproval: true,
+  automerge: false,
+  // Three days old before it is told, where the registry says when a version came out (Docker Hub and the Helm
+  // charts; ghcr.io does not, so those are told at once)
+  minimumReleaseAge: '3 days',
+  minimumReleaseAgeBehaviour: 'timestamp-optional',
+  // Those ticked are all opened: the ticks are the limit
+  prHourlyLimit: 0,
+  prConcurrentLimit: 0,
+  // No push to a pull request only because main moved
+  rebaseWhen: 'conflicted',
+  semanticCommits: 'disabled',
+  // GitHub's alerts know neither images nor charts
+  vulnerabilityAlerts: { enabled: false },
+
+  argocd: { managerFilePatterns: ['/^microshift/argocd/.+\\.yaml$/'] },
+  kubernetes: { managerFilePatterns: ['/^microshift/apps/.+\\.yaml$/'] },
+  customManagers: [
+    {
+      // The version the MongoDB operator runs, which is no image: line of ours
+      customType: 'regex',
+      managerFilePatterns: ['/^microshift/apps/mongodb/mongodb-cluster\\.yaml$/'],
+      matchStrings: ['\\n  version: "(?<currentValue>[0-9.]+)"'],
+      depNameTemplate: 'mongodb/mongodb-community-server',
+      packageNameTemplate: 'docker.io/library/mongo',
+      datasourceTemplate: 'docker',
+    },
+  ],
+
+  packageRules: [
+    {
+      description: 'Our own images: apps/build/push.sh writes their versions',
+      matchPackageNames: ['registry.catacumbas69.com/**'],
+      enabled: false,
+    },
+    {
+      description: 'This repository itself, which the Applications read from main',
+      matchDatasources: ['git-tags'],
+      enabled: false,
+    },
+    {
+      description: 'The apiVersions of our manifests are no dependency to update',
+      matchDatasources: ['kubernetes-api'],
+      enabled: false,
+    },
+    {
+      description: 'The server and the tools of its backup go together',
+      matchPackageNames: ['docker.io/library/mongo'],
+      groupName: 'MongoDB',
+      prBodyNotes: [
+        '⚠ **MongoDB goes up one major version at a time** (7 → 8), with a backup first (microshift/apps/backup) \
+and `featureCompatibilityVersion` raised only once the new one works. The operator must know the new version too.',
+      ],
+    },
+  ],
+}

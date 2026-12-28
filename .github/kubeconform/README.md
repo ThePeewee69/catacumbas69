@@ -8,6 +8,7 @@ the workflow). The layout is the one kubeconform looks up: `<group>/<kind lowerc
 | Schema | Source |
 |---|---|
 | `route.openshift.io/route_v1.json` | `route/v1/zz_generated.crd-manifests/routes.crd.yaml` of [openshift/api](https://github.com/openshift/api), commit `f6e8a0876ff972521e8bf3bf687079e6511ac001` (2026-11-09) |
+| `renovate-operator.mogenius.com/renovatejob_v1alpha1.json` | `charts/renovate-operator/crd/renovate-operator.mogenius.com_renovatejobs.yaml` of [mogenius/renovate-operator](https://github.com/mogenius/renovate-operator), 7.2.0 (orch.md decision 222) |
 
 ## What they check
 

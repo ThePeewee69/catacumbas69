@@ -8,7 +8,7 @@
 function noticeWhos() {
   return [
     ['user', 'People', 'Changes made by someone signed in, on this page or another'],
-    ['apiKey', 'API keys', 'Changes sent with the API key: Prowlarr, Bazarr, Seerr, Homarr'],
+    ['apiKey', 'API keys', 'Changes sent with the API key: Prowlarr, Bazarr, Seerr, Homarr, Recyclarr'],
     ['app', APP.name, `Changes ${APP.name} makes on its own: its background runs, imports, refreshes`],
   ];
 }

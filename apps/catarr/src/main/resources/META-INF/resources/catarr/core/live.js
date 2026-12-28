@@ -39,7 +39,7 @@ function redraw(draw) {
  * Who made a change, as a person reads it.
  *
  * @param {string} [actor] a user, api-key@<address>, an address, or the application's id (APP.id)
- * @returns {string} e.g. "API key (10.0.0.5)"
+ * @returns {string} e.g. "API key (10.0.0.5)", or Recyclarr, which has a path of its own (orch.md decision 223)
  */
 function actorName(actor) {
   if (!actor) {
@@ -47,6 +47,9 @@ function actorName(actor) {
   }
   if (actor === APP.id) {
     return APP.name;
+  }
+  if (actor === 'api-key@recyclarr') {
+    return 'Recyclarr';
   }
   const key = actor.match(/^api-key@(.+)$/);
   return key ? `API key (${key[1]})` : actor;

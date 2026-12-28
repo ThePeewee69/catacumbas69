@@ -1,7 +1,7 @@
 # ArgoCD Application of Tempo on meloes (orch.md decision 104): the traces of the five apps (OpenTelemetry Java
 # agent → Alloy → Tempo) for 14 days, read in Grafana. One pod storing on its own PVC. The chart lives in
 # grafana-community/helm-charts.
-# AUTOMATED sync with prune and selfHeal, and targetRevision "*": it follows the newest chart on its own.
+# AUTOMATED sync with prune and selfHeal; the chart's version is exact, and Renovate offers the new ones (decision 222).
 # Applied by the root Application microshift (microshift/bootstrap/microshift.yaml): commit and push.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -13,7 +13,7 @@ spec:
   source:
     repoURL: https://grafana-community.github.io/helm-charts
     chart: tempo
-    targetRevision: "*"
+    targetRevision: 3.2.2
     helm:
       releaseName: tempo
       values: |

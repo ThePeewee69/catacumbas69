@@ -4,8 +4,8 @@ What catacumbas69 is built with and runs on, layer by layer: each technology, it
 The architecture is in [`orch.md`](orch.md) §1; why each choice was made is in its decisions and ADRs.
 
 **Keep it current (DOC-6):** a change that adds, removes or upgrades a technology updates this file in the same
-commit. A version written as **`*`** is not pinned: ArgoCD follows the newest chart on its own, and the version in
-brackets is the one seen running on the date given.
+commit. Every chart and image in `microshift/` has an exact version (decision 222): Renovate lists the new ones, and a merged
+pull request changes both the manifest and, by hand, this file.
 
 ## Apps (`apps/`)
 
@@ -55,7 +55,7 @@ brackets is the one seen running on the date given.
 | Pulsar Manager | v0.4.0 | `microshift/apps/pulsar/manager-deployment.yaml` | Pulsar's own web admin |
 | DataStax Pulsar Admin Console | 2.2.0 | `microshift/apps/pulsar/console-deployment.yaml` | Second Pulsar admin UI, with the WebSocket test client |
 | MongoDB | 7.0.0 (ReplicaSet, 3 members) | `version` in `microshift/apps/mongodb/mongodb-cluster.yaml` | Every app's data |
-| MongoDB Community Operator | `*` | `microshift/argocd/mongodb.yaml` | Runs the ReplicaSet, its users and their connection strings |
+| MongoDB Community Operator | chart 0.13.0 | `microshift/argocd/mongodb.yaml` | Runs the ReplicaSet, its users and their connection strings |
 | mongo-express | 1.0.0-alpha.4 | `microshift/apps/mongodb/mongo-express.yaml` | MongoDB's web UI (decision 101) |
 | MongoDB Database Tools (`mongodump`, `mongorestore`) | of the image `mongo:7.0` | `microshift/apps/backup/backup-cronjob.yaml` | The daily backup of every database, and its restore (decision 170) |
 
@@ -69,15 +69,17 @@ brackets is the one seen running on the date given.
 | Argo CD | v3.4.4 (`quay.io/argoproj/argocd`, seen on 2026-11-21) | installed by hand, not in git; its configuration is in `microshift/apps/argocd-config/` and the root Application in `microshift/bootstrap/microshift.yaml` | GitOps: every Application in `microshift/argocd/` |
 | Docker Registry | 2.8.3 | `microshift/apps/registry/registry-deployment.yaml` | The apps' images (`registry.catacumbas69.com`) |
 | alpine/k8s (kubectl, jq, curl, bash, busybox) | 1.34.4 | `microshift/apps/backup/backup-cronjob.yaml` | The backup's steps: Secrets, volumes through their pods, Catasonarr's backup, the host's files, run.json and the retention (decision 170) |
-| cert-manager | `*` | `microshift/argocd/cert-manager.yaml` | Our CA and the router's wildcard certificate (decision 97) |
-| trust-manager | `*` | `microshift/argocd/trust-manager.yaml` | The CA bundle (`catacumbas69-ca`) in the namespaces that need it |
-| Dex | `*` (2.46) | `microshift/argocd/dex.yaml` | OpenID Connect login for Catapulsar, Grafana and Argo CD (decision 98) |
+| cert-manager | v1.22.0 | `microshift/argocd/cert-manager.yaml` | Our CA and the router's wildcard certificate (decision 97) |
+| trust-manager | v0.26.0 | `microshift/argocd/trust-manager.yaml` | The CA bundle (`catacumbas69-ca`) in the namespaces that need it |
+| Dex | chart 0.26.0 | `microshift/argocd/dex.yaml` | OpenID Connect login for Catapulsar, Grafana and Argo CD (decision 98) |
 | kube-prometheus-stack (Prometheus Operator, Prometheus, Alertmanager, Grafana, kube-state-metrics, node-exporter) | chart 93.2.2 | `microshift/argocd/monitoring.yaml` | Metrics and dashboards (decision 90); the apps' alerts, `microshift/apps/monitoring/catacumbas69-alerts.yaml`, held by Alertmanager (no receiver) and seen in Grafana (decision 154) |
 | MongoDB data source for Grafana (haohanyang-mongodb-datasource, community, unsigned, Apache-2.0) | 0.5.0 | `GF_PLUGINS_PREINSTALL_SYNC` in `microshift/apps/monitoring/kube-prometheus-stack-values.yaml` | The audit dashboard reads Cataudit's collection as the read-only user `grafana-audit` (decision 159) |
-| Grafana Loki | `*` (chart 21.4.1, Loki 3.7.10 on 2026-11-20) | `microshift/argocd/loki.yaml` (grafana-community) | Every log of meloes, 30 days (decision 104) |
-| Grafana Tempo | `*` | `microshift/argocd/tempo.yaml` (grafana-community) | The apps' traces, 14 days (decision 104) |
-| Grafana Alloy | `*` (v1.22 on 2026-11-17) | `microshift/argocd/alloy.yaml` | Ships pod logs and the journal to Loki, traces to Tempo |
-| OpenTelemetry Java agent | `2` = newest 2.x (2.34.0 on 2026-11-20) | image tag in each app's Deployment (`autoinstrumentation-java:2`) | Traces of HTTP, MongoDB and Pulsar (OBS-11, decision 105) |
+| Grafana Loki | chart 22.8.0 | `microshift/argocd/loki.yaml` (grafana-community) | Every log of meloes, 30 days (decision 104) |
+| Grafana Tempo | chart 3.2.2 | `microshift/argocd/tempo.yaml` (grafana-community) | The apps' traces, 14 days (decision 104) |
+| Grafana Alloy | chart 1.17.0 | `microshift/argocd/alloy.yaml` | Ships pod logs and the journal to Loki, traces to Tempo |
+| OpenTelemetry Java agent | 2.34.0 | image tag in each app's Deployment (`autoinstrumentation-java`) | Traces of HTTP, MongoDB and Pulsar (OBS-11, decision 105) |
+| Renovate Operator (mogenius) | chart 7.2.0 | `microshift/argocd/renovate.yaml` | Runs Renovate every day and shows its runs, `renovate.catacumbas69.com` (decision 222) |
+| Renovate | 45.56.2 | `microshift/apps/renovate/renovate-job.yaml` | Finds new versions of the charts and images in `microshift/` and opens the pull requests asked for; configured in `renovate.json5` |
 | OpenTelemetry API | managed by Spring Boot | `apps/catasonarr/pom.xml` | Catasonarr's `X-Trace-Id` on every answer, filled by the agent, for the page's error card (decision 129) |
 
 ## Media apps (meloes)

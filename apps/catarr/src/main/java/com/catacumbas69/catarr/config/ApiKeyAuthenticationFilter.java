@@ -30,6 +30,12 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     /** The name of a request authenticated by the key, and so the actor of its events. */
     public static final String PRINCIPAL = "api-key";
 
+    /**
+     * The actor of what Recyclarr does, whatever its address (orch.md decision 223): still an API key for the notices'
+     * rules and the history's filter.
+     */
+    public static final String RECYCLARR = PRINCIPAL + "@recyclarr";
+
     private final byte[] key;
 
     /**

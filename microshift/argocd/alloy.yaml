@@ -6,7 +6,7 @@
 # Its configuration is microshift/apps/observability/config.alloy, in the ConfigMap alloy-config that the
 # Application observability makes; the chart's config reloader picks up changes without a restart.
 # Privileged (SCC in microshift/apps/observability): it reads root-owned files of the host, as the node-exporter.
-# AUTOMATED sync with prune and selfHeal, and targetRevision "*": it follows the newest chart on its own.
+# AUTOMATED sync with prune and selfHeal; the chart's version is exact, and Renovate offers the new ones (decision 222).
 # Applied by the root Application microshift (microshift/bootstrap/microshift.yaml): commit and push.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -18,7 +18,7 @@ spec:
   source:
     repoURL: https://grafana.github.io/helm-charts
     chart: alloy
-    targetRevision: "*"
+    targetRevision: 1.17.0
     helm:
       releaseName: alloy
       values: |

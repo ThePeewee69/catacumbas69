@@ -91,7 +91,7 @@ whole. Commit, push and Sync; the new ConfigMap restarts Recyclarr. Without it, 
 
 ### Every update
 
-Change the tag in `recyclarr/recyclarr-deployment.yaml` to the new release
-(<https://github.com/recyclarr/recyclarr/releases>), commit, push and Sync. Never to an older one: its state may have
-been migrated.
+Merge the pull request asked for in Renovate (orch.md decision 222), or change the tag in
+`recyclarr/recyclarr-deployment.yaml` to the new release (<https://github.com/recyclarr/recyclarr/releases>), commit and
+push; then Sync. Never to an older one: its state may have been migrated.
 

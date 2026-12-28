@@ -242,7 +242,7 @@ MongoDB (`catasonarr_notices`), so for every browser. Until changed, the command
 
 **Everything that happened** (decision 213): **Activity → History** has a choice, *Downloads and files* (Sonarr's
 history) or ***Everything***: every change Catasonarr made or was asked for, newest first, read from Cataudit, which
-keeps them for good. It is filtered by kind, who made it, text and days; ▸ opens all a change says (before and after,
+keeps them for good. It is filtered by kind, who made it (Recyclarr among them, decision 223), text and days; ▸ opens all a change says (before and after,
 a rescan's files not added with why), with links to all that came with it (the same tracking id), to only its series'
 changes and to the series. The scheduled tasks and the API keys' commands are left out until asked for. The filters are
 in the address; *Refresh* reads either list again (decision 214). The pages after the first stay as of the
@@ -327,7 +327,7 @@ Catasonarr over every page; the tabs, the buttons and the headings stay in place
 ring turns while something runs); a click shows each, with *Cancel* on a queued command, and a link to **System →
 Tasks**: **Now** (what runs, what waits, the next scheduled runs), **Scheduled** (each task's schedule, last run, what
 it did, next run; *Run now*; on/off; Recyclarr's sync read from Recyclarr), **History** (every run that ended, 7 days,
-by kind, outcome and task) and **Dashboard** (its four figures and sub-tabs fixed while the page scrolls; runs by hour
+by kind, outcome and task; *Refresh* reads it again) and **Dashboard** (its four figures and sub-tabs fixed while the page scrolls; runs by hour
 and by day, by kind, in sub-tabs: every run, only the failures, and without the scheduled tasks run every 10 minutes or
 more often; and **By task**, each task's runs, failures and times, decision 158). Every run is an event `task.*`. The scheduled tasks run
 one at a time, each again its time after its run ended, as `@Scheduled` ran them.

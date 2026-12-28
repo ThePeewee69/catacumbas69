@@ -39,6 +39,8 @@ the same commit.
 | **sub-tab** | A section inside a settings page (e.g. Media management → Quality profiles), kept at the top with its buttons; each page opens on the last one used in the browser (decision 150) |
 | **Recyclarr** | The tool that syncs quality profiles, sizes and the TRaSH Guides' custom formats from a YAML file into Sonarr; on meloes it syncs `recyclarr.yml` into Catasonarr every Sunday through `/recyclarr` (decision 152) |
 | **viewing** | An episode someone watched to its end in Plex, as Tautulli marks it; stopped and gone on with, it is still one (decision 217) |
+| **Renovate** | The tool that looks for new versions of the charts and images in `microshift/` every day and opens a pull request for each one asked for; run by the Renovate Operator on meloes (decision 222) |
+| **Dependency Dashboard** | The GitHub issue where Renovate lists the updates it found: a ticked box asks for that pull request (decision 222) |
 | **TRaSH Guides** | The community's guides for Sonarr and Radarr: custom formats (each with a `trash_id`), sizes and profiles, which Recyclarr applies (decision 152) |
 | **trash_id** | A custom format's id in the TRaSH Guides; recyclarr.yml names formats by it, and Catasonarr keeps it on each format it matched (decision 152) |
 | **recyclarr.yml** / **catasonarr.yml** | The repository's profile files (`microshift/apps/media/recyclarr/` and `microshift/apps/catacumbas69-apps/catasonarr/profiles/`): Recyclarr's (profiles, sizes, the guides' custom formats) and Catasonarr's own (the cap on each episode, the default profile, delay profiles, other sizes, own custom formats) (decision 152) |

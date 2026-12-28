@@ -347,6 +347,7 @@ async function tasksHistoryView(tabs) {
       f.page += 1;
       again();
     }),
+    historyRefresh(again),
   ]);
   const [newer, older] = toolbar.querySelectorAll('button');
   newer.disabled = f.page <= 1;

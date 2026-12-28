@@ -29,10 +29,10 @@ spec:
           type: RuntimeDefault
       initContainers:
         # The OpenTelemetry Java agent (orch.md decision 104), copied into a shared volume so the app's image stays as
-        # built. Tag 2: the newest 2.x, pulled again on every start
+        # built. One exact version, as every image (decision 222)
         - name: otel-agent
-          image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2
-          imagePullPolicy: Always
+          image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.34.0
+          imagePullPolicy: IfNotPresent
           command: ["cp", "/javaagent.jar", "/otel/javaagent.jar"]
           resources:
             requests:

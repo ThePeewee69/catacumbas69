@@ -22,14 +22,15 @@
 #   argocd/argocd-oidc                 clientSecret, read by ArgoCD through argocd-cm ($argocd-oidc:clientSecret)
 #   catacumbas69-apps/catasonarr-oidc  client-secret, read by Catasonarr (orch.md decision 109)
 #   media/recyclarr-oidc               client-secret, read by Recyclarr's web UI (orch.md decision 219)
+#   renovate/renovate-oidc             client-secret, read by the Renovate Operator's web UI (orch.md decision 222)
 set -euo pipefail
 
 MELOES="${MELOES:-meloes}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$HERE/config.yaml.tmpl"
-KEYS=(adminEmail adminHash catapulsarSecret grafanaSecret argocdSecret catasonarrSecret recyclarrSecret cookieKey)
+KEYS=(adminEmail adminHash catapulsarSecret grafanaSecret argocdSecret catasonarrSecret recyclarrSecret renovateSecret cookieKey)
 # The clients' secrets: 'clients' generates the ones dex/dex-values does not have yet (a client added later)
-CLIENT_KEYS=(catapulsarSecret grafanaSecret argocdSecret catasonarrSecret recyclarrSecret)
+CLIENT_KEYS=(catapulsarSecret grafanaSecret argocdSecret catasonarrSecret recyclarrSecret renovateSecret)
 
 on_meloes() { ssh -o BatchMode=yes "$MELOES" "$@"; }
 
@@ -97,7 +98,8 @@ write_values() {
   secret_yaml dex dex-values \
     adminEmail "$v_adminEmail" adminHash "$v_adminHash" \
     catapulsarSecret "$v_catapulsarSecret" grafanaSecret "$v_grafanaSecret" argocdSecret "$v_argocdSecret" \
-    catasonarrSecret "$v_catasonarrSecret" recyclarrSecret "$v_recyclarrSecret" cookieKey "$v_cookieKey" | apply
+    catasonarrSecret "$v_catasonarrSecret" recyclarrSecret "$v_recyclarrSecret" \
+    renovateSecret "$v_renovateSecret" cookieKey "$v_cookieKey" | apply
 }
 
 write_config() {  # renders the template into dex/dex-config and restarts Dex if it runs (by deleting its pod)
@@ -110,6 +112,7 @@ write_config() {  # renders the template into dex/dex-config and restarts Dex if
   c="${c//@ARGOCD_SECRET@/$v_argocdSecret}"
   c="${c//@CATASONARR_SECRET@/$v_catasonarrSecret}"
   c="${c//@RECYCLARR_SECRET@/$v_recyclarrSecret}"
+  c="${c//@RENOVATE_SECRET@/$v_renovateSecret}"
   c="${c//@COOKIE_KEY@/$v_cookieKey}"
   if grep -q '@[A-Z_]*@' <<<"$c"; then
     echo "config.yaml.tmpl has a marker this script does not know; nothing changed." >&2
@@ -137,6 +140,7 @@ write_client_secrets() {
   secret_yaml argocd argocd-oidc clientSecret "$v_argocdSecret" | apply
   secret_yaml catacumbas69-apps catasonarr-oidc client-secret "$v_catasonarrSecret" | apply
   secret_yaml media recyclarr-oidc client-secret "$v_recyclarrSecret" | apply
+  secret_yaml renovate renovate-oidc client-secret "$v_renovateSecret" | apply
 }
 
 show_password_once() {
@@ -172,8 +176,9 @@ case "${1:-}" in
     v_argocdSecret="$(random 40)"
     v_catasonarrSecret="$(random 40)"
     v_recyclarrSecret="$(random 40)"
+    v_renovateSecret="$(random 40)"
     v_cookieKey="$(random 32)"   # 32 bytes: AES-256
-    for ns in dex catacumbas69-apps monitoring argocd media; do ensure_namespace "$ns"; done
+    for ns in dex catacumbas69-apps monitoring argocd media renovate; do ensure_namespace "$ns"; done
     write_values
     write_client_secrets
     write_config
@@ -181,7 +186,7 @@ case "${1:-}" in
     ;;
   clients)
     load_values new
-    for ns in catacumbas69-apps monitoring argocd media; do ensure_namespace "$ns"; done
+    for ns in catacumbas69-apps monitoring argocd media renovate; do ensure_namespace "$ns"; done
     write_values
     write_client_secrets
     write_config

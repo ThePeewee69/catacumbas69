@@ -59,7 +59,7 @@ Metrics and dashboards: Prometheus and Grafana on meloes collect every replica's
 
 Logs and traces (orch.md decision 104, [`microshift/apps/observability/README.md`](../observability/README.md)):
 Alloy ships every pod's log to Loki. Each Deployment has an init container, `otel-agent`, that copies the
-**OpenTelemetry Java agent** (image `ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2`,
+**OpenTelemetry Java agent** (image `ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.34.0`,
 the newest 2.x) into an `emptyDir`; `JAVA_TOOL_OPTIONS` starts it with `-javaagent:/otel/javaagent.jar`. It traces
 every HTTP request, MongoDB command and Pulsar message (the trace follows a message from one app to the next),
 sends the traces to Alloy (`OTEL_EXPORTER_OTLP_ENDPOINT`), which forwards them to Tempo, and puts `trace_id` and

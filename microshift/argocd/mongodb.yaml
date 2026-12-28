@@ -1,7 +1,6 @@
 # ArgoCD Application of the MongoDB Community Operator on meloes: the community-operator Helm chart, watching
 # the namespace mongodb. Created in the UI and kept here as it is in the cluster (orch.md decision 86).
-# AUTOMATED sync with prune and selfHeal, and targetRevision "*": it follows the newest chart version on its own,
-# so a new release of the operator is installed without a change here.
+# AUTOMATED sync with prune and selfHeal; the chart's version is exact, and Renovate offers the new ones (decision 222).
 # Applied by the root Application microshift (microshift/bootstrap/microshift.yaml): commit and push.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -13,7 +12,7 @@ spec:
   source:
     repoURL: https://mongodb.github.io/helm-charts
     chart: community-operator
-    targetRevision: "*"
+    targetRevision: 0.13.0
     helm:
       values: |
         operator:

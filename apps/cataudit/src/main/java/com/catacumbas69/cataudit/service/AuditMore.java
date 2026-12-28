@@ -11,7 +11,8 @@ import java.util.List;
  * @param without the kinds of event left out
  * @param text what the subject, a detail or a value set contains, in any case
  * @param seriesId the media apps' series it is about, by id
- * @param who who did it: {@code app} (the app itself), {@code apiKey} or {@code user}
+ * @param who who did it: {@code app} (the app itself), {@code apiKey}, {@code recyclarr} (one of the keys)
+ *            or {@code user}
  */
 public record AuditMore(List<String> kinds, List<String> without, String text, Integer seriesId, String who) {
 

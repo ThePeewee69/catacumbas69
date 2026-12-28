@@ -66,7 +66,8 @@ public class AuditController {
      * @param without kinds of event left out, repeatable
      * @param text what the subject, a detail or a value set contains, in any case
      * @param seriesId the media apps' series it is about
-     * @param who who did it: {@code app} (the app itself; with {@code app}), {@code apiKey} or {@code user}
+     * @param who who did it: {@code app} (the app itself; with {@code app}), {@code apiKey}, {@code recyclarr}
+     *            or {@code user}
      * @param olderThan a place, {@code <time>_<id>} of an entry: the page is what is older, instead of {@code page}
      *                  (orch.md decision 216); newest first only
      * @param newerThan the same, for what is newer: the page before
@@ -167,7 +168,7 @@ public class AuditController {
      * @param without kinds of event left out
      * @param text what the subject, a detail or a value set contains
      * @param seriesId the media apps' series it is about
-     * @param who {@code app}, {@code apiKey} or {@code user}
+     * @param who {@code app}, {@code apiKey}, {@code recyclarr} or {@code user}
      * @param tz whose days, e.g. {@code Europe/Lisbon}
      * @return the counts
      */

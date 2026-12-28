@@ -3,7 +3,7 @@
 # Two sources: the dex chart, and microshift/apps/dex (the Route). The configuration is NOT in git: it holds the
 # user's email, the password hash and the client secrets, so microshift/apps/dex/dex-secret.sh renders
 # config.yaml.tmpl into the Secret dex/dex-config.
-# AUTOMATED sync with prune and selfHeal, and targetRevision "*": it follows the newest chart on its own.
+# AUTOMATED sync with prune and selfHeal; the chart's version is exact, and Renovate offers the new ones (decision 222).
 # Applied by the root Application microshift (microshift/bootstrap/microshift.yaml): commit and push.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -15,7 +15,7 @@ spec:
   sources:
     - repoURL: https://charts.dexidp.io
       chart: dex
-      targetRevision: "*"
+      targetRevision: 0.26.0
       helm:
         values: |
           configSecret:

@@ -1,0 +1,39 @@
+# When Renovate runs and on what (orch.md decision 222): every day at 06:23, Lisbon time, on this repository only.
+# A run now: the web UI, or its Dependency Dashboard's last box and then the web UI. What it looks for is in
+# /renovate.json5; here is only what a repository's own configuration cannot say.
+apiVersion: renovate-operator.mogenius.com/v1alpha1
+kind: RenovateJob
+metadata:
+  name: catacumbas69
+  labels:
+    app.kubernetes.io/name: renovate
+  annotations:
+    # Its definition comes with the chart, in the same Sync
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  schedule: CRON_TZ=Europe/Lisbon 23 6 * * *
+  image: docker.io/renovate/renovate:45.56.2
+  provider:
+    name: github
+  secretRef: renovate-github   # RENOVATE_TOKEN (renovate-secret.sh)
+  discoveryFilters:
+    - ThePeewee69/catacumbas69
+  parallelism: 1
+  extraEnv:
+    # Its configuration is /renovate.json5: without it, no run and no pull request to propose one
+    - name: RENOVATE_ONBOARDING
+      value: "false"
+    - name: RENOVATE_REQUIRE_CONFIG
+      value: required
+    # The author of its commits. Left out, Renovate would ask GitHub for the token's owner and write their email
+    - name: RENOVATE_GIT_AUTHOR
+      value: Renovate <renovate@catacumbas69.com>
+  serviceAccount:
+    automountServiceAccountToken: false
+  resources:
+    requests:
+      cpu: 10m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1536Mi

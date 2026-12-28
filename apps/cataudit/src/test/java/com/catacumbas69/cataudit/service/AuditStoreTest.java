@@ -62,6 +62,12 @@ class AuditStoreTest {
     }
 
     @Test
+    void filter_byRecyclarr_isItsOwnActor_notAnyKey() {
+        assertThat(more(new AuditMore(List.of(), List.of(), null, null, "recyclarr")))
+                .contains("api-key@recyclarr").doesNotContain("^api-key@");
+    }
+
+    @Test
     void filter_byBlankMore_addsNothing() {
         assertThat(more(new AuditMore(List.of(" "), List.of(), " ", null, "")))
                 .isEqualTo(more(AuditMore.NONE)).doesNotContain("$or", "$nor");

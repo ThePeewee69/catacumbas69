@@ -12,9 +12,9 @@ meloes' journal ──▶ /run/log/journal ─┼─▶ Alloy (DaemonSet) ──
 
 | | |
 |---|---|
-| Loki | Chart `loki` from [grafana-community/helm-charts](https://github.com/grafana-community/helm-charts) (`*`), one pod (`deploymentMode: Monolithic`), filesystem on a 20 Gi PVC (`topolvm-provisioner`), **30 days** (the compactor deletes older chunks). `https://loki.microshift.catacumbas69.com`, no authentication, home network only |
-| Tempo | Chart `tempo` from grafana-community/helm-charts (`*`), one pod, 20 Gi PVC, **14 days**. `https://tempo.microshift.catacumbas69.com`, no authentication, home network only |
-| Alloy | Chart `alloy` from grafana/helm-charts (`*`), one pod on meloes (DaemonSet), privileged; its configuration is [`config.alloy`](config.alloy) |
+| Loki | Chart `loki` from [grafana-community/helm-charts](https://github.com/grafana-community/helm-charts) (22.8.0), one pod (`deploymentMode: Monolithic`), filesystem on a 20 Gi PVC (`topolvm-provisioner`), **30 days** (the compactor deletes older chunks). `https://loki.microshift.catacumbas69.com`, no authentication, home network only |
+| Tempo | Chart `tempo` from grafana-community/helm-charts (3.2.2), one pod, 20 Gi PVC, **14 days**. `https://tempo.microshift.catacumbas69.com`, no authentication, home network only |
+| Alloy | Chart `alloy` from grafana/helm-charts (1.17.0), one pod on meloes (DaemonSet), privileged; its configuration is [`config.alloy`](config.alloy) |
 | ArgoCD | Applications `loki`, `tempo`, `alloy` (`microshift/argocd/`) and `observability` (this folder: SCC bindings, Alloy's ConfigMap, the two Routes), all **automated** (prune, selfHeal) |
 | Memory | Loki and Tempo ask for 256 Mi, limit 1 Gi (`GOMEMLIMIT=800MiB`); Alloy 128 Mi, limit 512 Mi. CPU requests are small (orch.md decision 85) |
 

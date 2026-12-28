@@ -842,8 +842,14 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-27, System → History has *Refresh*** (decision 224).
+- **2026-12-27, what Recyclarr changed** (decision 223): its changes are told as Recyclarr's, with a choice of their own
+  in Activity → History → Everything.
+- **2026-12-27, who chooses when an app is updated** (decision 222): Renovate on meloes lists the new versions of the
+  charts and images in `microshift/`, and every one of these is now exact.
 - **2026-12-27, what was watched in a month** (decision 221): in Statistics → Watched, a click on a column lists the
-  episodes watched then.
+  episodes watched then. On a phone, *Unwatched* fits the screen, each series on its line and the figures under it, and
+  so do the heads of every page with tabs.
 - **2026-12-27, when a file arrived** (decision 220): a file found on the disk has the date it has there, not the day a
   rescan found it; those already in the library are corrected once.
 - **2026-12-27, Recyclarr's web UI** (decision 219): `https://recyclarr.catacumbas69.com`, only through Dex; Recyclarr
@@ -3666,3 +3672,27 @@ Catasonarr (2026-11-21):
      one. The same column again, or *Close*, closes it; the tables of series and people under it keep the whole period.
      `GET /api/v1/statistics/viewings` takes no `title` for every series. Films stay out of Catasonarr: Cataradarr will
      show them the same way.
+222. **Who chooses when an app is updated.** Hugo wants a list of the new versions and to choose each one, with a web UI
+     and no company with access to his repository. (a) **Renovate**, run on meloes by **mogenius' Renovate Operator**
+     (Application `renovate`, manual Sync, namespace `renovate`): every day at 06:23, or from its web UI,
+     `https://renovate.catacumbas69.com`, through Dex. It was preferred to Kargo, which promotes versions between
+     environments (there is one) and does not look at charts in this way. (b) **Nothing opens on its own**: each update
+     waits in the issue *Dependency Dashboard* on GitHub; a ticked box brings its pull request at the next run, the
+     merge is always Hugo's, and ArgoCD applies it. A version is told three days after it came out, where the registry
+     says when: `ghcr.io` does not. (c) **Security fixes do not jump the queue**, as first agreed: that relies on GitHub's
+     alerts, which know neither container images nor charts. (d) It reads only `microshift/` (`renovate.json5`): K3s
+     has Flux, the GitHub Actions Dependabot (decision 88); our own images and the Java dependencies are left out.
+     (e) **Every version is exact.** Tempo, Loki, Alloy, cert-manager, trust-manager, Dex and the MongoDB operator
+     followed `*` and updated by themselves, and the Java agent the tag `2`: now each is at the version that ran on
+     2026-12-27. This replaces what decisions 86, 97, 98 and 104 say of `*`. (f) The token is Hugo's, fine-grained, for
+     this repository only (`renovate-secret.sh`), so the pull requests are in his name and GitHub does not notify him
+     of them; the commits' author is written in the job, or Renovate would put his email there. The operator's rights
+     stop at its namespace.
+223. **What Recyclarr changed.** Its changes were told as *API key (address)*, as Seerr's or Prowlarr's. Through
+     `/recyclarr`, which only it uses, they are now by `api-key@recyclarr`: *Recyclarr* on the pages, with its own choice
+     in Activity → History → *Everything*, who (`who=recyclarr` in Cataudit). It is still one of the API keys, for that
+     choice and for the notices' rules. The changes before this keep the address. Its runs (System → History) said they
+     took 30 seconds more than they did, the wait that tells a sync has ended: they now end at the last request; and one
+     that changed nothing says *Nothing changed*, as a sync that finds everything as in `recyclarr.yml` only reads.
+224. **A Refresh in System → History**, asked for by Hugo, as the one in Activity → History (decision 214): the runs read
+     again with the same filters and page. The first page still updates by itself when a run ends.

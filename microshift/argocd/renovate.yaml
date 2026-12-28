@@ -1,0 +1,73 @@
+# ArgoCD Application of Renovate on meloes (orch.md decision 222): manual Sync in the UI, as the other apps.
+# Two sources: the chart of mogenius' Renovate Operator, which runs Renovate as Jobs and has the web UI, and
+# microshift/apps/renovate (what to run and when, and the Route). What Renovate looks for is in /renovate.json5.
+# Its two Secrets are made before the first Sync (microshift/apps/renovate/README.md).
+# Applied by the root Application microshift (microshift/bootstrap/microshift.yaml): commit and push.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: renovate
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://helm.mogenius.com/public
+      chart: renovate-operator
+      targetRevision: 7.2.0
+      helm:
+        releaseName: renovate-operator
+        values: |
+          fullnameOverride: renovate-operator
+          openshift: true          # user and group ids are the namespace's (restricted-v2)
+          rbac:
+            ownNamespaceOnly: true # nothing outside the namespace renovate
+          crd:
+            mode: template         # applied by ArgoCD, not by a hook with its own rights and image
+          policy:
+            enabled: true          # Renovate's own image and GitHub only (the chart's lists)
+          config:
+            logStorage:
+              mode: memory         # the last run's log in the UI, until the operator restarts; Loki keeps them all
+            jobTTLSecondsAfterFinished: 86400   # the finished Jobs go after a day
+          auth:
+            oidc:
+              enabled: true
+              issuerUrl: https://auth.catacumbas69.com
+              clientId: renovate
+              existingSecret: renovate-oidc     # microshift/apps/dex/dex-secret.sh clients
+              secretKey: client-secret
+              redirectUrl: https://renovate.catacumbas69.com/auth/callback
+          authorization:
+            defaults:
+              adminUsers:
+                - peewee69         # Dex's one user (preferred_username)
+          # The public CAs and ours, which signs Dex's certificate (trust-manager, microshift/apps/tls)
+          extraEnv:
+            - name: SSL_CERT_FILE
+              value: /ca/ca.crt
+          extraVolumes:
+            - name: ca
+              configMap:
+                name: catacumbas69-ca
+          extraVolumeMounts:
+            - name: ca
+              mountPath: /ca
+              readOnly: true
+          # Small CPU request: meloes' CPU requests are nearly full (decision 85)
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+    - repoURL: https://github.com/ThePeewee69/catacumbas69.git
+      targetRevision: main
+      path: microshift/apps/renovate
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: renovate
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true   # the CRDs are too big for a client-side apply

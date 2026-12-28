@@ -465,7 +465,7 @@ async function unwatchedView(query, tautulli) {
   const list = el('div');
   const draw = () =>
     list.replaceChildren(
-      el('table', { className: 'activity sticky-head' }, [
+      el('table', { className: 'activity sticky-head unwatched' }, [
         el('thead', {}, [
           sortingHeadings(
             [

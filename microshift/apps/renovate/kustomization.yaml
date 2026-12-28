@@ -1,0 +1,9 @@
+# Renovate on meloes (orch.md decision 222): what goes with the operator's chart, in the same ArgoCD Application
+# (microshift/argocd/renovate.yaml). The GitHub token comes from renovate-secret.sh, the client secret of the web UI's
+# login from microshift/apps/dex/dex-secret.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: renovate
+resources:
+  - renovate-job.yaml
+  - renovate-route.yaml

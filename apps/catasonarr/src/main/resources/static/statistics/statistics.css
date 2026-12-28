@@ -333,4 +333,31 @@ button.chart-slot:hover {
     padding-inline: 0.35rem;
     white-space: normal;
   }
+
+  /* Six columns do not fit: the series on a line, the rest in threes under it, each under its heading */
+  table.unwatched,
+  table.unwatched :is(thead, tbody) {
+    display: block;
+  }
+
+  table.unwatched tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  table.unwatched :is(th, td) {
+    padding: 0.15rem 0;
+    border: 0;
+  }
+
+  table.unwatched :is(th, td):first-child {
+    grid-column: 1 / -1;
+  }
+
+  table.unwatched.sticky-head > thead th {
+    position: static;
+    box-shadow: none;
+  }
 }

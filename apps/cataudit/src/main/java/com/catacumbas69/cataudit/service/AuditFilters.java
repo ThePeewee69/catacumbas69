@@ -14,6 +14,7 @@ final class AuditFilters {
     private static final String ACTOR = "actor";
     private static final String DETAILS = "details";
     private static final String API_KEY = "^api-key@";
+    private static final String RECYCLARR = "api-key@recyclarr";
 
     private AuditFilters() {
     }
@@ -73,11 +74,15 @@ final class AuditFilters {
         return new Criteria().andOperator(parts);
     }
 
-    /** The app itself is the actor by its own name; an API key's is {@code api-key@<address>}; the rest are people. */
+    /**
+     * The app itself is the actor by its own name; an API key's is {@code api-key@<address>}, and
+     * Recyclarr's one of them; the rest are people.
+     */
     private static Criteria who(String who, String app) {
         return switch (who) {
             case "app" -> Criteria.where(ACTOR).is(app);
             case "apiKey" -> Criteria.where(ACTOR).regex(API_KEY);
+            case "recyclarr" -> Criteria.where(ACTOR).is(RECYCLARR);
             default -> new Criteria().norOperator(List.of(Criteria.where(ACTOR).is(app),
                     Criteria.where(ACTOR).regex(API_KEY)));
         };

@@ -1,0 +1,19 @@
+# The Renovate Operator's web UI (orch.md decision 222): HTTPS with the router's wildcard certificate (decision 97);
+# http:// is redirected. The operator asks for the login through Dex itself.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: renovate
+  labels:
+    app.kubernetes.io/name: renovate
+spec:
+  host: renovate.catacumbas69.com
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  to:
+    kind: Service
+    name: renovate-operator
+    weight: 100
+  port:
+    targetPort: http

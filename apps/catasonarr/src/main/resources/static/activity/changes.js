@@ -30,6 +30,7 @@ const CHANGE_WHOS = [
   ['', 'Anyone'],
   ['user', 'People'],
   ['apiKey', 'API keys'],
+  ['recyclarr', 'Recyclarr'],
   ['app', 'Catasonarr itself'],
 ];
 

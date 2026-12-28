@@ -68,6 +68,14 @@ tr.grabbed {
   margin-bottom: 0.75rem;
 }
 
+/* As wide as the page, whose sides are narrower on a phone */
+@media (width <= 768px) {
+  .activity-head {
+    padding-inline: 1rem;
+    margin-inline: -1rem;
+  }
+}
+
 table.activity.sticky-head {
   overflow: visible;
 }

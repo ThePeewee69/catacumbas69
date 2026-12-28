@@ -193,7 +193,18 @@ public class TaskTracker {
      * @param message what it did, or {@code null} when nothing
      */
     public void complete(String id, String message) {
-        end(id, "completed", message == null || message.isBlank() ? "Nothing to do" : message);
+        complete(id, message, clock.instant());
+    }
+
+    /**
+     * Something ended well some time ago, and is only now known to have ended.
+     *
+     * @param id the run
+     * @param message what it did, or {@code null} when nothing
+     * @param endedAt when it ended
+     */
+    public void complete(String id, String message, Instant endedAt) {
+        end(id, "completed", message == null || message.isBlank() ? "Nothing to do" : message, endedAt);
     }
 
     /**
@@ -203,7 +214,7 @@ public class TaskTracker {
      * @param error why
      */
     public void fail(String id, String error) {
-        end(id, "failed", error == null ? "Failed" : error);
+        end(id, "failed", error == null ? "Failed" : error, clock.instant());
     }
 
     /**
@@ -350,13 +361,12 @@ public class TaskTracker {
         return mongo.findById(id, TaskRun.class);
     }
 
-    private void end(String id, String status, String message) {
+    private void end(String id, String status, String message, Instant now) {
         progress.remove(id);
         TaskRun run = find(id);
         if (run == null) {
             return;
         }
-        Instant now = clock.instant();
         Instant from = run.startedAt() != null ? run.startedAt() : run.queuedAt();
         TaskRun ended = with(run, status, run.startedAt(), now, message);
         ended = new TaskRun(ended.id(), ended.task(), ended.name(), ended.kind(), ended.trigger(), ended.actor(),
