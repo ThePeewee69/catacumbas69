@@ -8,5 +8,5 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 10Gi
+      storage: 50Gi   # 10Gi filled up on 2026-12-28 and Pulsar stopped writing; it can only grow
   storageClassName: topolvm-provisioner
