@@ -842,6 +842,9 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-28, one connection check an hour, not hundreds** (decision 227): 415,000 of the 468,000 events lost while
+  Pulsar was stopped were these.
+- **2026-12-28, the events back in the audit, and the alerts by email** (decision 226).
 - **2026-12-28, Pulsar's volume was full** (decision 225): from 10 to 50 GB, and two alerts that would have told.
 - **2026-12-27, System → History has *Refresh*** (decision 224).
 - **2026-12-27, what Recyclarr changed** (decision 223): its changes are told as Recyclarr's, with a choice of their own
@@ -3706,3 +3709,19 @@ Catasonarr (2026-11-21):
      no ledger could be opened. New: `CatacumbasMessagesNotSent` (critical: an app gave messages up) and
      `VolumeNearlyFull` (warning: any volume on meloes' disk over 80 % for 15 minutes). (e) What the apps gave up is
      not in the audit, only in their logs.
+226. **The events back, and the alerts by email**, both asked for by Hugo after decision 225. (a) An app that gives an
+     event up writes it whole in its log, and Loki keeps it 30 days. `microshift/apps/pulsar/replay-events.py` reads
+     them there and sends them to `cataudit/audit`, as the bridges do; Cataudit keeps each on its own day and ignores
+     one it has. The apps' own topics are not used, so the pages do not tell old changes as new. (b) Alertmanager
+     sends our alerts (`source="catacumbas69"`) by email through iCloud: when they start, once a day while they last,
+     and when they pass; not the chart's own. The address and the app-specific password are only in the Secret
+     `monitoring/alertmanager-email` (`alertmanager-secret.sh`), never in git. An alert that meloes is down cannot
+     come from meloes.
+227. **One connection check an hour.** Of the 468,620 events the apps gave up between 24 and 28 December, 415,010 were
+     `connection.checked`. Every app checks its connections at every full hour (decision 191), and a timer that fired
+     less than a millisecond before the hour found the hour still to come and asked again with no wait, until it turned:
+     in a simulation, 666 checks as the median. It happened every hour in every replica, with all the connections
+     (MongoDB, Pulsar, download clients, indexers) checked each time, since decision 191; it filled the audit and wrote
+     to Pulsar's journals (decision 225). `ConnectionMonitor.untilNextHour` now takes the hour after in the last minute
+     of an hour. It is in catacommons, so every app is rebuilt. Of the lost events only those that tell something are
+     put back: not the checks, nor the runs of tasks, nor the import tries of a blocked download.

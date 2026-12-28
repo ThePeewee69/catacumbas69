@@ -38,7 +38,7 @@ manager, the scheduler, etcd and kube-proxy (disabled in the values, with their 
 Prometheus evaluates the chart's rules and ours, `catacumbas69-alerts.yaml` (Catavigia's checks before it was
 removed): `PulsarDeadLetters`, `PulsarBacklog` (above 10 000), `CataponteBridgeFailed`, `CatacumbasConsumerPaused`, `CatacumbasConnectionDown` (a connection of an app down for 15 min, orch.md decision 191)
 (warning) and `CatacumbasServiceDown`, `PulsarBrokerDown`, `PulsarStorageFailing`, `CatacumbasMessagesNotSent` (an app gave up
-sending events, decision 225), `MongoDBNoMajority` (critical;
+sending events, decision 225; `microshift/apps/pulsar/replay-events.py` puts them back in the audit), `MongoDBNoMajority` (critical;
 only StatefulSets with members, as the operator's `catacumbas69-arb` has 0 when there are no arbiters, decision 159),
 each after 2 minutes in a row; and Catasonarr's (orch.md decision 157), from its own metrics:
 `CatasonarrDownloadClientDown` (critical, 10 min), `CatasonarrIndexersFailing` (no indexer usable, 30 min),
@@ -49,7 +49,11 @@ rescan found that Catasonarr did not import; at once, for an hour, decision 160)
 169): `BackupFailed` (the newest backup of meloes failed or never ended, from Catapulsar, 5 min) and `BackupTooOld`
 (no scheduled backup completed in 26 h, from kube-state-metrics, so it fires with Catapulsar down), warnings; and `VolumeNearlyFull` (a
 volume on meloes' disk over 80 % for 15 min, decision 225), a warning. **Alertmanager** (`prometheus-kube-prometheus-alertmanager:9093`, inside the
-cluster only, 1 Gi for its silences) holds those firing and sends them nowhere (the chart's receiver `null`).
+cluster only, 1 Gi for its silences) holds those firing and sends **ours by email** (orch.md decision 226), once when they start, once a day while they last
+and when they pass; the chart's own rules are not sent. Its configuration is `alertmanager.yaml.tmpl`;
+`bash microshift/apps/monitoring/alertmanager-secret.sh`, on the Mac, asks for the iCloud address and an app-specific
+password, sends a test email and keeps it all in the Secret `alertmanager-email`. With meloes or its internet down,
+no email comes.
 They are seen in **Grafana → Alerting → Alert rules** (the Prometheus datasource) and **Alert groups** (the
 Alertmanager datasource the chart adds), and counted by Catapulsar's 🔔, which opens Grafana's list. A rule is
 changed in the file, then commit and Sync `monitoring`; to check one before: `promtool check rules` on the

@@ -197,13 +197,24 @@ public class ConnectionMonitor implements ApplicationListener<ApplicationReadyEv
         atNextHour();
     }
 
+    /**
+     * How long until the next full hour. In the last minute of an hour it is the hour after: a timer may fire a little
+     * before its time, and that hour's check, just done, was then asked for again with no wait, hundreds of times until
+     * the hour turned (orch.md decision 227).
+     *
+     * @param now the time
+     * @return the wait, never less than an hour less a minute after a check on the hour
+     */
+    static Duration untilNextHour(Instant now) {
+        return Duration.between(now,
+                now.plus(1, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.HOURS).plus(1, ChronoUnit.HOURS));
+    }
+
     private void atNextHour() {
         if (closed) {
             return;
         }
-        Instant now = clock.instant();
-        Instant next = now.truncatedTo(ChronoUnit.HOURS).plus(1, ChronoUnit.HOURS);
-        later(Duration.between(now, next).toMillis(), () -> {
+        later(untilNextHour(clock.instant()).toMillis(), () -> {
             if (!closed) {
                 Thread.ofVirtual().start(() -> check(app));
                 atNextHour();

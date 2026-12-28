@@ -10,6 +10,10 @@
 alertmanager:
   enabled: true
   alertmanagerSpec:
+    # Our alerts by email (orch.md decision 226): the whole configuration is in this Secret, from
+    # alertmanager.yaml.tmpl and alertmanager-secret.sh, as it has an address and a password
+    useExistingSecret: true
+    configSecret: alertmanager-email
     resources:
       requests:
         cpu: 5m

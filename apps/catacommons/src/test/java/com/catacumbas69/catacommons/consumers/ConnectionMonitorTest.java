@@ -11,6 +11,7 @@ import com.catacumbas69.catacommons.events.EventPublisher;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
@@ -46,6 +47,16 @@ class ConnectionMonitorTest {
                 return external;
             }
         };
+    }
+
+    @Test
+    void theNextHour_afterATimerThatFiredEarly_isTheOneAfter() {
+        assertThat(ConnectionMonitor.untilNextHour(Instant.parse("2026-12-28T09:20:00Z")))
+                .isEqualTo(Duration.ofMinutes(40));
+        assertThat(ConnectionMonitor.untilNextHour(Instant.parse("2026-12-28T10:00:00Z")))
+                .isEqualTo(Duration.ofHours(1));
+        assertThat(ConnectionMonitor.untilNextHour(Instant.parse("2026-12-28T09:59:59.999Z")))
+                .isEqualTo(Duration.ofHours(1).plusMillis(1));
     }
 
     @Test

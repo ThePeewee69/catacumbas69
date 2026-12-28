@@ -1,0 +1,37 @@
+# Alertmanager's configuration (orch.md decision 226): our alerts by email, through iCloud; the chart's own stay in
+# Grafana only. alertmanager-secret.sh fills in the @MARKERS@ and keeps the result in the Secret
+# monitoring/alertmanager-email, as neither the address nor the password go into git. After a change here, run it again.
+global:
+  smtp_smarthost: smtp.mail.me.com:587
+  smtp_require_tls: true
+  smtp_hello: meloes
+  smtp_from: '@EMAIL@'
+  smtp_auth_username: '@EMAIL@'
+  smtp_auth_password: '@PASSWORD@'
+route:
+  receiver: 'null'
+  group_by: [alertname]
+  group_wait: 1m        # what starts together comes in one email
+  group_interval: 10m
+  repeat_interval: 24h  # still firing: told again once a day
+  routes:
+    - receiver: email
+      matchers: ['source="catacumbas69"']
+receivers:
+  - name: 'null'
+  - name: email
+    email_configs:
+      - to: '@EMAIL@'
+        send_resolved: true
+        headers:
+          Subject: >-
+            {{ if eq .Status "firing" }}⚠{{ else }}✔ Resolved:{{ end }}
+            {{ (index .Alerts 0).Annotations.summary }}{{ if gt (len .Alerts) 1 }} (and others){{ end }}
+        html: ''
+        text: |
+          {{ range .Alerts }}{{ if eq .Status "firing" }}⚠ FIRING{{ else }}✔ RESOLVED{{ end }} ({{ .Labels.severity }})
+          {{ .Annotations.summary }}
+          {{ .Annotations.description }}
+          Since {{ .StartsAt.UTC.Format "2006-01-02 15:04" }} UTC{{ if eq .Status "resolved" }}, until {{ .EndsAt.UTC.Format "2006-01-02 15:04" }} UTC{{ end }}
+
+          {{ end }}
