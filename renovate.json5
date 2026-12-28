@@ -12,6 +12,10 @@
   // no pull request is ever merged by Renovate
   dependencyDashboardApproval: true,
   automerge: false,
+  dependencyDashboard: {
+    header: 'One box at a time (orch.md decision 233): **never the last one**, *Create all pending approval PRs at \
+once*, which opens the big jumps too. A new major version is read about before it is merged: it may not go back.',
+  },
   // Three days old before it is told, where the registry says when a version came out (Docker Hub and the Helm
   // charts; ghcr.io does not, so those are told at once)
   minimumReleaseAge: '3 days',
@@ -41,6 +45,13 @@
 
   packageRules: [
     {
+      // One minor version from the cluster's Kubernetes, as kubectl asks: MicroShift 4.22 is 1.35. With a new
+      // MicroShift, change it here
+      description: 'The kubectl of the backup stays near the version of Kubernetes in MicroShift',
+      matchPackageNames: ['docker.io/alpine/k8s'],
+      allowedVersions: '/^1\\.3[456]\\./',
+    },
+    {
       description: 'Our own images: apps/build/push.sh writes their versions',
       matchPackageNames: ['registry.catacumbas69.com/**'],
       enabled: false,
@@ -59,6 +70,8 @@
       description: 'The server and the tools of its backup go together',
       matchPackageNames: ['docker.io/library/mongo'],
       groupName: 'MongoDB',
+      // Never a jump over a major version: 9 is offered only once 8 runs
+      maxMajorIncrement: 1,
       prBodyNotes: [
         '⚠ **MongoDB goes up one major version at a time** (7 → 8), with a backup first (microshift/apps/backup) \
 and `featureCompatibilityVersion` raised only once the new one works. The operator must know the new version too.',

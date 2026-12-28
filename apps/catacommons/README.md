@@ -85,7 +85,7 @@ mvn -pl catacommons verify   # the library alone: unit tests + Checkstyle
 ## Integration tests (`CatacumbasContainers`)
 
 The test-jar of catacommons carries `com.catacumbas69.catacommons.test.CatacumbasContainers`: the real Pulsar
-(4.2.2) and MongoDB (7.0, replica set) that every app's integration tests run against (orch.md TEST-3,
+(5.0.2) and MongoDB (7.0, replica set) that every app's integration tests run against (orch.md TEST-3,
 decision 91). One of each per test JVM, started on first use and shared by every `*IT` class of the module:
 
 ```java

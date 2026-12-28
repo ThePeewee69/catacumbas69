@@ -17,7 +17,7 @@ git commit + push ──▶ GitHub ──▶ ArgoCD (manual Sync) ──▶ ns c
 
 | Folder | Content |
 |---|---|
-| `microshift/apps/registry/` | The image registry: `registry:2.8.3`, 20 Gi PVC (`topolvm-provisioner`), Route `registry.catacumbas69.com`, HTTPS and HTTP without authentication (home network only) |
+| `microshift/apps/registry/` | The image registry: `registry:3.1.5`, 20 Gi PVC (`topolvm-provisioner`), Route `registry.catacumbas69.com`, HTTPS and HTTP without authentication (home network only) |
 | `microshift/apps/catacumbas69-apps/<app>/` | Per app: ConfigMap, Deployment, Service, Route and a `kustomization.yaml` holding the image tag |
 | `microshift/apps/mongodb/mongodb-cluster.yaml` | The MongoDB ReplicaSet, with the user `catacumbas69-apps` (read and write on `catacumbas69` only) and the admin `peewee69` |
 | `microshift/apps/mongodb/mongo-express.yaml` | The one web UI of MongoDB, `https://mongo-express.catacumbas69.com`: connects as `peewee69` with the operator's `peewee69-connection`, basic-auth from `mongo-express-auth` (orch.md decision 101) |

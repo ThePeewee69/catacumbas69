@@ -842,6 +842,7 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-28, Pulsar 5, the registry 3, and limits for Renovate** (decision 233).
 - **2026-12-28, and a click on one of them, its episodes** (decision 232).
 - **2026-12-28, a click on a person lists the series they watched** (decision 231).
 - **2026-12-28, the last point of a line says its value** (decision 230).
@@ -1546,7 +1547,7 @@ MicroShift deployment (2026-11-09, closes G-16):
     runtime stage is amd64. necromancer is an Intel Mac on macOS 13, so everything builds natively, with
     **Podman 5.8** installed by Podman Desktop (Homebrew has no bottles for macOS 13 and Podman 6 dropped Intel
     Macs; 5.8 is supported until June 2027). Docker still works for local images.
-82. The **registry** runs in MicroShift (`registry:2.8.3`, namespace `registry`, 20 Gi PVC) behind the Route
+82. The **registry** runs in MicroShift (`registry:2.8.3`; 3.1.5 since decision 233, namespace `registry`, 20 Gi PVC) behind the Route
     `registry.catacumbas69.com`, in plain HTTP like the other Routes (HTTPS too since decision 97) and without authentication, since it is
     reachable only from the home network (the Route waits up to 5 min for a layer). CRI-O on meloes lists it as an
     insecure registry; Podman pushes with `--tls-verify=false`.
@@ -1627,7 +1628,7 @@ Monitoring on MicroShift (2026-11-11):
 Integration tests (2026-11-12, first step of G-6):
 
 91. **Testcontainers** in `mvn verify`: classes named `*IT` run by **failsafe** after the unit tests, against
-    real **Pulsar 4.2.2** and **MongoDB 7.0** (single-member replica set), the versions of meloes. One Pulsar and
+    real **Pulsar 4.2.2** (5.0.2 since decision 233) and **MongoDB 7.0** (single-member replica set), the versions of meloes. One Pulsar and
     one MongoDB per test JVM, so **per module**, started once by `CatacumbasContainers` (catacommons' test-jar)
     and shared by every test class; each test uses topics and names of its own, and each app a database
     `it_<app>`. `CatacumbasContainers.register(registry, "<app>")` points `<app>.pulsar.*` and
@@ -3754,3 +3755,13 @@ Catasonarr (2026-11-21):
      lists under it the episodes that person watched, newest first, with when and for how long, and the link to the
      series' page, which the name was before. `GET /api/v1/statistics/viewings` takes `person`, a `key` of `people` in
      `/watched`: `id:` and Tautulli's id, or `name:` and the name when it has none, as two people can have the same name.
+233. **The first updates through Renovate, Pulsar 5 among them**, and limits after it. (a) On 2026-12-28 Hugo ticked *Create
+     all pending approval PRs at once* and merged six; Pulsar went from 4.2.2 to **5.0.2** with its data on meloes. It
+     started by itself: topics, stored messages and subscriptions were all there, the apps reconnected with their 4.0
+     clients, and a change reached Cataudit. It stays: 4.2 has no support since September 2026, 5.0 is long-term, and
+     the settings Pulsar asks for to be able to go back were not made before its first start. The integration tests run
+     against 5.0.2 too (decision 91). (b) The **registry** goes to 3.1.5 (decision 82): it has no configuration file of
+     ours, only `REGISTRY_STORAGE_DELETE_ENABLED` and its volume. (c) Limits in `renovate.json5` (Hugo): MongoDB one major
+     version at a time (`maxMajorIncrement`), and the backup's `alpine/k8s` between 1.34 and 1.36, a minor version from
+     MicroShift 4.22's Kubernetes. The box that opens all of them cannot be taken out: the issue now begins by saying
+     not to tick it.

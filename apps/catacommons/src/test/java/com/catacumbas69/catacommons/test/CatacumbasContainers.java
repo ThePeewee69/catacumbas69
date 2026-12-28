@@ -27,7 +27,7 @@ import org.testcontainers.utility.DockerImageName;
  * test JVM, so per module, started on first use and shared by every test class. Each test uses topics and
  * names of its own, so tests do not see each other's data. They are removed when the JVM ends.
  *
- * <p>The images are those of the cluster on meloes: Pulsar 4.2.2 standalone and MongoDB 7.0 (a single-member
+ * <p>The images are those of the cluster on meloes: Pulsar 5.0.2 standalone and MongoDB 7.0 (a single-member
  * replica set, so change streams and transactions work). The replica set is initiated through the MongoDB driver,
  * not with {@code docker exec} as Testcontainers' MongoDBContainer does: exec fails through Podman's API on the
  * Mac ({@code NoHttpResponseException}).
@@ -42,7 +42,7 @@ import org.testcontainers.utility.DockerImageName;
 public final class CatacumbasContainers {
 
     /** Same as the broker on meloes. */
-    public static final DockerImageName PULSAR_IMAGE = DockerImageName.parse("apachepulsar/pulsar:4.2.2");
+    public static final DockerImageName PULSAR_IMAGE = DockerImageName.parse("apachepulsar/pulsar:5.0.2");
 
     /** Same major and minor as the MongoDBCommunity on meloes. */
     public static final DockerImageName MONGO_IMAGE = DockerImageName.parse("mongo:7.0");

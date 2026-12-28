@@ -15,15 +15,20 @@ through mogenius' [Renovate Operator](https://github.com/mogenius/renovate-opera
 
 ## An update, from start to end
 
-1. On GitHub, **Issues → Dependency Dashboard**: *Pending Approval* has a box for each update. Tick the one you want.
+1. On GitHub, **Issues → Dependency Dashboard**: *Pending Approval* has a box for each update. Tick the one you want,
+   **never the last box**, *Create all pending approval PRs at once*: it opens the major versions too.
 2. It opens the pull request at the next run. For it now: the web UI → the repository's **Trigger**.
 3. Read the release notes in the pull request, wait for the workflow `manifests`, and **merge**.
 4. ArgoCD: the apps with automated sync (Dex, Loki, cert-manager…) apply it by themselves; the others show
    *OutOfSync* and wait for your Sync.
 5. Update the version in `apps/TECHNOLOGIES.md`.
 
-To go back: revert the merge on GitHub. Not after a version that changed the data (MongoDB, Seerr, Recyclarr): there,
-the backup too (`microshift/apps/backup`).
+To go back: revert the merge on GitHub. Not after a version that changed the data (MongoDB, Pulsar, Seerr, Recyclarr):
+there, the backup too (`microshift/apps/backup`).
+
+**Two limits** (decision 233): MongoDB is offered one major version at a time, and `alpine/k8s`, the backup's kubectl,
+only within a minor version of MicroShift's Kubernetes. After a new MicroShift, change its `allowedVersions` in
+`renovate.json5`.
 
 GitHub does not notify you of these pull requests: they are opened with your token, so in your name. A pull request you
 close without merging is not opened again for that version.
