@@ -24,7 +24,7 @@ git commit + push ──▶ GitHub ──▶ ArgoCD (manual Sync) ──▶ ns c
 | `microshift/apps/mongodb/mongo-admin.sh` | Runs on the Mac over ssh: `peewee69` sets the admin's password, `express` the mongo-express login (asked twice, not shown, never in git) |
 | `microshift/argocd/` | Applied by the root Application `microshift`: a new or changed file there reaches the cluster with a push, and deleting a file deletes its Application (not what it deployed). One ArgoCD Application per app and one for the registry and the monitoring, with no automated sync: Sync by hand in the UI. Also `pulsar`, `mongodb` (the operator's chart), `mongodb-cluster`, `cert-manager`, `trust-manager`, `tls`, `dex` and `argocd-config` (orch.md decisions 97–99), `seerr` (decision 116, [`microshift/apps/media`](../media/README.md)), and `loki`, `tempo`, `alloy` and `observability` (decision 104), which sync **on their own** (prune, selfHeal): change those folders in git, then Refresh; an `oc apply` by hand is undone |
 | `microshift/bootstrap/microshift.yaml` | The root Application (app of apps): it reads `microshift/argocd/` with automated sync, prune and selfHeal. Applied once by hand; it does not manage itself |
-| `apps/build/push.sh` | Builds an image with Podman (linux/amd64), pushes it and writes its tag into the app's `kustomization.yaml` |
+| `apps/build/push.sh` | Builds an image with Podman (linux/amd64), pushes it and writes its tag into the app's `kustomization.yaml`; then keeps on the Mac only the app's 2 newest images (decision 234) |
 | `apps/build/mongo-secret.sh` | Creates the apps' MongoDB password and copies their connection string into `catacumbas69-apps` |
 
 | App | Replicas | Port | Route |
@@ -380,4 +380,5 @@ images in the registry, can go too.
 | A change to `microshift/argocd/<app>.yaml` does not reach the cluster, although the Application is `Synced` at the new commit | The root Application `microshift` has not applied the file yet: Refresh `microshift`, then `<app>` (*Where each thing runs*) |
 | `podman machine ssh` says `podman-machine-default … does not exist` | Name the machine: `podman machine ssh Catacumbas69` |
 | `podman push` fails with a timeout | The Route waits 5 min (`haproxy.router.openshift.io/timeout`); raise it in `registry-route.yaml` |
+| `Not enough non-faulty bookies` in `mvn verify`, or a build with no space | Podman's disk on the Mac is full: `podman machine ssh Catacumbas69 df -h /`, then `podman image prune -a` (everything comes back when needed) |
 | Registry full | `apps/build/prune-registry.sh` on the Mac: keeps the newest 5 tags of each image and those in use, deletes the rest, garbage-collects and restarts the registry (orch.md decision 155) |

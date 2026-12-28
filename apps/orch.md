@@ -842,6 +842,7 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-28, `push.sh` keeps only the 2 newest images of each app on the Mac** (decision 234).
 - **2026-12-28, Pulsar 5, the registry 3, and limits for Renovate** (decision 233).
 - **2026-12-28, and a click on one of them, its episodes** (decision 232).
 - **2026-12-28, a click on a person lists the series they watched** (decision 231).
@@ -3766,3 +3767,9 @@ Catasonarr (2026-11-21):
      the health checks' too. (c) Limits in `renovate.json5` (Hugo): MongoDB one major version at a time (`maxMajorIncrement`), and the backup's `alpine/k8s` between 1.34 and 1.36, a minor version from
      MicroShift 4.22's Kubernetes. The box that opens all of them cannot be taken out: the issue now begins by saying
      not to tick it.
+234. **`push.sh` tidies the Mac**, asked for by Hugo: Podman's disk was at 99 % with 353 images, none in use, and the
+     integration tests failed with `Not enough non-faulty bookies`, as BookKeeper stops writing near 95 %. After each
+     push that worked, the app's **2 newest images** stay (Hugo), the one just pushed always among them, and what builds
+     left without a name goes after two days, so the cache of the latest builds is kept. Before building, it warns from
+     85 % on. A failure while tidying is told and does not fail the push. The registry on meloes keeps the older ones
+     (decision 155), and `prune-registry.sh` looks for its configuration where the registry 3 has it.

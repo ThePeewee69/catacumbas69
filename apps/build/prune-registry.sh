@@ -137,7 +137,7 @@ registry_du() {
 }
 before="$(registry_du)"
 ssh -o BatchMode=yes "$MELOES" oc -n registry exec deploy/registry -- \
-  registry garbage-collect /etc/docker/registry/config.yml 2>&1 | grep -E 'blobs marked' | sed 's/^/    /' \
+  registry garbage-collect /etc/distribution/config.yml 2>&1 | grep -E 'blobs marked' | sed 's/^/    /' \
   || fail "The garbage collection failed." "The images above are deleted; run the script again to collect."
 echo "3. Registry restarted (empties its cache of layers: a later push could fail with 'blob unknown')"
 ssh -o BatchMode=yes "$MELOES" oc -n registry rollout restart deploy/registry >/dev/null
