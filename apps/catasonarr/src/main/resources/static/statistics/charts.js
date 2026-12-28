@@ -360,14 +360,20 @@ function barChart(rows, first = 10) {
         const name = r.href
           ? el('a', { href: r.href, textContent: r.name })
           : r.open
-            ? el('button', { type: 'button', className: 'text-link', textContent: r.name, onclick: r.open })
+            ? el('button', { type: 'button', className: 'text-link', textContent: r.name })
             : el('span', { textContent: r.name });
         name.classList.add('bar-name');
-        return el('div', { className: 'bar-row', tip: r.tip || `${r.name}: ${r.text}` }, [
+        // The whole row opens it; its name is the button, for the keyboard, and its click comes up to the row
+        const row = el('div', { className: 'bar-row', tip: r.tip || `${r.name}: ${r.text}` }, [
           name,
           el('span', { className: 'bar-track' }, [bar]),
           el('span', { className: 'bar-value', textContent: r.text }),
         ]);
+        if (r.open) {
+          row.classList.add('opens');
+          row.addEventListener('click', r.open);
+        }
+        return row;
       }),
     );
     if (count < rows.length) {

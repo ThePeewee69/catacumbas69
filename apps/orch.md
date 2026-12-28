@@ -842,6 +842,7 @@ Closed on 2026-10-30:
   are on; those on shown as removable chips; Order stays in the row.
 - **2026-12-11, no tooltip on the series' cards** (decision 179): the card shows its title and the rest already;
   the ⚠ keeps its tooltip.
+- **2026-12-28, a click on a person lists the series they watched** (decision 231).
 - **2026-12-28, the last point of a line says its value** (decision 230).
 - **2026-12-28, the year under the charts** (decision 229).
 - **2026-12-28, the histories' filters in one button, on one row** (decision 228).
@@ -3744,3 +3745,7 @@ Catasonarr (2026-11-21):
 230. **The last point says its value**, asked for by Hugo: *How it grew* has the space used now written at its dot, above
      it, or under it when the line comes down to it. The chart's values, there, on the pointer and in its table, have
      two decimals; the axis and the figures at the top stay as they were.
+231. **A person's series**, asked for by Hugo: a click on a person in Statistics → Watched lists the series they watched in
+     the page's time, the most watched first: hours, episodes, when the last one was started, and a link to those in the
+     library. They come with `GET /api/v1/statistics/watched` (`people[].series`), counted over every viewing, not
+     cut at 500 as `/viewings` is. In the lists of bars, a click anywhere on the row opens it, not only on the name.

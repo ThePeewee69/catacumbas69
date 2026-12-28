@@ -258,7 +258,8 @@ also says how many episodes were watched in the same days, which opens Statistic
 
 - **Space**: the largest series, by quality, by video codec, and how the library grew (its size is kept once a day);
 - **Watched**: hours over the time (a click on a column lists under it the episodes watched then, when and by whom,
-  decision 221), the most watched series (a click says who and when) and by person;
+  decision 221), the most watched series (a click says who and when) and by person (a click
+  lists the series they watched, decision 231);
 - **Unwatched**: the series with files no one watched for 6, 12 or 24 months, and the space they take. It only shows;
 - **Downloads**: grabbed and failed, and the indexers that give and fail the most.
 

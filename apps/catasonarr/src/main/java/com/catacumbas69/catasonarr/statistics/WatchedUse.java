@@ -4,6 +4,7 @@ import com.catacumbas69.catarr.model.Viewing;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,15 +33,39 @@ public final class WatchedUse {
     }
 
     /**
-     * How much a series was watched, or a person watched.
+     * How much a series was watched.
      *
-     * @param seriesId the series in the library, or {@code null} for a person or a series that is not in it
-     * @param name the title in Plex, or the person's name
+     * @param seriesId the series in the library, or {@code null} when it is not in it
+     * @param name the title in Plex
      * @param seconds how long
      * @param viewings how many episodes
-     * @param others how many people watched the series, or how many series the person watched
+     * @param others how many people watched it
      */
     public record Tally(Integer seriesId, String name, long seconds, int viewings, int others) {
+    }
+
+    /**
+     * How much a person watched, and of what.
+     *
+     * @param name the person's name
+     * @param seconds how long
+     * @param viewings how many episodes
+     * @param others how many series
+     * @param series each of them, the most watched first (orch.md decision 231)
+     */
+    public record Person(String name, long seconds, int viewings, int others, List<Show> series) {
+    }
+
+    /**
+     * How much a person watched of a series.
+     *
+     * @param seriesId the series in the library, or {@code null} when it is not in it
+     * @param name the title in Plex
+     * @param seconds how long
+     * @param viewings how many episodes
+     * @param last when the last one was started
+     */
+    public record Show(Integer seriesId, String name, long seconds, int viewings, Instant last) {
     }
 
     /**
@@ -52,7 +77,7 @@ public final class WatchedUse {
      * @param series the most watched first
      * @param people who watched the most first
      */
-    public record Watched(long seconds, int viewings, List<Part> parts, List<Tally> series, List<Tally> people) {
+    public record Watched(long seconds, int viewings, List<Part> parts, List<Tally> series, List<Person> people) {
     }
 
     /**
@@ -91,6 +116,7 @@ public final class WatchedUse {
         period.buckets().forEach(start -> parts.put(start, new long[2]));
         Map<String, Sum> series = new HashMap<>();
         Map<String, Sum> people = new HashMap<>();
+        Map<String, Map<String, Sum>> shows = new HashMap<>();
         long seconds = 0;
         int count = 0;
         for (Viewing v : viewings) {
@@ -104,12 +130,17 @@ public final class WatchedUse {
             part[1]++;
             Integer id = only(find.apply(v.title()));
             String key = id == null ? "title:" + v.title() : "id:" + id;
-            series.computeIfAbsent(key, k -> new Sum(id, v.title())).add(v.seconds(), person(v));
-            people.computeIfAbsent(person(v), k -> new Sum(null, v.person())).add(v.seconds(), key);
+            Sum all = series.computeIfAbsent(key, k -> new Sum(id, v.title()));
+            all.add(v, person(v));
+            people.computeIfAbsent(person(v), k -> new Sum(null, v.person())).add(v, key);
+            shows.computeIfAbsent(person(v), k -> new HashMap<>())
+                    .computeIfAbsent(key, k -> new Sum(id, all.name)).add(v, key);
         }
         return new Watched(seconds, count, parts.entrySet().stream()
                 .map(e -> new Part(e.getKey(), e.getValue()[0], (int) e.getValue()[1])).toList(), sorted(series),
-                sorted(people));
+                people.entrySet().stream().map(e -> e.getValue().person(shows.get(e.getKey()).values()))
+                        .sorted(Comparator.comparingLong(Person::seconds).reversed().thenComparing(Person::name))
+                        .toList());
     }
 
     /**
@@ -187,16 +218,24 @@ public final class WatchedUse {
         private final Set<String> others = new HashSet<>();
         private long seconds;
         private int viewings;
+        private Instant last = Instant.MIN;
 
         Sum(Integer seriesId, String name) {
             this.seriesId = seriesId;
             this.name = name;
         }
 
-        void add(long more, String other) {
-            seconds += more;
+        void add(Viewing v, String other) {
+            seconds += v.seconds();
             viewings++;
             others.add(other);
+            last = v.startedAt().isAfter(last) ? v.startedAt() : last;
+        }
+
+        Person person(Collection<Sum> shows) {
+            return new Person(name, seconds, viewings, others.size(), shows.stream()
+                    .map(s -> new Show(s.seriesId, s.name, s.seconds, s.viewings, s.last))
+                    .sorted(Comparator.comparingLong(Show::seconds).reversed().thenComparing(Show::name)).toList());
         }
     }
 }

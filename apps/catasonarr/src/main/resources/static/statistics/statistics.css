@@ -299,6 +299,10 @@ button.chart-slot:hover {
   background: rgb(255 255 255 / 5%);
 }
 
+.bar-row.opens {
+  cursor: pointer;
+}
+
 .bar-name {
   overflow: hidden;
   text-align: left;

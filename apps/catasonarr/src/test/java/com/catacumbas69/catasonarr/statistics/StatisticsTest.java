@@ -84,8 +84,12 @@ class StatisticsTest {
         assertThat(watched.viewings()).isEqualTo(3);
         assertThat(watched.series()).containsExactly(new WatchedUse.Tally(1, "Andor", 4800, 2, 2),
                 new WatchedUse.Tally(null, "Not here", 1000, 1, 1));
-        assertThat(watched.people()).containsExactly(new WatchedUse.Tally(null, "Ana", 3400, 2, 2),
-                new WatchedUse.Tally(null, "Rui", 2400, 1, 1));
+        assertThat(watched.people()).containsExactly(
+                new WatchedUse.Person("Ana", 3400, 2, 2, List.of(
+                        new WatchedUse.Show(1, "Andor", 2400, 1, Instant.parse("2026-12-01T20:00:00Z")),
+                        new WatchedUse.Show(null, "Not here", 1000, 1, Instant.parse("2026-12-02T20:00:00Z")))),
+                new WatchedUse.Person("Rui", 2400, 1, 1, List.of(
+                        new WatchedUse.Show(1, "Andor", 2400, 1, Instant.parse("2026-11-01T20:00:00Z")))));
         assertThat(watched.parts()).hasSize(12)
                 .endsWith(new WatchedUse.Part(LocalDate.of(2026, 12, 1), 3400, 2));
     }

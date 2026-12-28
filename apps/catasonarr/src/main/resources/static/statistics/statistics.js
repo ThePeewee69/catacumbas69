@@ -285,16 +285,21 @@ async function watchedView(query, tautulli) {
                 ],
                 'A click on a series says who watched it and when.',
               ),
-              chartPanel('By person', [
-                barChart(
-                  w.people.map((t) => ({
-                    name: t.name,
-                    value: t.seconds,
-                    text: hours(t.seconds),
-                    tip: `${t.name}: ${hours(t.seconds)}, ${episodes(t.viewings)}, ${t.others} series`,
-                  })),
-                ),
-              ]),
+              chartPanel(
+                'By person',
+                [
+                  barChart(
+                    w.people.map((t) => ({
+                      name: t.name,
+                      value: t.seconds,
+                      text: hours(t.seconds),
+                      tip: `${t.name}: ${hours(t.seconds)}, ${episodes(t.viewings)}, ${t.others} series. Click for which`,
+                      open: () => personDialog(t),
+                    })),
+                  ),
+                ],
+                'A click on a person lists the series watched.',
+              ),
             ]),
           ]
         : [el('p', { className: 'empty', textContent: 'Nothing was watched to its end in this time.' })]),
@@ -440,6 +445,54 @@ async function viewingsDialog(series, from, to) {
         button('Close', 'Close this window', () => dialog.close()),
       ]),
     ].filter(Boolean),
+    'wide',
+  );
+}
+
+/**
+ * The series a person watched in the page's time, the most watched first (orch.md decision 231).
+ *
+ * @param {{name: string, seconds: number, viewings: number, series: Array<object>}} person who, and each series
+ */
+function personDialog(person) {
+  const cells = (tag, values) => values.map((v, i) => el(tag, { className: i ? 'change-date' : '' }, [v]));
+  const dialog = modal(
+    person.name,
+    [
+      el('p', {
+        className: 'muted small',
+        textContent: `${hours(person.seconds)}, ${person.viewings.toLocaleString()} episode${person.viewings === 1 ? '' : 's'}, ${person.series.length} series.`,
+      }),
+      el('div', { className: 'viewings' }, [
+        el('table', { className: 'activity' }, [
+          el('thead', {}, [el('tr', {}, cells('th', ['Series', 'Watched', 'Episodes', 'Last']))]),
+          el(
+            'tbody',
+            {},
+            person.series.map((s) =>
+              el(
+                'tr',
+                {},
+                cells('td', [
+                  s.seriesId
+                    ? el('a', {
+                        href: `#/series/${s.seriesId}`,
+                        textContent: s.name,
+                        tip: 'Open the series',
+                        onclick: () => dialog.close(),
+                      })
+                    : s.name,
+                  hours(s.seconds),
+                  s.viewings.toLocaleString(),
+                  dateTime(s.last),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ]),
+      el('div', { className: 'toolbar' }, [button('Close', 'Close this window', () => dialog.close())]),
+    ],
     'wide',
   );
 }
