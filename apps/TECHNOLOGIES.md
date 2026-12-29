@@ -68,11 +68,11 @@ pull request changes both the manifest and, by hand, this file.
 | CRI-O | MicroShift's | the host | Container runtime |
 | Argo CD | v3.4.4 (`quay.io/argoproj/argocd`, seen on 2026-11-21) | installed by hand, not in git; its configuration is in `microshift/apps/argocd-config/` and the root Application in `microshift/bootstrap/microshift.yaml` | GitOps: every Application in `microshift/argocd/` |
 | Docker Registry | 3.1.5 | `microshift/apps/registry/registry-deployment.yaml` | The apps' images (`registry.catacumbas69.com`) |
-| alpine/k8s (kubectl, jq, curl, bash, busybox) | 1.34.4 | `microshift/apps/backup/backup-cronjob.yaml` | The backup's steps: Secrets, volumes through their pods, Catasonarr's backup, the host's files, run.json and the retention (decision 170) |
+| alpine/k8s (kubectl, jq, curl, bash, busybox) | 1.36.8 | `microshift/apps/backup/backup-cronjob.yaml` | The backup's steps: Secrets, volumes through their pods, Catasonarr's backup, the host's files, run.json and the retention (decision 170) |
 | cert-manager | v1.22.0 | `microshift/argocd/cert-manager.yaml` | Our CA and the router's wildcard certificate (decision 97) |
 | trust-manager | v0.26.0 | `microshift/argocd/trust-manager.yaml` | The CA bundle (`catacumbas69-ca`) in the namespaces that need it |
 | Dex | chart 0.26.0 | `microshift/argocd/dex.yaml` | OpenID Connect login for Catapulsar, Grafana and Argo CD (decision 98) |
-| kube-prometheus-stack (Prometheus Operator, Prometheus, Alertmanager, Grafana, kube-state-metrics, node-exporter) | chart 93.2.2 | `microshift/argocd/monitoring.yaml` | Metrics and dashboards (decision 90); the apps' alerts, `microshift/apps/monitoring/catacumbas69-alerts.yaml`, held by Alertmanager (no receiver) and seen in Grafana (decision 154) |
+| kube-prometheus-stack (Prometheus Operator, Prometheus, Alertmanager, Grafana, kube-state-metrics, node-exporter) | chart 93.11.1 | `microshift/argocd/monitoring.yaml` | Metrics and dashboards (decision 90); the apps' alerts, `microshift/apps/monitoring/catacumbas69-alerts.yaml`, held by Alertmanager, sent by email (decision 226) and seen in Grafana (decision 154) |
 | MongoDB data source for Grafana (haohanyang-mongodb-datasource, community, unsigned, Apache-2.0) | 0.5.0 | `GF_PLUGINS_PREINSTALL_SYNC` in `microshift/apps/monitoring/kube-prometheus-stack-values.yaml` | The audit dashboard reads Cataudit's collection as the read-only user `grafana-audit` (decision 159) |
 | Grafana Loki | chart 22.8.1 | `microshift/argocd/loki.yaml` (grafana-community) | Every log of meloes, 30 days (decision 104) |
 | Grafana Tempo | chart 3.2.2 | `microshift/argocd/tempo.yaml` (grafana-community) | The apps' traces, 14 days (decision 104) |
